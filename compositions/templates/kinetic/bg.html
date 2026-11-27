@@ -1,0 +1,64 @@
+<template>
+  <!--
+    Animated gradient ground. Every visual beat floods the ground to its next colour (0.4 s, power2.inOut)
+    and the two light pools drift to new positions over the beat. BEATS is filled in by compose.py.
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #bg-ground {
+      position: absolute;
+      inset: 0;
+      background-color: {{GROUND}};
+    }
+    .bg-pool {
+      position: absolute;
+      width: 1500px;
+      height: 1500px;
+      left: -210px;
+      top: 210px;
+      border-radius: 50%;
+    }
+    #bg-pool-a {
+      background: radial-gradient(circle at 50% 50%, {{POOL_A}} 0%, rgba(0, 0, 0, 0) 62%);
+      opacity: 0.85;
+    }
+    #bg-pool-b {
+      background: radial-gradient(circle at 50% 50%, {{POOL_B}} 0%, rgba(0, 0, 0, 0) 60%);
+      opacity: 0.7;
+    }
+    #bg-shade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.45) 100%);
+    }
+  </style>
+  <div id="root" data-composition-id="bg" data-width="{{W}}" data-height="{{H}}">
+    <div id="bg-ground"></div>
+    <div id="bg-pool-a" class="bg-pool" data-layout-ignore></div>
+    <div id="bg-pool-b" class="bg-pool" data-layout-ignore></div>
+    <div id="bg-shade"></div>
+  </div>
+  <script>
+    (function () {
+      const DURATION = {{DURATION}};
+      const BEATS = {{BEATS_JSON}};
+      const tl = gsap.timeline({ paused: true });
+      const first = BEATS[0];
+      tl.set("#bg-ground", { backgroundColor: first.ground }, 0);
+      tl.set("#bg-pool-a", { x: first.ax, y: first.ay, scale: first.as }, 0);
+      tl.set("#bg-pool-b", { x: first.bx, y: first.by, scale: first.bs }, 0);
+      BEATS.forEach(function (b, i) {
+        const next = i + 1 < BEATS.length ? BEATS[i + 1].t : DURATION;
+        if (i > 0) tl.to("#bg-ground", { backgroundColor: b.ground, duration: 0.4, ease: "power2.inOut" }, b.t);
+        const n = i + 1 < BEATS.length ? BEATS[i + 1] : b;
+        tl.to("#bg-pool-a", { x: n.ax, y: n.ay, scale: n.as, duration: Math.max(0.5, next - b.t), ease: "power1.inOut" }, b.t);
+        tl.to("#bg-pool-b", { x: n.bx, y: n.by, scale: n.bs, duration: Math.max(0.5, next - b.t), ease: "power1.inOut" }, b.t);
+      });
+      window.__timelines["bg"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,37 @@
+<template>
+  <!-- grid: 3-6 textured shapes in the short's motif, each with a cut-out and a small label; they settle in one by one. -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .grid-cell { position: absolute; }
+    .grid-cell svg { overflow: visible; }
+    .grid-shape { fill: var(--feature); }
+    .grid-shape.alt { fill: color-mix(in srgb, var(--feature) 82%, var(--ink)); }
+    .grid-label { position: absolute; left: 0; bottom: 0; width: 100%; text-align: center; font-family: var(--font-label);
+                  font-size: 28px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text); }
+    .grid-cut { z-index: 2; }
+  </style>
+  <div id="root" data-composition-id="{{SID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{SID}}-scene" class="sc-scene">
+      <div id="{{SID}}-label" class="sc-label" data-layout-allow-overlap>{{LABEL}}</div>
+      <div id="{{SID}}-grid">{{CUTS}}</div>
+      <svg class="sc-ground" width="840" height="4"><line id="{{SID}}-gl" x1="0" y1="2" x2="840" y2="2" /></svg>
+    </div>
+    {{TRANSITION_MARKUP}}
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      {{ENTRANCE_JS}}
+      {{COMMON_JS}}
+      document.querySelectorAll("#{{SID}}-grid .grid-cell").forEach(function (c, i) {
+        tl.fromTo(c, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, T0 + 0.2 + i * 0.18);
+      });
+      document.querySelectorAll("#{{SID}}-grid .grid-cut").forEach(function (c, i) {
+        tl.fromTo(c, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, T0 + 0.35 + i * 0.18);
+        tl.to(c, { y: -10, duration: Math.max(0.5, D - T0 - 1.4 - i * 0.18), ease: "none" }, T0 + 1.25 + i * 0.18);
+      });
+      window.__timelines["{{SID}}"] = tl;
+    })();
+  </script>
+</template>

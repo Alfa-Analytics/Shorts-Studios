@@ -1,0 +1,58 @@
+<!doctype html>
+<!--
+  Collage short: root composition. Filled by pipeline/collage.py (placeholders in double braces).
+  THEME_CSS defines every colour, font and the texture as CSS variables; nothing below names a colour or font.
+  Scenes are mounted as hosts that overlap slightly, each entering over the previous one with its transition.
+  The texture layer sits on top of everything so the whole frame reads as one material.
+-->
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{W}}, height={{H}}" />
+    <title>{{TITLE}}</title>
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+{{THEME_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: {{W}}px; height: {{H}}px; overflow: hidden; background: var(--ground); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+      #grain { position: absolute; inset: 0; z-index: 900; pointer-events: none; background-image: var(--texture);
+               opacity: var(--texture-opacity); mix-blend-mode: var(--texture-blend); }
+
+      /* ---- shared scene shell (used by every scene template) ---- */
+      .sc-scene { position: absolute; inset: 0; background: var(--ground); overflow: hidden; }
+      .sc-label { position: absolute; left: 0; top: 318px; width: 100%; text-align: center; font-family: var(--font-label);
+                  font-size: 28px; font-weight: 500; letter-spacing: 0.26em; color: var(--text); opacity: 0.78; }
+      .sc-ground { position: absolute; left: 120px; top: 1200px; overflow: visible; }
+      .sc-ground line { stroke: var(--line); stroke-width: 2; }
+      .sc-frame { position: absolute; left: 160px; top: 400px; overflow: visible; }
+      .sc-frame .shape { fill: var(--feature); }
+      .sc-frame .outline { fill: none; stroke: var(--line); stroke-width: 2.5; }
+
+      /* cut-outs: placeholder paper shapes until the image library exists */
+      .cut { position: absolute; filter: drop-shadow(0 18px 22px color-mix(in srgb, var(--ink) 26%, transparent)); }
+      .cut svg { position: absolute; inset: 0; overflow: visible; }
+      .cut-paper { fill: var(--feature); }
+      .cut-body { fill: var(--text); opacity: 0.82; }
+
+      /* transitions */
+      .tr-brush { position: absolute; left: 0; top: 660px; overflow: visible; z-index: 50; }
+      .tr-brush path { fill: var(--feature); }
+      .tr-crack { position: absolute; inset: 0; z-index: 50; overflow: visible; }
+      .tr-crack polyline { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: bevel; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-fps="{{FPS}}" data-width="{{W}}" data-height="{{H}}">
+{{SCENE_HOSTS}}
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{{DURATION}}" data-track-index="5" data-track-kind="captions" data-width="{{W}}" data-height="{{H}}" style="z-index: 800"></div>
+      <div id="grain" data-layout-ignore></div>
+      <audio id="voice" class="clip" src="assets/voice.wav" data-start="0" data-duration="{{DURATION}}" data-track-index="6" data-volume="1"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

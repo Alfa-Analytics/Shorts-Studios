@@ -1,0 +1,5 @@
+{"name": "riso-sunrise", "mood": ["bold", "energetic", "sunny"], "ground": "light",
+ "palette": {"bg_dark": "#1f2a44", "bg_light": "#f3ead2", "feature": "#f0c04a", "ink": "#1a2238", "line": "#3a4a6e", "accent": "#d6421e", "accent2": "#2b62c9"},
+ "texture": {"kind": "riso", "strength": 0.7}, "motif": "blob", "photo_treatment": "tint",
+ "typography": {"display": "Space Grotesk", "body": "DM Sans", "label": "JetBrains Mono"},
+ "transitions": ["grow", "brush", "fold"], "cliche_justification": null}

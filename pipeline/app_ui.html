@@ -1,0 +1,1316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Studio</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --bg: #101114; --panel: #181a1f; --panel2: #1f2229; --line: #2b2f38; --text: #e9eaee; --dim: #9aa0ab;
+    --accent: #ff8a1f; --accent2: #ffb35c; --ok: #4cc38a; --bad: #ff5d5d; --run: #5aa9ff; --ins: #9b7bff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  body { padding: 16px 20px 28px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; }
+  header h1 img { width: 30px; height: 30px; }
+  header h1 span { color: var(--accent); }
+  .gpus { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .main { grid-template-columns: 1fr; } }
+  .right { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input[type=text], input[type=number] { background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font-size: 14px; }
+  #url { flex: 1 1 420px; min-width: 0; font-size: 15px; padding: 11px 12px; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 15px; font-size: 14px; cursor: pointer; }
+  button:hover { border-color: #3c4250; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1006; font-weight: 700; }
+  button.danger { color: var(--bad); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  button.tiny { padding: 2px 8px; font-size: 12px; }
+  select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .msg { margin-top: 10px; color: var(--bad); min-height: 1em; }
+  .okmsg { color: var(--ok); }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; padding: 9px 18px; color: var(--dim); }
+  .tabs button.on { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  /* job */
+  .job { display: none; margin-top: 12px; }
+  .job.show { display: block; }
+  .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 12px; background: #0c0d10; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .8s ease; }
+  .bar.done > div { background: var(--ok); } .bar.failed > div { background: var(--bad); }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin: 10px 0 12px; color: var(--dim); }
+  .stats b { color: var(--text); font-size: 16px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .step { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+  .step .n, .step .t { color: var(--dim); font-size: 11px; }
+  .step.running { border-color: var(--run); } .step.running .n { color: var(--run); }
+  .step.done, .step.cached { border-color: #2f5a46; } .step.done .n, .step.cached .n { color: var(--ok); }
+  .step.failed { border-color: var(--bad); } .step.failed .n { color: var(--bad); }
+  details { margin-top: 10px; color: var(--dim); }
+  details summary { cursor: pointer; }
+  details pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.4 Consolas, monospace; background: #0c0d10; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
+  /* player */
+  .player { background: #000; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .screen { position: relative; background: #000; display: flex; justify-content: center; align-items: center; height: min(66vh, 720px); overflow: auto; }
+  .screen.actual { align-items: flex-start; justify-content: flex-start; }
+  video { height: 100%; aspect-ratio: 9 / 16; background: #000; display: block; }
+  .screen.actual video { height: auto; width: auto; max-width: none; }
+  .empty { position: absolute; color: #5d6370; font-size: 14px; padding: 20px; text-align: center; }
+  .badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.65); border: 1px solid #333; color: #ddd; font-size: 11px; padding: 2px 7px; border-radius: 6px; }
+  .controls { display: flex; align-items: center; gap: 6px; padding: 7px 8px; background: #15161a; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .controls button { padding: 5px 8px; font-size: 12px; }
+  .controls .time { font: 12px Consolas, monospace; color: var(--dim); min-width: 92px; text-align: center; }
+  .seek { flex: 1 1 100%; accent-color: var(--accent); order: -1; }
+  .vol { width: 70px; accent-color: var(--accent); }
+  .now { padding: 6px 10px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); background: #121317; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lib { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; max-height: 380px; }
+  .lib .head { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .lib .head span { color: var(--dim); font-size: 13px; }
+  .lib .head button { margin-left: auto; padding: 3px 9px; font-size: 12px; }
+  .lib ul { list-style: none; margin: 0; padding: 6px; overflow: auto; }
+  .lib li.sec { cursor: default; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent2); padding: 8px 6px 4px; background: none; }
+  .lib li.new { border-left: 3px solid var(--accent); }
+  .lib .nb { font-size: 10px; font-weight: 800; color: #111; background: var(--accent); border-radius: 4px; padding: 1px 5px; }
+  .lib li.grp { padding: 0; cursor: default; background: none; }
+  .lib li.grp summary { cursor: pointer; padding: 6px 8px; font-size: 13px; border-radius: 6px; }
+  .lib li.grp summary:hover { background: var(--panel2); }
+  .lib li.grp ul { padding: 2px 0 4px 10px; overflow: visible; }
+  .lib li { padding: 7px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .lib li:hover { background: var(--panel2); }
+  .lib li.on { border-color: var(--accent); background: #22180f; }
+  .lib li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lib li .meta { color: var(--dim); font-size: 12px; }
+  /* editor */
+  .ed-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .ed-top select { flex: 1 1 320px; min-width: 0; padding: 9px; font-size: 14px; }
+  .ed-sec { margin-top: 18px; }
+  .ed-sec h3 { font-size: 13px; margin: 0 0 8px; color: var(--accent2); text-transform: uppercase; letter-spacing: .6px; }
+  .ed-hint { color: var(--dim); font-size: 12px; margin: -4px 0 8px; }
+  .timeline { position: relative; height: 96px; background: #0c0d10; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; user-select: none; cursor: pointer; }
+  .seg { position: absolute; top: 18px; bottom: 6px; border: 1px solid #3a3f4a; border-radius: 6px; overflow: hidden; background: #22252d center / cover no-repeat; }
+  .seg.ins { background-color: #2a2240; border-color: var(--ins); border-style: dashed; }
+  .seg .lab { position: absolute; left: 4px; top: 3px; background: rgba(0,0,0,.7); padding: 0 5px; border-radius: 4px; font-size: 11px; white-space: nowrap; }
+  .seg .tr { position: absolute; left: 4px; bottom: 3px; background: rgba(30,90,160,.85); padding: 0 5px; border-radius: 4px; font-size: 10px; }
+  .seg.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  .handle { position: absolute; top: 14px; bottom: 2px; width: 12px; margin-left: -6px; cursor: ew-resize; z-index: 3; }
+  .handle::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--accent2); border-radius: 2px; }
+  .handle:hover::after { background: #fff; width: 3px; }
+  .ruler { position: absolute; left: 0; right: 0; top: 0; height: 16px; font-size: 10px; color: var(--dim); }
+  .ruler span { position: absolute; top: 1px; transform: translateX(-50%); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 4; pointer-events: none; box-shadow: 0 0 4px #000; }
+  .trimmask { position: absolute; top: 0; bottom: 0; background: rgba(255,93,93,.28); z-index: 2; pointer-events: none; }
+  .ovmark { position: absolute; top: 8px; height: 6px; background: var(--ok); border-radius: 3px; opacity: .8; z-index: 2; pointer-events: none; }
+  .tl-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .tl-tools .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+  .tl-tools label, .row label { color: var(--dim); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .tl-tools input[type=number] { width: 70px; padding: 5px 7px; font-size: 13px; }
+  .style-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .style-row label { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
+  .style-row input[type=range] { width: 120px; accent-color: var(--accent); }
+  .style-row output { color: var(--text); min-width: 46px; font-size: 12px; }
+  input[type=color] { width: 34px; height: 26px; border: 1px solid var(--line); background: none; padding: 0; border-radius: 6px; }
+  .words { background: #0c0d10; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 260px; overflow: auto; }
+  .wscene { margin-bottom: 6px; line-height: 2.1; }
+  .wscene .sn { color: var(--dim); font-size: 12px; margin-right: 6px; }
+  .wi { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; font: 13px "Segoe UI", sans-serif; margin: 0 2px; }
+  .changed { border-color: var(--accent) !important; background: #2a1c0e !important; }
+  .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .sc { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
+  .sc.sel { border-color: var(--accent); }
+  .sc.ins { border-color: var(--ins); border-style: dashed; }
+  .sc img { width: 96px; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; background: #000; cursor: pointer; }
+  .sc .hd { font-size: 12px; color: var(--dim); }
+  .sc .hd b { color: var(--ins); }
+  .sc .voice { font-size: 12px; color: var(--dim); font-style: italic; margin: 3px 0 6px; }
+  .sc label { display: block; font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .ed-in { width: 100%; background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font-size: 13px; font-family: inherit; }
+  textarea.ed-in { resize: vertical; min-height: 40px; }
+  .sc .up { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
+  .sc .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sc details { margin-top: 6px; }
+  .sliders { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; font-size: 12px; color: var(--dim); margin-top: 6px; }
+  .sliders input[type=range] { width: 100%; accent-color: var(--accent); }
+  .ovrow { display: grid; grid-template-columns: 1fr; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+  .ovrow .row { gap: 8px; }
+  .ovrow input[type=number] { width: 72px; padding: 5px 7px; font-size: 13px; }
+  .ovrow input[type=range] { width: 110px; accent-color: var(--accent); }
+  /* colours (motion-explainer shorts) */
+  .co-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+  .co-sw { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 13px; }
+  .co-sw input[type=color] { width: 40px; height: 30px; flex: none; }
+  .co-sw .hx { font: 12px Consolas, monospace; color: var(--dim); }
+  .co-sw.changed { border-color: var(--accent); }
+  .co-notes { color: #ffcf6b; font-size: 12px; margin-top: 8px; }
+  .co-mock { margin-top: 10px; border-radius: 10px; padding: 18px; display: flex; gap: 14px; align-items: center; border: 1px solid var(--line); }
+  .co-mock .mc { border-radius: 10px; padding: 14px 18px; flex: 1; }
+  .co-mock .h { font: 700 22px Georgia, serif; } .co-mock .s { font-size: 13px; margin-top: 4px; }
+  .co-mock .ln { height: 6px; border-radius: 3px; margin-top: 10px; width: 60%; }
+  .co-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .co-pic { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .co-pic.changed { border-color: var(--accent); }
+  .co-pic .hd { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 6px; gap: 6px; }
+  .co-pic .hd b { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .co-pic .by { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .co-pic .by.qwen { color: #9fd4ff; border-color: #2c5677; } .co-pic .by.claude { color: #ffc28a; border-color: #7a4b22; }
+  .co-view { height: 170px; border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
+  .co-view svg, .co-view canvas { max-width: 92%; max-height: 150px; width: auto; height: auto; }
+  .co-view svg { width: 100%; height: 150px; }
+  .co-view svg :is(path, line, polyline, polygon, circle, ellipse, rect) { fill: none; stroke: none; stroke-width: calc(var(--sw) * 1px); stroke-linecap: round; stroke-linejoin: round; }
+  .co-view svg :is(path, line, polyline, polygon, circle, ellipse, rect):not([class]) { stroke: var(--ink); }
+  .co-view svg .c { stroke: var(--ink); } .co-view svg .g { stroke: var(--muted); } .co-view svg .a { stroke: var(--accent); }
+  .co-view svg .f { fill: var(--tint); } .co-view svg .m { fill: var(--muted); } .co-view svg .i { fill: var(--ink); } .co-view svg .af { fill: var(--accent); }
+  .co-view svg .dash { stroke-dasharray: 10 9; }
+  .co-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .co-roles label { display: flex; align-items: center; gap: 6px; }
+  .co-roles label.changed { color: var(--accent2); }
+  .co-roles input[type=color] { width: 30px; height: 22px; flex: none; }
+  /* brief: the analysed episode, before the short is made */
+  .brief { display: none; margin-top: 12px; }
+  .brief.show { display: block; }
+  .brief h2 { font-size: 18px; margin: 0 0 4px; }
+  .brief .sub { color: var(--dim); font-size: 13px; margin-bottom: 12px; }
+  .brief h3 { font-size: 13px; margin: 16px 0 6px; color: var(--accent2); text-transform: uppercase; letter-spacing: .6px; }
+  .brief p { margin: 0 0 6px; }
+  .brief ul { margin: 0; padding-left: 20px; } .brief li { margin: 3px 0; }
+  .brief .pick { background: #22180f; border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; }
+  .brief .pick .q { font-style: italic; color: #f3d9bd; margin: 8px 0; }
+  .brief .pick .meta { color: var(--dim); font-size: 12px; }
+  .brief .warn { color: #ffcf6b; font-size: 13px; margin-top: 6px; }
+  .brief .moms { display: grid; gap: 4px; }
+  .brief .mom { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; font-size: 13px; padding: 5px 8px; border-radius: 6px; background: var(--panel2); }
+  .brief .mom.chosen { outline: 1px solid var(--accent); }
+  .brief .mom .t { color: var(--dim); font: 12px Consolas, monospace; } .brief .mom .h { color: var(--dim); font-size: 12px; }
+  .brief .est { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; font-size: 13px; max-width: 520px; }
+  .brief .est .s { color: var(--dim); text-align: right; } .brief .est .tot { font-weight: 700; border-top: 1px solid var(--line); padding-top: 4px; }
+  .brief .go { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+  .brief .made { display: grid; gap: 6px; }
+  .brief .made .one { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border-left: 3px solid #4caf7a; }
+  .brief .made .one .meta { color: var(--dim); font-size: 12px; }
+  .brief .topic { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: var(--panel2); }
+  .brief .topic > summary { cursor: pointer; padding: 9px 12px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+  .brief .topic > summary::before { content: "▸"; color: var(--dim); } .brief .topic[open] > summary::before { content: "▾"; }
+  .brief .topic .tn { font-weight: 700; } .brief .topic .tt { color: var(--dim); font: 12px Consolas, monospace; }
+  .brief .topic .tags { margin-left: auto; display: flex; gap: 6px; }
+  .brief .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--panel); color: var(--dim); white-space: nowrap; }
+  .brief .tag.ok { background: #183524; color: #7fe0a6; } .brief .tag.next { background: #3a2410; color: #ffc07a; }
+  .brief .topic .ab { padding: 0 12px 8px 30px; color: var(--dim); font-size: 13px; margin: 0; }
+  .brief .topic .moms { padding: 0 10px 10px 26px; }
+  .brief .mom .tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .brief .mom.made { outline: 1px solid #4caf7a; }
+  .brief .playbtn { cursor: pointer; }
+  .brief .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .brief .chip { font-size: 12px; padding: 3px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); cursor: default; }
+  .brief .chip.on { color: #ffc07a; border-color: var(--accent); }
+  .brief .plan { display: grid; gap: 8px; }
+  .brief .pl { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: #22180f; border: 1px solid var(--accent); }
+  .brief .pl.done { background: var(--panel2); border-color: #4caf7a; }
+  .brief .pl.off { opacity: .55; }
+  .brief .pl .n { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .brief .pl .n input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .brief .pl .n { font-weight: 800; font-size: 18px; color: var(--accent); } .brief .pl.done .n { color: #7fe0a6; }
+  .brief .pl .tp { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dim); }
+  .brief .keypts { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; color: var(--dim); } .brief .keypts li { margin: 2px 0; }
+  .brief .pl .cl { font-size: 13px; margin: 3px 0; } .brief .pl .meta { color: var(--dim); font-size: 12px; }
+  .brief .pl .tag { display: inline-block; margin-bottom: 6px; }
+  .brief .fmts { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+  .brief .fmt { padding: 6px 14px; border-radius: 18px; } .brief .fmt.on { border-color: var(--accent); color: #ffc07a; box-shadow: 0 0 0 2px #ff8c2a33; }
+  .brief .looks { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .brief .lk { flex: 0 0 118px; border: 2px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; background: var(--panel2);
+    display: flex; flex-direction: column; gap: 3px; font-size: 11px; position: relative; }
+  .brief .lk:hover { border-color: var(--dim); } .brief .lk.on { border-color: var(--accent); box-shadow: 0 0 0 2px #ff8c2a44; }
+  .brief .lk img, .brief .lk .new { width: 100%; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; background: var(--panel); }
+  .brief .lk .new { display: grid; place-items: center; font-size: 34px; }
+  .brief .lk b { font-size: 12px; line-height: 1.2; } .brief .lk span { color: var(--dim); line-height: 1.25; }
+  .brief .lk i { position: absolute; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }
+  .brief .lk i:nth-of-type(1) { right: 26px; } .brief .lk i:nth-of-type(2) { right: 10px; }
+  .brief .scr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel2); display: grid; gap: 6px; }
+  .brief .scr label { display: grid; gap: 3px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .4px; }
+  .brief .scr textarea, .brief .scr input { text-transform: none; letter-spacing: 0; font-size: 14px; resize: vertical; }
+  .brief .scr .part { grid-template-columns: 1fr auto; } .brief .scr .part textarea { grid-column: 1; } .brief .scr .part .rm { grid-column: 2; grid-row: 2; align-self: start; }
+  .brief .scr-h { display: flex; justify-content: space-between; } .brief .scr-st { color: var(--dim); font-size: 12px; }
+  .brief .alts { font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .brief .alts .alt { text-align: left; white-space: normal; max-width: 100%; }
+  .brief .scr-lint { font-size: 12px; } .brief .scr-lint .ok { color: #7fe0a6; } .brief .scr-lint .bad { color: #ff8a80; } .brief .scr-lint .wn { color: #ffcf6b; }
+  .brief .scr-foot { font-size: 12px; color: var(--dim); display: flex; gap: 8px; align-items: center; }
+  .brief details.notes { margin-top: 14px; } .brief details.notes > summary { cursor: pointer; color: var(--dim); font-size: 13px; margin-bottom: 6px; }
+  .mo-lm { margin: 10px 0; font-size: 13px; } .mo-lm .ok, .mo-row .ok { color: #7fe0a6; } .mo-lm .bad { color: #ff8a80; } .dim { color: var(--dim); }
+  .mo-rows { display: grid; gap: 6px; }
+  .mo-row { display: grid; grid-template-columns: 1fr minmax(240px, 340px); gap: 12px; align-items: center; padding: 9px 12px; border-radius: 8px; background: var(--panel2); }
+  .mo-row .dim { font-size: 12px; } .mo-row select { width: 100%; } .mo-row .warn { color: #ffcf6b; font-size: 12px; margin-top: 3px; }
+  .mo-row.pics { border: 1px solid var(--accent); } .mo-row.off { opacity: .55; }
+  .mo-think { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--dim); }
+  .pastrow { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--dim); }
+  .pastrow select { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="/favicon.ico" alt="">Shorts <span>Studio</span></h1>
+  <div class="gpus" id="gpus"></div>
+</header>
+
+<div class="main">
+<div class="left">
+  <div class="tabs">
+    <button id="tab-make-b" class="on">Make a short</button>
+    <button id="tab-edit-b">Edit a short</button>
+    <button id="tab-colours-b">Colours</button>
+    <button id="tab-models-b">Models</button>
+  </div>
+
+  <section id="tab-make">
+  <div class="card">
+    <div class="row">
+      <input id="url" type="text" placeholder="Paste a YouTube link, e.g. https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+      <button id="go" class="primary">Analyse the video</button>
+    </div>
+    <div class="ed-hint" style="margin:8px 0 0">Step 1: the app downloads and transcribes the video and Claude reads the whole transcript. You get what the video is about, its topics and the shorts it will make (one per strong topic, up to 3). Step 2: you make them.</div>
+    <div class="pastrow">Analysed videos <select id="past"><option value="">Open the page of a video you analysed before…</option></select></div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div class="card brief" id="brief"></div>
+  </section>
+
+  <section id="tab-edit" hidden>
+  <div class="card">
+    <div class="ed-top">
+      <select id="ed-pick"></select>
+      <button id="ed-save">Save edits</button>
+      <button id="ed-render" class="primary">Save &amp; re-render</button>
+      <button id="ed-revert" class="danger">Revert to original</button>
+    </div>
+    <div class="msg" id="ed-msg"></div>
+    <div id="ed-body" hidden>
+      <div class="ed-sec">
+        <h3>Timeline</h3>
+        <div class="ed-hint">Click to move the playhead. Drag an orange line to move a cut. Click a scene to select it. Purple dashed = a scene you added (its length is an estimate until re-rendered). Red = trimmed off. Green bars = your text overlays.</div>
+        <div class="timeline" id="tl"></div>
+        <div class="tl-tools">
+          <button class="small" id="tl-play">&#9654; / &#10074;&#10074;</button>
+          <span id="tl-time" style="font:12px Consolas,monospace;color:var(--dim)">0:00.0</span>
+          <span class="sep"></span>
+          <button class="small" id="tl-split" title="Split the scene under the playhead (S)">&#9986; Split</button>
+          <button class="small" id="tl-merge">Merge with next</button>
+          <button class="small danger" id="tl-del">Delete scene</button>
+          <span class="sep"></span>
+          <button class="small" id="tl-add-n" title="Add a scene after the selected one, with new words the voice speaks">+ Narrated scene</button>
+          <button class="small" id="tl-add-s" title="Add a scene after the selected one with no voice: a picture or your own video">+ Silent / B-roll scene</button>
+          <span class="sep"></span>
+          <label>Transition in <select id="tl-trans"></select></label>
+        </div>
+        <div class="tl-tools">
+          <label>Trim start <input type="number" id="trim-s" min="0" step="0.1" value="0"> s <button class="tiny" id="trim-s-ph">&#8676; playhead</button></label>
+          <label>Trim end <input type="number" id="trim-e" min="0" step="0.1" value="0"> s <button class="tiny" id="trim-e-ph">playhead &#8677;</button></label>
+          <span style="color:var(--dim);font-size:12px" id="tl-len"></span>
+        </div>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Scenes</h3>
+        <div class="ed-hint">Per scene: headline, labels, a new picture description (Qwen draws it on GPU 1, ~30 s each), your own image or video clip, camera motion and colour look. Click a frame to jump there.</div>
+        <div class="scene-grid" id="ed-scenes"></div>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Text overlays</h3>
+        <div class="ed-hint">Your own text boxes on top of the video (like CapCut text). Times are on the edited timeline.</div>
+        <div id="ov-list"></div>
+        <button class="small" id="ov-add">+ Add text at playhead</button>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Look (whole video)</h3>
+        <div class="ed-hint">A colour look for every scene. A scene's own look (set in its card) changes only the settings you move there. Captions are not affected.</div>
+        <div class="style-row" id="g-filter"></div>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Sound</h3>
+        <div class="style-row">
+          <label>Voice volume <input type="range" id="au-voice" min="-12" max="8" step="0.5"><output id="au-voice-o"></output></label>
+          <label>Music <select id="au-music"></select></label>
+          <label class="up" style="margin:0">Upload music <input type="file" accept="audio/*" id="au-up"></label>
+          <span id="au-up-s" style="font-size:12px;color:var(--dim)"></span>
+        </div>
+        <div class="style-row" style="margin-top:8px">
+          <label>Music volume <input type="range" id="au-mdb" min="-45" max="0" step="1"><output id="au-mdb-o"></output></label>
+          <label>Fade in <input type="range" id="au-fi" min="0" max="6" step="0.5"><output id="au-fi-o"></output></label>
+          <label>Fade out <input type="range" id="au-fo" min="0" max="8" step="0.5"><output id="au-fo-o"></output></label>
+          <label><input type="checkbox" id="au-duck"> Lower music under the voice</label>
+        </div>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Caption style</h3>
+        <div class="style-row">
+          <label><input type="checkbox" id="cs-show"> Show captions</label>
+          <label><input type="checkbox" id="cs-upper"> UPPERCASE</label>
+          <label>Size <input type="range" id="cs-size" min="40" max="200" step="5"><output id="cs-size-o"></output></label>
+          <label>Height from bottom <input type="range" id="cs-bottom" min="0" max="1400" step="10"><output id="cs-bottom-o"></output></label>
+          <label><input type="checkbox" id="cs-color-on"> Text colour <input type="color" id="cs-color"></label>
+          <label><input type="checkbox" id="cs-key-on"> Key-word colour <input type="color" id="cs-key"></label>
+        </div>
+      </div>
+
+      <div class="ed-sec">
+        <h3>Caption words</h3>
+        <div class="ed-hint">Change how a word is written on screen (the voice stays the same). Words of added narrated scenes come from their text.</div>
+        <div class="words" id="ed-words"></div>
+      </div>
+    </div>
+  </div>
+  </section>
+
+  <section id="tab-models" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">Which model does each part</b><span class="sep"></span><button id="mo-refresh" class="small">Check LM Studio again</button></div>
+    <div class="ed-hint">Claude is the default for every part. Codex runs on your ChatGPT account (sign in once in VS Code). LM Studio models run on this PC: load the model in LM Studio first, because the app never loads or unloads models. A local model sits in GPU memory, so while one is loaded Qwen's pictures (about 19 GB on GPU 1) may not fit. Changes apply to the next job.</div>
+    <div class="mo-lm" id="mo-lm"></div>
+    <div class="mo-rows" id="mo-rows"></div>
+    <label class="mo-think"><input type="checkbox" id="mo-think"> Let local models think before answering (slower; with thinking on, qwen3.8 ran out of room on long designs in the 2026-11-16 test)</label>
+    <div class="msg" id="mo-msg"></div>
+  </div>
+  </section>
+
+  <section id="tab-colours" hidden>
+  <div class="card">
+    <div class="ed-top">
+      <select id="co-pick"></select>
+      <button id="co-save">Save colours</button>
+      <button id="co-render" class="primary">Save &amp; re-render</button>
+      <button id="co-revert" class="danger">Back to Claude's colours</button>
+      <label style="color:var(--dim);font-size:13px;display:flex;gap:6px;align-items:center" title="Every colour change re-renders the video about 1.5 s after you stop changing (about a minute each)"><input type="checkbox" id="co-auto" checked> Re-render on every change</label>
+    </div>
+    <div class="msg" id="co-msg"></div>
+    <div id="co-body" hidden>
+      <div class="ed-sec">
+        <h3>Video colours</h3>
+        <div class="ed-hint">The whole short: background, text, highlight, secondary lines and cards. Every drawing and picture follows these unless you give it its own colours below.</div>
+        <div class="co-pal" id="co-pal"></div>
+        <div class="co-notes" id="co-notes"></div>
+        <div class="co-mock" id="co-mock"></div>
+      </div>
+      <div class="ed-sec">
+        <h3>Picture colours</h3>
+        <div class="ed-hint">Each picture's own colours. Orange = changed for this picture only. Claude's drawings and Qwen's pictures are both recoloured exactly; re-rendering takes about a minute (no GPU, no Claude).</div>
+        <div class="co-grid" id="co-pics"></div>
+      </div>
+    </div>
+  </div>
+  </section>
+
+  <div class="card job" id="job">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><div class="title" id="jtitle"></div><button id="stop" class="danger small" style="display:none">Stop</button></div>
+    <div class="bar" id="bar"><div></div></div>
+    <div class="stats">
+      <div>Now: <b id="detail">-</b></div>
+      <div>Elapsed: <b id="elapsed">0:00</b></div>
+      <div>Time left: <b id="eta">-</b></div>
+      <div>Ready at: <b id="readyat">-</b></div>
+    </div>
+    <div class="steps" id="steps"></div>
+    <details><summary>Log</summary><pre id="log"></pre></details>
+  </div>
+</div>
+
+<div class="right">
+  <div class="player">
+    <div class="screen" id="screen">
+      <video id="v" preload="metadata" playsinline></video>
+      <div class="empty" id="empty">Pick a short below, or make a new one</div>
+      <div class="badge" id="badge" style="display:none"></div>
+    </div>
+    <div class="controls">
+      <input class="seek" id="seek" type="range" min="0" max="1000" value="0">
+      <button id="play" title="Play / pause (Space)">&#9654;</button>
+      <button id="back" title="Back 5 s (Left)">&#8722;5s</button>
+      <button id="fwd" title="Forward 5 s (Right)">+5s</button>
+      <button id="frame" title="Next frame (.)">+1f</button>
+      <span class="time" id="time">0:00 / 0:00</span>
+      <button id="mute" title="Mute (M)">&#128266;</button>
+      <input class="vol" id="vol" type="range" min="0" max="1" step="0.05" value="1">
+      <select id="speed" title="Speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+      <button id="actual" title="Real size: 1080 x 1920 pixels">1:1</button>
+      <button id="full" title="Full screen (F)">&#x26F6;</button>
+    </div>
+    <div class="now" id="now">No video loaded</div>
+  </div>
+  <div class="lib">
+    <div class="head"><span>Your shorts (Downloads\Shorts)</span><button id="refresh">Refresh</button></div>
+    <ul id="list"></ul>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const v = $("v");
+let current = null, shownOutput = null;
+const OPENED_AT = Date.now() / 1000;  // a job that finished before the app was opened is not played as if it were new
+const fmt = (s) => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const fmt1 = (s) => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + (s % 60).toFixed(1).padStart(4, "0"); };
+const human = (s) => s < 60 ? Math.round(s) + " s" : "about " + Math.round(s / 60) + " min";
+const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const clone = (o) => JSON.parse(JSON.stringify(o || {}));
+const rid = () => Math.random().toString(16).slice(2, 10).padEnd(8, "0");
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  return [r.status, await r.json()];
+}
+async function upload(kind, file) {
+  const r = await fetch(`/api/edit/upload?k=${encodeURIComponent(ed.key)}&kind=${kind}`, { method: "POST", body: file });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "upload failed");
+  return j.upload;
+}
+
+/* ---------- Make ---------- */
+$("go").onclick = async () => {
+  $("msg").textContent = "";
+  const url = $("url").value.trim();
+  if (!url) { $("msg").textContent = "Paste a YouTube link first."; return; }
+  $("go").disabled = true;
+  briefFor = null; $("brief").classList.remove("show");
+  const [code, data] = await api("/api/generate", { url });
+  if (code !== 200) { $("msg").textContent = data.error || "Could not start."; $("go").disabled = false; return; }
+  render(data);
+};
+$("url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("go").click(); });
+async function loadPast() {
+  try {
+    const [, vids] = await api("/api/analysed");
+    const keep = $("past").value;
+    $("past").innerHTML = `<option value="">Open the page of a video you analysed before…</option>` +
+      vids.map((x) => `<option value="${esc(x.video_id)}">${esc(x.title)}  ·  ${esc(x.analysed)}</option>`).join("");
+    $("past").value = keep;
+  } catch (e) { /* server restarting */ }
+}
+$("past").onchange = () => { const vid = $("past").value; if (vid) { $("msg").textContent = ""; showBrief(vid); } };
+loadPast();
+setTimeout(() => { const q = new URLSearchParams(location.search), v0 = q.get("v"), t0 = q.get("tab");  // ?v=<video id> opens its page, ?tab=models a tab
+  if (v0) showBrief(v0); if (["edit", "colours", "models"].includes(t0)) tab(t0); });
+$("stop").onclick = async () => { if (confirm("Stop this job?")) await api("/api/stop", {}); };
+
+function render(j) {
+  if (!j) return;
+  $("job").classList.add("show");
+  $("jtitle").textContent = (j.kind === "edit" ? "Re-rendering " + j.short_id + " with your edits  ·  " : j.kind === "colours" ? "Re-colouring " + j.short_id + "  ·  "
+    : j.kind === "analyze" ? "Analysing  ·  " : j.kind === "script" ? "Writing the scripts  ·  " : j.kind === "new" ? "Making the short  ·  " : "") + (j.title || j.url);
+  const bar = $("bar"); bar.className = "bar " + (j.status === "done" ? "done" : j.status === "failed" || j.status === "stopped" ? "failed" : "");
+  bar.firstElementChild.style.width = (j.status === "done" ? 100 : j.progress) + "%";
+  const running = j.status === "running";
+  $("detail").textContent = running ? j.detail : j.status === "done" ? (j.kind === "analyze" ? "Analysed: read the summary below" : j.kind === "script" ? "Scripts ready: check them below" : "Done: " + (j.output || ""))
+    : j.status === "stopped" ? "Stopped" : "Failed: " + (j.error || "");
+  if (j.kind === "analyze" && j.status === "done" && briefFor !== j.video_id) showBrief(j.video_id);
+  if (j.kind === "script" && j.status === "done" && scriptsShown !== j.finished) {
+    scriptsShown = j.finished;
+    showBrief(j.video_id).then(() => { const sec = $("script-sec"); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  }
+  ["make-short", "brief-redo", "rewrite-scripts"].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = running; });
+  $("elapsed").textContent = fmt(j.elapsed_s);
+  $("eta").textContent = running ? human(j.eta_s) : "-";
+  $("readyat").textContent = running ? new Date(Date.now() + j.eta_s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "-";
+  $("go").disabled = running; $("ed-render").disabled = running; $("co-render").disabled = running && j.kind !== "colours"; $("stop").style.display = running ? "" : "none";
+  $("steps").innerHTML = j.steps.map((s) => {
+    const st = s.state || "waiting";
+    const t = st === "running" ? fmt(s.running_s) + " so far" : st === "done" ? fmt(s.seconds) : st === "cached" ? "reused" : st === "failed" ? "failed" : "";
+    const icon = st === "done" || st === "cached" ? "✓" : st === "running" ? "●" : st === "failed" ? "✗" : "○";
+    return `<div class="step ${st}"><div class="n">${icon} Step ${Number(s.id)}</div><div>${s.name}</div><div class="t">${t}</div></div>`;
+  }).join("");
+  $("log").textContent = (j.log || []).join("\n");
+  const sig = j.output + j.kind + j.video_id + j.short_id + (j.finished || "");
+  if (j.status === "done" && j.output && shownOutput !== sig) {
+    shownOutput = sig;
+    if ((j.finished || 0) > OPENED_AT) loadList().then(() => play(j.output)); else loadList();
+    if (j.kind === "edit" && ed && ed.key === `${ed.root}/${j.video_id}/${j.short_id}`) loadEditor(ed.key);
+    if (j.kind === "colours") coLoadShorts();
+  }
+  if (j.status !== "running" && coPending && co && co.key === coPending) { coPending = null; coRender(true); }
+}
+
+async function poll() {
+  try {
+    const [, s] = await api("/api/status");
+    $("gpus").innerHTML = (s.gpus || []).map((g) => `<span class="chip">GPU ${g.gpu}: <b>${g.mem_gb}/${g.total_gb} GB</b> · ${g.util}% · ${g.watts} W · ${g.temp}°C</span>`).join("");
+    if (s.job) render(s.job);
+  } catch (e) { /* server restarting */ }
+}
+
+/* ---------- Brief: what the episode is about, before the short is made ---------- */
+let briefFor = null, scriptsShown = null;
+const mins = (s) => s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
+const keepPick = {};  // video -> {ticks, hint} kept while the page reloads (after the scripts are written)
+async function showBrief(vid) {
+  briefFor = vid;
+  loadPast();
+  const [[code, b], [, sv]] = await Promise.all([api("/api/brief?v=" + encodeURIComponent(vid)), api("/api/scripts?v=" + encodeURIComponent(vid))]);
+  if (code !== 200) { $("msg").textContent = b.error || "No analysis yet"; return; }
+  const scripts = Object.fromEntries(((sv && sv.scripts) || []).map((x) => [x.short_id, x]));
+  const kept = keepPick[vid];
+  const s = b.summary || {}, plan = b.plan || [];
+  const named = b.grouped ? b.topics : [];
+  const planned = new Set(plan.map((p) => p.topic));
+  $("brief").innerHTML = `
+    <h2>${esc(b.title)}</h2>
+    <div class="sub">${esc(b.channel)} · ${b.duration} long</div>
+    <h3>1 · What the video is about</h3>
+    ${s.about ? `<p>${esc(s.about)}</p>` : `<p class="warn">No summary in this analysis (it was made before summaries existed).</p>`}
+    ${(s.main_points || []).length ? `<ul class="keypts">${s.main_points.slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${s.caution ? `<div class="warn">⚠ ${esc(s.caution)}</div>` : ""}
+    <h3>2 · Topics it found (${named.length || "not grouped yet"})</h3>
+    <div class="chips">${named.map((t) => `<span class="chip${planned.has(t.name) ? " on" : ""}" title="${esc(t.at)}  ·  ${esc(t.about)}">${esc(t.name)}</span>`).join("")}</div>
+    <h3>3 · Shorts it will make (${plan.length})</h3>
+    <div class="plan">${plan.map((p, i) => `<div class="pl${p.made ? " done" : ""}">
+        <label class="n" title="Tick the shorts you want made"><input type="checkbox" class="pick-cb" value="${esc(p.short_id)}" ${(kept ? kept.ticks.includes(p.short_id) : !p.made || (scripts[p.short_id] && scripts[p.short_id].pending)) ? "checked" : ""}> ${i + 1}</label>
+        <div><div class="tp">${esc(p.topic)}</div><b>${esc(p.idea)}</b><div class="cl">${esc(p.pitch || p.claim)}</div>
+          <div class="meta">from ${p.at} · angle: ${esc(p.angle)}</div></div>
+        <div>${p.made ? `<span class="tag ok">✓ already made</span><br><button class="small playbtn" data-f="${encodeURIComponent(p.made)}">&#9654; Play</button>` : ""}</div></div>`).join("")}</div>
+    <h3>4 · Design</h3>
+    <div class="fmts" id="fmts"><span class="dim">Format</span>
+      <button class="fmt" data-f="explainer" title="Cards, headlines and drawings on a plain background">Explainer cards</button>
+      <button class="fmt" data-f="fullscreen" title="Every scene one full-screen painted picture with a slow camera move, a bold headline and captions on top">Full-screen pictures</button></div>
+    <div class="looks" id="looks"><div class="lk on" data-k=""><div class="new">✨</div><b>New design</b><span>Claude designs a fresh look for each short</span></div></div>
+    <input class="ed-in" id="look-hint" type="text" maxlength="400" placeholder="Optional: describe the look you want, e.g. dark and calm, hand-drawn, warm colours" style="margin-top:8px" value="${esc(kept ? kept.hint : "")}">
+    <div id="script-sec"></div>
+    <div class="go"><button class="primary" id="make-short">Make</button><button id="rewrite-scripts" style="display:none">Rewrite the scripts</button>
+      <button id="brief-new">Analyse another video</button>
+      <span style="color:var(--dim);font-size:12px" id="make-est"></span></div>
+    <div class="msg" id="brief-msg"></div>
+    <details class="notes" ${b.notes ? "open" : ""}><summary>Changes for Claude (optional)</summary>
+      <textarea class="ed-in" id="brief-notes" rows="3" placeholder="Optional">${esc(b.notes || "")}</textarea>
+      <div class="go" style="margin-top:8px"><button id="brief-redo">Rewrite with my notes</button>${b.notes ? `<span style="color:var(--dim);font-size:12px">This analysis follows the notes above.</span>` : ""}</div>
+    </details>`;
+  $("brief").classList.add("show");
+  document.querySelectorAll("#brief .playbtn").forEach((btn) => btn.onclick = () => play(decodeURIComponent(btn.dataset.f)));
+  const say = (t) => { $("brief-msg").textContent = t; };
+  // which shorts to make: the ticked ones (new shorts start ticked, ones already made do not)
+  const ticked = () => [...document.querySelectorAll("#brief .pick-cb")].filter((x) => x.checked).map((x) => x.value);
+  // step 1 writes the scripts of the ticked shorts (~40 s); step 2 makes the videos from the checked scripts
+  const busy = () => $("stop").style.display === "";
+  let step = "script";
+  const sync = () => {
+    const t = ticked(), redo = plan.filter((p) => p.made && t.includes(p.short_id)).length;
+    document.querySelectorAll("#brief .pl").forEach((el) => el.classList.toggle("off", !el.querySelector(".pick-cb").checked));
+    document.querySelectorAll("#script-sec .scr").forEach((el) => el.style.display = t.includes(el.dataset.s) ? "" : "none");
+    const need = t.filter((x) => !scripts[x]);
+    step = need.length ? "script" : "video";
+    const secs = step === "script" ? b.estimate.script_s : b.estimate.fixed_s - b.estimate.script_s + b.estimate.per_short_s * t.length;
+    const at = new Date(Date.now() + secs * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const n = step === "script" ? need.length : t.length;
+    $("make-short").textContent = !t.length ? "Tick a short to make" : step === "script" ? `Write the script${n > 1 ? "s" : ""}${n < t.length ? ` (${n} new)` : ""}`
+      : n === 1 ? (redo ? "Make the video again" : "Make the video") : `Make the ${n} videos`;
+    $("make-short").disabled = !t.length || busy();
+    $("rewrite-scripts").style.display = t.some((x) => scripts[x]) ? "" : "none";
+    $("rewrite-scripts").disabled = busy();
+    $("make-est").textContent = !t.length ? "" : step === "script" ? `about ${mins(secs)} · then you check and edit the script${n > 1 ? "s" : ""} before anything is made`
+      : `about ${mins(secs)} · ready around ${at} · goes to Downloads\\Shorts${redo ? " · a made short you tick is made again" : ""}`;
+  };
+  const lintHtml = (l) => `<span class="${l.errors.length ? "bad" : "ok"}">~${Math.round(l.seconds)} s · ${l.words} words${l.errors.length ? "" : " · ✓ fits the rules"}</span>`
+    + l.errors.map((e) => `<div class="bad">✗ ${esc(e)}</div>`).join("") + l.warnings.map((w) => `<div class="wn">! ${esc(w)}</div>`).join("");
+  const fresh = plan.filter((p) => scripts[p.short_id]);
+  $("script-sec").innerHTML = !fresh.length ? "" : `<h3>5 · Script check</h3>
+    <div class="ed-hint" style="margin:0 0 8px">Read each script before the video is made. Edit any line, or use another opening. Changes save by themselves; the voice says exactly this text.</div>`
+    + fresh.map((p) => { const x = scripts[p.short_id];
+      return `<div class="scr" data-s="${esc(x.short_id)}">
+        <div class="scr-h"><b>${plan.indexOf(p) + 1} · ${esc(p.idea)}</b><span class="scr-st"></span></div>
+        <label>Title <input class="ed-in f-title" value="${esc(x.title)}"></label>
+        <label>Opening (first 3 seconds) <textarea class="ed-in f-hook" rows="2">${esc(x.hook)}</textarea></label>
+        ${x.hook_options.length ? `<div class="alts">Other openings: ${x.hook_options.map((h) => `<button class="tiny alt">${esc(h)}</button>`).join("")}</div>` : ""}
+        <div class="f-body">${x.body.map((t) => `<label class="part">Part <textarea class="ed-in" rows="2">${esc(t)}</textarea><button class="tiny rm" title="Remove this part">✕</button></label>`).join("")}</div>
+        <button class="tiny add-part">+ Add a part</button>
+        <label>Ending <textarea class="ed-in f-payoff" rows="2">${esc(x.payoff)}</textarea></label>
+        <div class="scr-lint">${lintHtml(x.lint)}</div>
+        <div class="scr-foot">${x.edited ? `<span>Edited by you</span> <button class="tiny undo">Undo my edits</button>` : `<span>Claude's script</span>`}</div>
+      </div>`; }).join("");
+  document.querySelectorAll("#script-sec .scr").forEach((card) => {
+    const sid = card.dataset.s;
+    let timer = null;
+    const fields = () => ({ video: vid, short: sid, title: card.querySelector(".f-title").value, hook: card.querySelector(".f-hook").value,
+      body: [...card.querySelectorAll(".f-body textarea")].map((t) => t.value), payoff: card.querySelector(".f-payoff").value,
+      cta: scripts[sid].cta });
+    const save = async () => {
+      card.querySelector(".scr-st").textContent = "saving…";
+      const [c, d] = await api("/api/scripts/save", fields());
+      card.querySelector(".scr-st").textContent = c === 200 ? "saved" : "";
+      if (c === 200) { card.querySelector(".scr-lint").innerHTML = lintHtml(d.lint);
+        card.querySelector(".scr-foot").innerHTML = `<span>Edited by you</span> <button class="tiny undo">Undo my edits</button>`; wireUndo(); }
+      else card.querySelector(".scr-lint").innerHTML = `<div class="bad">✗ ${esc(d.error || "not saved")}</div>`;
+    };
+    const later = () => { clearTimeout(timer); timer = setTimeout(save, 700); };
+    const wireParts = () => card.querySelectorAll(".f-body .rm").forEach((b2) => b2.onclick = (e) => { e.preventDefault();
+      if (card.querySelectorAll(".f-body .part").length <= 3) { card.querySelector(".scr-st").textContent = "keep at least 3 parts"; return; }
+      b2.closest(".part").remove(); later(); });
+    const wireUndo = () => { const u = card.querySelector(".undo"); if (u) u.onclick = async () => {
+      const [c] = await api("/api/scripts/revert", { video: vid, short: sid }); if (c === 200) showBrief(vid); }; };
+    card.querySelectorAll("input, textarea").forEach((el) => el.oninput = later);
+    card.querySelectorAll(".alt").forEach((a) => a.onclick = () => { const hk = card.querySelector(".f-hook"), old = hk.value;
+      hk.value = a.textContent; a.textContent = old; later(); });
+    card.querySelector(".add-part").onclick = () => {
+      if (card.querySelectorAll(".f-body .part").length >= 6) { card.querySelector(".scr-st").textContent = "at most 6 parts"; return; }
+      card.querySelector(".f-body").insertAdjacentHTML("beforeend", `<label class="part">Part <textarea class="ed-in" rows="2"></textarea><button class="tiny rm" title="Remove this part">✕</button></label>`);
+      const ta = card.querySelector(".f-body .part:last-child textarea"); ta.oninput = later; ta.focus(); wireParts(); };
+    wireParts(); wireUndo();
+  });
+  document.querySelectorAll("#brief .pick-cb").forEach((x) => x.onchange = sync);
+  sync();
+  let lookPick = (plan.find((p) => p.look) || {}).look || "";
+  let fmtPick = (plan.find((p) => p.format) || {}).format || "explainer";
+  const markFmt = () => document.querySelectorAll("#fmts .fmt").forEach((el) => el.classList.toggle("on", el.dataset.f === fmtPick));
+  document.querySelectorAll("#fmts .fmt").forEach((el) => el.onclick = () => { fmtPick = el.dataset.f; markFmt(); });
+  markFmt();
+  const markLook = () => document.querySelectorAll("#looks .lk").forEach((el) => el.classList.toggle("on", el.dataset.k === lookPick));
+  api("/api/looks").then(([, looks]) => {
+    $("looks").insertAdjacentHTML("beforeend", (looks || []).map((l) => `<div class="lk" data-k="${esc(l.key)}" title="${esc(l.art_style)} drawings · ${esc(l.motion)} motion · ${esc(l.background)} background">
+      <img src="/api/look-thumb?k=${encodeURIComponent(l.key)}" alt="" loading="lazy"><b>${esc(l.name)}</b><span>like “${esc(l.short)}”</span>
+      <i style="background:${esc(l.bg)}"></i><i style="background:${esc(l.accent)}"></i></div>`).join(""));
+    document.querySelectorAll("#looks .lk").forEach((el) => el.onclick = () => { lookPick = el.dataset.k; markLook(); });
+    markLook();
+  });
+  $("make-short").onclick = async () => {
+    if (!ticked().length) { say("Tick at least one short."); return; }
+    $("make-short").disabled = true; say("");
+    try {
+      const t = ticked(), pick = step === "script" ? t.filter((x) => !scripts[x]) : t;
+      keepPick[vid] = { ticks: t, hint: $("look-hint").value };
+      const [c, d] = await api("/api/make", { video: vid, shorts: pick, step, design: { look: lookPick, hint: $("look-hint").value.trim(), format: fmtPick } });
+      if (c !== 200) { say(d.error || "Could not start."); $("make-short").disabled = false; return; }
+      render(d);  // the job card takes over; the buttons come back when nothing is running
+    } catch (e) { say("Could not reach the app server: " + e.message); $("make-short").disabled = false; }
+  };
+  $("rewrite-scripts").onclick = async () => {
+    const t = ticked().filter((x) => scripts[x]);
+    if (!t.length || !confirm("Claude writes these scripts again from scratch; your edits to them are replaced. Continue?")) return;
+    keepPick[vid] = { ticks: ticked(), hint: $("look-hint").value };
+    const [c, d] = await api("/api/make", { video: vid, shorts: t, step: "script", design: { look: lookPick, hint: $("look-hint").value.trim(), format: fmtPick } });
+    if (c !== 200) { say(d.error || "Could not start."); return; }
+    render(d);
+  };
+  $("brief-redo").onclick = async () => {
+    const notes = $("brief-notes").value.trim();
+    if (!notes && !b.notes) { say("Write your changes in the box first (or just press Make this short)."); return; }
+    $("brief-redo").disabled = true; say("");
+    try {
+      const [c, d] = await api("/api/reanalyze", { video: vid, notes });
+      if (c !== 200) { say(d.error || "Could not start."); $("brief-redo").disabled = false; return; }
+      briefFor = null; $("brief").classList.remove("show");  // the new brief appears when Claude is done
+      render(d);
+    } catch (e) { say("Could not reach the app server: " + e.message); $("brief-redo").disabled = false; }
+  };
+  $("brief-new").onclick = () => { $("brief").classList.remove("show");  /* briefFor stays = this video, so the poll does not bring it back */ $("url").value = ""; $("url").focus(); };
+}
+
+/* ---------- Player + library ---------- */
+const openGroups = new Set();  // podcast groups the owner opened in the library (kept across refreshes)
+async function loadList() {
+  const [, lib] = await api("/api/videos");
+  const li = (f, isNew) => `<li data-name="${encodeURIComponent(f.name)}" class="${f.name === current ? "on" : ""}${isNew ? " new" : ""}"><div class="nm">${isNew ? `<span class="nb">NEW</span> ` : ""}${esc(f.name)}</div><div class="meta">${f.modified} · ${f.mb} MB</div></li>`;
+  const total = lib.new.length + lib.groups.reduce((n, g) => n + g.files.length, 0);
+  $("list").innerHTML = !total ? `<li><div class="meta">No shorts yet</div></li>`
+    : (lib.new.length ? `<li class="sec">New · from your latest job</li>${lib.new.map((f) => li(f, true)).join("")}` : "")
+      + (lib.groups.length ? `<li class="sec">Previous videos</li>` + lib.groups.map((g) => `<li class="grp"><details data-g="${esc(g.video_id || "_other")}" ${openGroups.has(g.video_id || "_other") ? "open" : ""}>
+        <summary>${esc(g.title)} <span class="meta">· ${g.files.length}</span></summary><ul>${g.files.map((f) => li(f, false)).join("")}</ul></details></li>`).join("") : "");
+  document.querySelectorAll("#list li[data-name]").forEach((el) => el.onclick = (e) => { e.stopPropagation(); play(decodeURIComponent(el.dataset.name)); });
+  document.querySelectorAll("#list details").forEach((d) => d.ontoggle = () => { d.open ? openGroups.add(d.dataset.g) : openGroups.delete(d.dataset.g); });
+}
+function play(name, autoplay = true) {
+  current = name;
+  v.src = "/video?f=" + encodeURIComponent(name) + "&t=" + Date.now();
+  $("empty").style.display = "none";
+  $("now").textContent = name;
+  document.querySelectorAll("#list li").forEach((li) => li.classList.toggle("on", decodeURIComponent(li.dataset.name || "") === name));
+  if (autoplay) v.play().catch(() => {});
+}
+v.addEventListener("loadedmetadata", () => { $("badge").style.display = ""; $("badge").textContent = `${v.videoWidth} × ${v.videoHeight}  ·  ${fmt(v.duration)}`; });
+v.addEventListener("timeupdate", () => { $("time").textContent = fmt(v.currentTime) + " / " + fmt(v.duration); if (v.duration) $("seek").value = 1000 * v.currentTime / v.duration; drawPlayhead(); });
+v.addEventListener("seeked", drawPlayhead);
+v.addEventListener("play", () => $("play").innerHTML = "&#10074;&#10074;");
+v.addEventListener("pause", () => $("play").innerHTML = "&#9654;");
+$("seek").oninput = () => { if (v.duration) v.currentTime = $("seek").value / 1000 * v.duration; };
+$("play").onclick = () => v.src && (v.paused ? v.play() : v.pause());
+$("back").onclick = () => v.currentTime = Math.max(0, v.currentTime - 5);
+$("fwd").onclick = () => v.currentTime = Math.min(v.duration || 0, v.currentTime + 5);
+$("frame").onclick = () => { v.pause(); v.currentTime = Math.min(v.duration || 0, v.currentTime + 1 / 30); };
+$("vol").oninput = () => { v.volume = $("vol").value; v.muted = false; };
+$("mute").onclick = () => { v.muted = !v.muted; $("mute").innerHTML = v.muted ? "&#128263;" : "&#128266;"; };
+$("speed").onchange = () => v.playbackRate = Number($("speed").value);
+$("actual").onclick = () => { $("screen").classList.toggle("actual"); $("actual").textContent = $("screen").classList.contains("actual") ? "Fit" : "1:1"; };
+$("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("screen").requestFullscreen());
+$("refresh").onclick = loadList;
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  else if (e.key === "ArrowLeft") $("back").click(); else if (e.key === "ArrowRight") $("fwd").click();
+  else if (e.key === "f" || e.key === "F") $("full").click(); else if (e.key === "m" || e.key === "M") $("mute").click();
+  else if (e.key === ".") $("frame").click();
+  else if ((e.key === "s" || e.key === "S") && ed) $("tl-split").click();
+});
+
+/* ---------- Edit: state ---------- */
+// ed.segs: voice segments {from, start, end, e} (start/end = ORIGINAL voice time) and added scenes {insert: id, ins, e}
+let ed = null;
+const MIN = 0.6;
+const FILTERS = [["brightness", 0.4, 1.6, 0.05, 1], ["contrast", 0.4, 1.6, 0.05, 1], ["saturation", 0, 2, 0.05, 1], ["warmth", -1, 1, 0.05, 0], ["vignette", 0, 1, 0.05, 0]];
+const tab = (which) => {
+  ["make", "edit", "colours", "models"].forEach((t) => { $("tab-" + t).hidden = which !== t; $("tab-" + t + "-b").classList.toggle("on", which === t); });
+  if (which === "edit") { loadShorts(); if (ed) drawTimeline(); }
+  if (which === "colours") coLoadShorts();
+  if (which === "models") moLoad();
+};
+$("tab-make-b").onclick = () => tab("make");
+$("tab-edit-b").onclick = () => tab("edit");
+$("tab-colours-b").onclick = () => tab("colours");
+$("tab-models-b").onclick = () => tab("models");
+
+/* ---------- Models: which model does each part ---------- */
+function moRender(v) {
+  const lm = v.lmstudio;
+  const cx = v.codex;
+  $("mo-lm").innerHTML = (!cx.installed ? `<div><span class="dim">● Codex is not installed</span></div>`
+    : cx.signed_in ? `<div><span class="ok">● Codex is signed in</span> · ${(cx.models || []).length} models: ${(cx.models || []).slice(0, 4).map((m) => esc(m.name)).join(", ")}${(cx.models || []).length > 4 ? "…" : ""}</div>`
+    : `<div><span class="bad">● Codex is installed but not signed in</span>: open the ChatGPT panel in VS Code and sign in.</div>`) + (!lm.running ? `<span class="bad">● LM Studio is not answering at ${esc(lm.url)}</span>: only Claude can be used until it runs.`
+    : `<span class="ok">● LM Studio is running</span> · ${lm.models.length} chat model${lm.models.length === 1 ? "" : "s"}: `
+      + lm.models.map((m) => `<b>${esc(m.id)}</b> <span class="${m.loaded ? "ok" : "dim"}">${m.loaded ? "loaded" : "not loaded"}</span>`).join(" · "));
+  const modelOpts = (vision) => [["claude", "Claude (Opus)"], ["codex", "Codex: its default model"]]
+    .concat((v.codex.models || []).filter((m) => !vision || m.vision).map((m) => ["codex:" + m.id, "Codex: " + m.name]))
+    .concat(lm.models.filter((m) => !vision || m.vision).map((m) => ["local:" + m.id, "LM Studio: " + m.id + (m.loaded ? "" : "  (not loaded)")]));
+  const drawn = v.pictures_by && v.pictures_by !== "qwen";
+  const picRow = `<div class="mo-row pics"><div><b>Pictures made by</b><div class="dim">The scene and object pictures. Qwen-Image paints them on GPU 1; a model draws them as clean vector illustrations (no GPU). Full-screen pictures are always painted by Qwen.</div></div>
+      <div><select id="mo-pics"><option value="qwen">Qwen-Image: painted (GPU 1)</option>${modelOpts(false).map(([val, name]) => `<option value="${esc(val)}">Drawn by ${esc(name)}</option>`).join("")}</select></div></div>`;
+  $("mo-rows").innerHTML = picRow + v.parts.map((pt) => {
+    const opts = [`<option value="claude">Claude (Opus)</option>`, `<option value="codex">Codex: its default model${v.codex.signed_in ? "" : " (not signed in)"}</option>`]
+      .concat((v.codex.models || []).filter((m) => !pt.vision || m.vision).map((m) => `<option value="codex:${esc(m.id)}" title="${esc(m.about)}">Codex: ${esc(m.name)}</option>`)).concat(lm.models.filter((m) => !pt.vision || m.vision).map((m) =>
+      `<option value="local:${esc(m.id)}">LM Studio: ${esc(m.id)}${m.loaded ? "" : "  (not loaded)"}</option>`));
+    const cur = pt.engine === "local" ? "local:" : pt.engine;
+    if (!["claude", "codex", ...(v.codex.models || []).map((m) => "codex:" + m.id), ...lm.models.map((m) => "local:" + m.id)].includes(cur)) opts.push(`<option value="${esc(cur)}">${esc(cur)} (not in LM Studio now)</option>`);
+    const mdl = lm.models.find((m) => "local:" + m.id === cur);
+    const off = pt.part === "picture" && drawn;
+    return `<div class="mo-row${off ? " off" : ""}"><div><b>${esc(pt.name)}</b><div class="dim">${off ? "Not used now: the pictures are drawn by the model chosen in Pictures made by" : esc(pt.what)}${pt.vision ? " · needs a model that sees images" : ""}</div></div>
+      <div><select data-part="${esc(pt.part)}">${opts.join("")}</select>${mdl && !mdl.loaded ? `<div class="warn">Load it in LM Studio before the next job</div>` : ""}</div></div>`;
+  }).join("");
+  v.parts.forEach((pt) => { const sel = document.querySelector(`#mo-rows select[data-part="${pt.part}"]`); sel.value = pt.engine === "local" ? sel.value : pt.engine; });
+  $("mo-think").checked = !!v.thinking;
+  $("mo-pics").value = v.pictures_by || "qwen";
+  $("mo-pics").onchange = () => moSave({}, undefined, $("mo-pics").value);
+  document.querySelectorAll("#mo-rows select").forEach((sel) => sel.onchange = () => moSave({ [sel.dataset.part]: sel.value }));
+}
+async function moLoad() {
+  $("mo-msg").textContent = "";
+  try { const [, v] = await api("/api/models"); moRender(v); } catch (e) { $("mo-msg").textContent = "Could not reach the app server."; }
+}
+async function moSave(engines, thinking, pictures_by) {
+  const [c, v] = await api("/api/models", { engines, thinking, pictures_by });
+  if (c !== 200) { $("mo-msg").textContent = v.error || "Not saved."; return moLoad(); }
+  moRender(v); $("mo-msg").textContent = "Saved: used from the next job on.";
+}
+$("mo-refresh").onclick = moLoad;
+$("mo-think").onchange = () => moSave({}, $("mo-think").checked);
+
+async function loadShorts() {
+  const [, list] = await api("/api/edit/shorts");
+  const keep = $("ed-pick").value;
+  $("ed-pick").innerHTML = `<option value="">Choose a short to edit...</option>` + list.map((s) =>
+    `<option value="${s.key}">${s.short_id}  ·  ${esc((s.title || s.video_id).slice(0, 64))}${s.edited ? "  (edited)" : ""}  ·  ${s.root}</option>`).join("");
+  $("ed-pick").value = ed ? ed.key : keep;
+}
+$("ed-pick").onchange = () => $("ed-pick").value && loadEditor($("ed-pick").value);
+
+async function loadEditor(key) {
+  $("ed-msg").textContent = "";
+  const [code, d] = await api("/api/edit/load?k=" + encodeURIComponent(key));
+  if (code !== 200) { $("ed-msg").textContent = d.error || "Could not load"; return; }
+  const orig = {}; d.orig.forEach((o) => orig[o.n] = o);
+  ed = { key, root: key.split("/")[0], short_id: d.short_id, video_id: d.video_id, origDur: d.duration, orig, words: d.words,
+         renderedTrim: (d.rendered_trim || {}).start || 0, sel: 0, transitions: d.transitions, motions: d.motions,
+         insSeconds: d.insert_seconds || {}, overlays: clone(d.overlays || []), filter: clone(d.filter), audio: clone(d.audio), tracks: d.music_tracks,
+         segs: d.layout.map((s, i) => s.insert ? { insert: s.insert, ins: clone(d.inserts[s.insert]), e: clone(d.scene_edits[String(i + 1)]) }
+                                                : { from: s.from, start: s.start, end: s.end, e: clone(d.scene_edits[String(i + 1)]) }) };
+  const st = d.caption_style;
+  $("cs-show").checked = st.show !== false; $("cs-upper").checked = st.uppercase !== false;
+  $("cs-size").value = st.size_pct || 100; $("cs-bottom").value = st.bottom_px ?? 200;
+  $("cs-color-on").checked = !!st.color; $("cs-color").value = st.color || "#ffffff";
+  $("cs-key-on").checked = !!st.key_color; $("cs-key").value = st.key_color || "#ff8a1f";
+  $("trim-s").value = d.trim.start || 0; $("trim-e").value = d.trim.end || 0;
+  $("tl-trans").innerHTML = d.transitions.map((t) => `<option value="${t}">${t}</option>`).join("");
+  drawSound(); drawGlobalFilter(); showStyle(); drawWords(); drawAll();
+  $("ed-body").hidden = false;
+  $("ed-pick").value = key;
+  const name = mp4Name(); if (name && current !== name) { await loadList(); play(name, false); }
+}
+
+function mp4Name() {
+  if (!ed) return null;
+  const names = [...document.querySelectorAll("#list li[data-name]")].map((li) => decodeURIComponent(li.dataset.name));
+  return ed.root === "runs" ? (names.includes(ed.short_id + ".mp4") ? ed.short_id + ".mp4" : null)
+                            : names.find((n) => n.endsWith(`(${ed.video_id}).mp4`)) || null;
+}
+
+/* timing: display time = the edited timeline (voice segments + added scenes) */
+const isIns = (s) => !!s.insert;
+function insDur(s) {
+  if (ed.insSeconds[s.insert] && !(s.ins.kind === "narration" && s.ins._dirty)) return Number(ed.insSeconds[s.insert]);
+  if (s.ins.kind === "silent") return Number(s.ins.seconds) || 3;
+  return Math.max(1.2, (s.ins.text || "").split(/\s+/).filter(Boolean).length / 2.6 + 0.7);
+}
+const segDur = (s) => isIns(s) ? insDur(s) : s.end - s.start;
+function starts() { const out = []; let t = 0; ed.segs.forEach((s) => { out.push(t); t += segDur(s); }); out.push(t); return out; }
+const total = () => starts().at(-1);
+const playT = () => (v.currentTime || 0) + (ed ? ed.renderedTrim : 0);
+const seekT = (t) => { if (!v.src) { const n = mp4Name(); if (n) play(n, false); } v.currentTime = Math.max(0, t - (ed ? ed.renderedTrim : 0)); };
+function segAt(t) { const st = starts(); for (let i = 0; i < ed.segs.length; i++) if (t >= st[i] && t < st[i + 1]) return i; return ed.segs.length - 1; }
+
+function drawAll() { drawTimeline(); drawScenes(); drawOverlays(); }
+
+function drawTimeline() {
+  if (!ed) return;
+  const tl = $("tl"), W = tl.clientWidth || 800, st = starts(), D = st.at(-1), X = (t) => (t / D) * W;
+  let h = '<div class="ruler">';
+  const step = D > 40 ? 5 : 2;
+  for (let t = 0; t <= D; t += step) h += `<span style="left:${X(t)}px">${fmt(t)}</span>`;
+  h += "</div>";
+  ed.segs.forEach((s, i) => {
+    const mid = (st[i] + st[i + 1]) / 2, tr = s.e.transition;
+    const img = isIns(s) ? ((s.ins.upload || s.ins.clip) ? `/api/edit/preview?k=${encodeURIComponent(ed.key)}&p=${encodeURIComponent(s.ins.clip || s.ins.upload)}` : "")
+                         : `/api/edit/thumb?k=${encodeURIComponent(ed.key)}&t=${mid.toFixed(1)}`;
+    const lab = isIns(s) ? `${i + 1} · new ${s.ins.kind === "narration" ? "narrated" : "silent"}` : `${i + 1}${s.from !== i + 1 ? " · from " + s.from : ""}`;
+    h += `<div class="seg${isIns(s) ? " ins" : ""}${i === ed.sel ? " sel" : ""}" data-i="${i}" style="left:${X(st[i])}px;width:${Math.max(2, X(st[i + 1]) - X(st[i]))}px;${img ? `background-image:url('${img}')` : ""}">`
+       + `<span class="lab">${lab}</span>${tr && i ? `<span class="tr">${tr}</span>` : ""}</div>`;
+    if (i && !isIns(s) && !isIns(ed.segs[i - 1])) h += `<div class="handle" data-i="${i}" style="left:${X(st[i])}px" title="Drag to move this cut"></div>`;
+  });
+  (ed.overlays || []).forEach((o) => h += `<div class="ovmark" style="left:${X(o.start)}px;width:${Math.max(3, X(o.end) - X(o.start))}px"></div>`);
+  const ts = Number($("trim-s").value) || 0, te = Number($("trim-e").value) || 0;
+  if (ts > 0) h += `<div class="trimmask" style="left:0;width:${X(ts)}px"></div>`;
+  if (te > 0) h += `<div class="trimmask" style="left:${X(D - te)}px;right:0"></div>`;
+  h += `<div class="playhead" id="ph"></div>`;
+  tl.innerHTML = h;
+  $("tl-len").textContent = `Length: ${fmt1(D - ts - te)} (voice ${fmt1(ed.origDur)})`;
+  tl.querySelectorAll(".seg").forEach((el) => el.onclick = (e) => { ed.sel = Number(el.dataset.i); seekT((e.offsetX + el.offsetLeft) / W * D); syncSel(); });
+  tl.querySelectorAll(".handle").forEach((hd) => hd.onpointerdown = (e) => {
+    e.stopPropagation(); hd.setPointerCapture(e.pointerId);
+    const i = Number(hd.dataset.i), a = ed.segs[i - 1], b = ed.segs[i], r = tl.getBoundingClientRect(), aStart = st[i - 1];
+    hd.onpointermove = (m) => {
+      const td = (m.clientX - r.left) / W * D;  // display time -> a's voice time
+      const tv = Math.min(b.end - MIN, Math.max(a.start + MIN, a.start + (td - aStart)));
+      a.end = b.start = Math.round(tv * 10) / 10;
+      hd.style.left = X(aStart + a.end - a.start) + "px";
+      seekT(aStart + a.end - a.start);
+    };
+    hd.onpointerup = () => { hd.onpointermove = null; drawAll(); };
+  });
+  tl.onclick = (e) => { if (e.target === tl || e.target.classList.contains("ruler")) seekT((e.clientX - tl.getBoundingClientRect().left) / W * D); };
+  syncSel(); drawPlayhead();
+}
+function drawPlayhead() {
+  if (!ed || $("tab-edit").hidden) return;
+  const ph = $("ph"); if (!ph) return;
+  const t = playT();
+  ph.style.left = (t / total()) * $("tl").clientWidth + "px";
+  $("tl-time").textContent = fmt1(t);
+}
+window.addEventListener("resize", () => ed && drawTimeline());
+function syncSel() {
+  document.querySelectorAll("#tl .seg").forEach((el) => el.classList.toggle("sel", Number(el.dataset.i) === ed.sel));
+  document.querySelectorAll(".sc").forEach((el) => el.classList.toggle("sel", Number(el.dataset.i) === ed.sel));
+  $("tl-trans").value = ed.segs[ed.sel]?.e.transition || "cut";
+  $("tl-trans").disabled = ed.sel === 0;
+}
+
+/* ---------- Edit: timeline tools ---------- */
+$("tl-play").onclick = () => $("play").click();
+$("tl-split").onclick = () => {
+  if (!ed) return;
+  const t = playT(), i = segAt(t), s = ed.segs[i], st = starts();
+  if (isIns(s)) { $("ed-msg").textContent = "Added scenes can't be split; add another one next to it instead."; return; }
+  const tv = Math.round((s.start + (t - st[i])) * 10) / 10;
+  if (tv - s.start < MIN || s.end - tv < MIN) { $("ed-msg").textContent = `Move the playhead inside a scene (at least ${MIN} s from its edges) to split it.`; return; }
+  const b = { from: s.from, start: tv, end: s.end, e: clone(s.e) }; delete b.e.transition;
+  s.end = tv; ed.segs.splice(i + 1, 0, b); ed.sel = i + 1; $("ed-msg").textContent = ""; drawAll();
+};
+$("tl-merge").onclick = () => {
+  if (!ed || ed.sel >= ed.segs.length - 1) return;
+  const a = ed.segs[ed.sel], b = ed.segs[ed.sel + 1];
+  if (isIns(a) || isIns(b)) { $("ed-msg").textContent = "Only two voice scenes can be merged; delete an added scene instead."; return; }
+  a.end = b.end; ed.segs.splice(ed.sel + 1, 1); drawAll();
+};
+$("tl-del").onclick = () => {
+  if (!ed || ed.segs.length < 2) return;
+  const i = ed.sel, s = ed.segs[i];
+  if (!isIns(s)) {
+    const voice = ed.segs.filter((x) => !isIns(x));
+    if (voice.length < 2) { $("ed-msg").textContent = "A short needs at least one voice scene."; return; }
+    const k = voice.indexOf(s);
+    if (k > 0) voice[k - 1].end = s.end; else voice[1].start = s.start;
+  }
+  ed.segs.splice(i, 1); ed.sel = Math.max(0, i - 1); drawAll();
+};
+function addScene(kind) {
+  if (!ed) return;
+  const id = rid(), ins = kind === "narration" ? { kind, text: "", headline: "", _dirty: true } : { kind, seconds: 3, headline: "" };
+  ed.segs.splice(ed.sel + 1, 0, { insert: id, ins, e: { transition: "fade" } });
+  ed.sel += 1; drawAll();
+  setTimeout(() => { const c = document.querySelector(`.sc[data-i="${ed.sel}"]`); if (c) { c.scrollIntoView({ behavior: "smooth", block: "center" }); const t = c.querySelector("textarea,input"); if (t) t.focus(); } }, 50);
+}
+$("tl-add-n").onclick = () => addScene("narration");
+$("tl-add-s").onclick = () => addScene("silent");
+$("tl-trans").onchange = () => { const s = ed.segs[ed.sel]; if (!s) return; if ($("tl-trans").value === "cut") delete s.e.transition; else s.e.transition = $("tl-trans").value; drawAll(); };
+["trim-s", "trim-e"].forEach((id) => $(id).oninput = drawTimeline);
+$("trim-s-ph").onclick = () => { $("trim-s").value = playT().toFixed(1); drawTimeline(); };
+$("trim-e-ph").onclick = () => { $("trim-e").value = Math.max(0, total() - playT()).toFixed(1); drawTimeline(); };
+
+/* ---------- Edit: scene cards ---------- */
+function spoken(s) { return s.insert ? (s.ins.text || "") : ed.words.filter((w) => w.start >= s.start && w.start < s.end).map((w) => w.edited ?? w.word).join(" "); }
+const sliderRow = (f, scope) => FILTERS.map(([k, lo, hi, step, def]) =>
+  `<span>${k}</span><input type="range" data-f="${k}" data-scope="${scope}" min="${lo}" max="${hi}" step="${step}" value="${f[k] ?? def}"><output>${(f[k] ?? def).toFixed ? (f[k] ?? def).toFixed(2) : f[k]}</output>`).join("");
+const preview = (p) => `/api/edit/preview?k=${encodeURIComponent(ed.key)}&p=${encodeURIComponent(p)}`;
+
+function drawScenes() {
+  const st = starts();
+  $("ed-scenes").innerHTML = ed.segs.map((s, i) => {
+    const e = s.e, mid = ((st[i] + st[i + 1]) / 2).toFixed(1), o = isIns(s) ? {} : (ed.orig[s.from] || {});
+    const media = isIns(s) ? (s.ins.clip || s.ins.upload) : (e.clip || e.upload);
+    const img = media ? preview(media) : isIns(s) ? "" : `/api/edit/thumb?k=${encodeURIComponent(ed.key)}&t=${mid}`;
+    let body = "";
+    if (isIns(s)) {
+      body += s.ins.kind === "narration"
+        ? `<label>Words the voice speaks</label><textarea class="ed-in" data-ins="text" placeholder="Type the new narration...">${esc(s.ins.text)}</textarea>`
+        : `<label>Length (seconds)</label><input class="ed-in" type="number" min="0.5" max="30" step="0.5" data-ins="seconds" value="${s.ins.seconds ?? 3}">`;
+      body += `<label>Headline</label><input class="ed-in" data-ins="headline" value="${esc(s.ins.headline || "")}" placeholder="optional">`;
+      body += `<label>Picture description</label><textarea class="ed-in" data-ins="picture" placeholder="What the picture shows (blank = from the words/headline)">${esc(s.ins.picture || "")}</textarea>`;
+    } else {
+      body += (o.texts || []).map((x) => { const val = (e.texts || {})[x.id] ?? x.text;
+        return `<label>Headline (${x.id})</label><input class="ed-in${val !== x.text ? " changed" : ""}" data-k="texts" data-id="${x.id}" data-orig="${esc(x.text)}" value="${esc(val)}">`; }).join("");
+      body += (o.labels || []).map((x) => { const val = (e.labels || {})[x.id] ?? x.label;
+        return `<label>Label (${x.id})</label><input class="ed-in${val !== x.label ? " changed" : ""}" data-k="labels" data-id="${x.id}" data-orig="${esc(x.label)}" value="${esc(val)}">`; }).join("");
+      if (o.picture !== null && o.picture !== undefined)
+        body += `<label>New picture description (blank = keep)</label><textarea class="ed-in pic${e.picture ? " changed" : ""}" placeholder="${esc(o.picture)}">${esc(e.picture || "")}</textarea>`;
+    }
+    body += `<div class="up"><span>Your own:</span><label style="margin:0" class="tiny">image <input type="file" accept="image/*" class="upf" data-kind="image" style="width:150px"></label>
+             <label style="margin:0">video clip <input type="file" accept="video/*" class="upf" data-kind="video" style="width:150px"></label>
+             <span class="ups">${media ? `<span class="okmsg">${(isIns(s) ? s.ins.clip : e.clip) ? "video" : "image"} ✓</span> <button class="tiny unup">remove</button>` : ""}</span></div>`;
+    body += `<div class="two"><div><label>Camera motion</label><select class="ed-in mot">${ed.motions.map((m) => `<option ${(e.motion || "default") === m ? "selected" : ""}>${m}</option>`).join("")}</select></div>
+             <div><label>Transition in</label><select class="ed-in trn" ${i === 0 ? "disabled" : ""}>${ed.transitions.map((t) => `<option ${(e.transition || "cut") === t ? "selected" : ""}>${t}</option>`).join("")}</select></div></div>`;
+    body += `<details${e.filter ? " open" : ""}><summary style="font-size:12px">Look for this scene${e.filter ? " (set)" : ""}</summary><div class="sliders">${sliderRow(e.filter || {}, "scene")}</div>
+             <button class="tiny clrf" style="margin-top:4px">use the whole-video look</button></details>`;
+    const head = isIns(s) ? `<b>Scene ${i + 1} · added ${s.ins.kind}</b> · ~${insDur(s).toFixed(1)} s <button class="tiny delins" style="margin-left:6px">remove</button>`
+                          : `Scene ${i + 1}${s.from !== i + 1 ? " (from " + s.from + ")" : ""}  ·  ${fmt1(st[i])}–${fmt1(st[i + 1])}`;
+    return `<div class="sc${isIns(s) ? " ins" : ""}${i === ed.sel ? " sel" : ""}" data-i="${i}">
+      ${img ? `<img src="${img}" title="Play from here">` : `<div style="width:96px;aspect-ratio:9/16;border-radius:6px;background:#2a2240;display:grid;place-items:center;color:var(--ins);font-size:11px;text-align:center">new<br>scene</div>`}
+      <div><div class="hd">${head}</div>${isIns(s) ? "" : `<div class="voice">“${esc(spoken(s))}”</div>`}${body}</div></div>`;
+  }).join("");
+  document.querySelectorAll(".sc").forEach((card) => {
+    const i = Number(card.dataset.i), s = ed.segs[i];
+    card.onclick = (ev) => { if (ev.target.closest("input,textarea,button,select,summary,label")) return; ed.sel = i; syncSel(); };
+    const im = card.querySelector("img"); if (im) im.onclick = () => { ed.sel = i; syncSel(); seekT(starts()[i] + 0.05); v.play().catch(() => {}); };
+    card.querySelectorAll("input.ed-in[data-k]").forEach((el) => el.oninput = () => {
+      const k = el.dataset.k; s.e[k] = s.e[k] || {};
+      if (el.value !== el.dataset.orig) s.e[k][el.dataset.id] = el.value; else delete s.e[k][el.dataset.id];
+      if (!Object.keys(s.e[k]).length) delete s.e[k];
+      el.classList.toggle("changed", el.value !== el.dataset.orig);
+    });
+    card.querySelectorAll("[data-ins]").forEach((el) => el.oninput = () => {
+      s.ins[el.dataset.ins] = el.dataset.ins === "seconds" ? Number(el.value) : el.value;
+      if (el.dataset.ins === "text") s.ins._dirty = true;
+      if (el.dataset.ins === "seconds" || el.dataset.ins === "text") { drawTimeline(); card.querySelector(".hd").innerHTML = card.querySelector(".hd").innerHTML.replace(/~[\d.]+ s/, "~" + insDur(s).toFixed(1) + " s"); }
+    });
+    const pic = card.querySelector(".pic");
+    if (pic) pic.oninput = () => { if (pic.value.trim()) s.e.picture = pic.value.trim(); else delete s.e.picture; pic.classList.toggle("changed", !!pic.value.trim()); };
+    card.querySelectorAll(".upf").forEach((f) => f.onchange = async () => {
+      if (!f.files[0]) return;
+      const ups = card.querySelector(".ups"); ups.textContent = "uploading...";
+      try {
+        const p = await upload(f.dataset.kind, f.files[0]);
+        const tgt = isIns(s) ? s.ins : s.e;
+        delete tgt.upload; delete tgt.clip;
+        tgt[f.dataset.kind === "video" ? "clip" : "upload"] = p;
+        drawAll();
+      } catch (err) { ups.textContent = err.message; }
+    });
+    const un = card.querySelector(".unup");
+    if (un) un.onclick = () => { const tgt = isIns(s) ? s.ins : s.e; delete tgt.upload; delete tgt.clip; drawAll(); };
+    card.querySelector(".mot").onchange = (ev) => { if (ev.target.value === "default") delete s.e.motion; else s.e.motion = ev.target.value; };
+    card.querySelector(".trn").onchange = (ev) => { if (ev.target.value === "cut") delete s.e.transition; else s.e.transition = ev.target.value; drawTimeline(); };
+    card.querySelectorAll('input[data-scope="scene"]').forEach((r) => r.oninput = () => {
+      s.e.filter = s.e.filter || {}; s.e.filter[r.dataset.f] = Number(r.value); r.nextElementSibling.textContent = Number(r.value).toFixed(2); });
+    card.querySelector(".clrf").onclick = () => { delete s.e.filter; drawScenes(); };
+    const di = card.querySelector(".delins"); if (di) di.onclick = () => { ed.segs.splice(i, 1); ed.sel = Math.max(0, i - 1); drawAll(); };
+  });
+}
+
+/* ---------- Edit: overlays ---------- */
+function drawOverlays() {
+  $("ov-list").innerHTML = ed.overlays.map((o, k) => `<div class="ovrow" data-k="${k}">
+    <div class="row"><input class="ed-in" data-o="text" value="${esc(o.text)}" placeholder="Your text" style="flex:1 1 260px"><button class="tiny danger ovdel">delete</button></div>
+    <div class="row">
+      <label>From <input type="number" step="0.1" min="0" data-o="start" value="${o.start}"><button class="tiny ovs">playhead</button></label>
+      <label>to <input type="number" step="0.1" min="0" data-o="end" value="${o.end}"><button class="tiny ove">playhead</button></label>
+      <label>Size <input type="range" min="20" max="240" step="2" data-o="size" value="${o.size}"></label>
+      <label>Colour <input type="color" data-o="color" value="${o.color}"></label>
+    </div>
+    <div class="row">
+      <label>Left–right <input type="range" min="0" max="1080" step="10" data-o="x" value="${o.x}"></label>
+      <label>Up–down <input type="range" min="0" max="1920" step="10" data-o="y" value="${o.y}"></label>
+      <label>Box <select data-o="bg">${["none", "dark", "light", "accent"].map((b) => `<option ${o.bg === b ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+      <label>Font <select data-o="font">${["caption", "number", "serif"].map((b) => `<option ${o.font === b ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+      <label>Animation <select data-o="anim">${["fade", "pop", "slide", "none"].map((b) => `<option ${o.anim === b ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+    </div></div>`).join("");
+  document.querySelectorAll(".ovrow").forEach((row) => {
+    const o = ed.overlays[Number(row.dataset.k)];
+    row.querySelectorAll("[data-o]").forEach((el) => el.oninput = () => { const k = el.dataset.o;
+      o[k] = ["start", "end", "size", "x", "y"].includes(k) ? Number(el.value) : el.value; if (k === "start" || k === "end") drawTimeline(); });
+    row.querySelector(".ovs").onclick = () => { o.start = Number(playT().toFixed(1)); drawOverlays(); drawTimeline(); };
+    row.querySelector(".ove").onclick = () => { o.end = Number(playT().toFixed(1)); drawOverlays(); drawTimeline(); };
+    row.querySelector(".ovdel").onclick = () => { ed.overlays.splice(Number(row.dataset.k), 1); drawOverlays(); drawTimeline(); };
+  });
+}
+$("ov-add").onclick = () => {
+  const t = Number(playT().toFixed(1));
+  ed.overlays.push({ text: "", start: t, end: Number(Math.min(total(), t + 3).toFixed(1)), x: 540, y: 420, size: 72, color: "#ffffff", bg: "dark", font: "caption", anim: "pop" });
+  drawOverlays(); drawTimeline();
+  const rows = document.querySelectorAll(".ovrow"); rows[rows.length - 1].querySelector("input").focus();
+};
+
+/* ---------- Edit: look + sound ---------- */
+function drawGlobalFilter() {
+  $("g-filter").innerHTML = `<div class="sliders" style="grid-template-columns:auto 220px auto">${sliderRow(ed.filter || {}, "global")}</div><button class="tiny" id="g-reset">reset</button>`;
+  document.querySelectorAll('input[data-scope="global"]').forEach((r) => r.oninput = () => { ed.filter[r.dataset.f] = Number(r.value); r.nextElementSibling.textContent = Number(r.value).toFixed(2); });
+  $("g-reset").onclick = () => { ed.filter = {}; drawGlobalFilter(); };
+}
+function drawSound() {
+  const a = ed.audio;
+  $("au-music").innerHTML = `<option value="">No music</option>` + ed.tracks.map((t) => `<option value="${esc(t.value)}">${esc(t.name)}</option>`).join("");
+  $("au-music").value = a.music || "";
+  $("au-voice").value = a.voice_db || 0; $("au-mdb").value = a.music_db ?? -20; $("au-fi").value = a.fade_in ?? 1; $("au-fo").value = a.fade_out ?? 2; $("au-duck").checked = a.duck !== false;
+  showSound();
+}
+function showSound() {
+  $("au-voice-o").textContent = $("au-voice").value + " dB"; $("au-mdb-o").textContent = $("au-mdb").value + " dB";
+  $("au-fi-o").textContent = $("au-fi").value + " s"; $("au-fo-o").textContent = $("au-fo").value + " s";
+}
+["au-voice", "au-mdb", "au-fi", "au-fo"].forEach((id) => $(id).oninput = showSound);
+$("au-up").onchange = async () => {
+  const f = $("au-up").files[0]; if (!f) return;
+  $("au-up-s").textContent = "uploading...";
+  try {
+    const p = await upload("audio", f);
+    ed.tracks.push({ value: p, name: "uploaded: " + f.name });
+    drawSound(); $("au-music").value = p; $("au-up-s").innerHTML = '<span class="okmsg">uploaded ✓</span>';
+  } catch (err) { $("au-up-s").textContent = err.message; }
+};
+
+/* ---------- Edit: captions ---------- */
+function drawWords() {
+  const groups = [];
+  ed.words.forEach((w) => { const k = groups.length ? groups[groups.length - 1] : null; const t = Math.floor(w.start / 4);
+    if (!k || k.t !== t) groups.push({ t, words: [w] }); else k.words.push(w); });
+  $("ed-words").innerHTML = groups.map((g) => `<div class="wscene"><span class="sn">${fmt(g.t * 4)}</span>` + g.words.map((w) => { const val = w.edited ?? w.word;
+    return `<input class="wi${w.edited ? " changed" : ""}" data-i="${w.i}" data-orig="${esc(w.word)}" value="${esc(val)}" size="${Math.max(2, val.length)}" title="${fmt1(w.start)}">`; }).join("") + `</div>`).join("");
+  document.querySelectorAll(".wi").forEach((el) => {
+    el.oninput = () => { el.size = Math.max(2, el.value.length); el.classList.toggle("changed", el.value !== el.dataset.orig);
+      const w = ed.words[Number(el.dataset.i)]; if (el.value !== el.dataset.orig && el.value.trim()) w.edited = el.value.trim(); else w.edited = null; };
+  });
+}
+function showStyle() { $("cs-size-o").textContent = $("cs-size").value + "%"; $("cs-bottom-o").textContent = $("cs-bottom").value + " px"; }
+["cs-size", "cs-bottom"].forEach((id) => $(id).oninput = showStyle);
+
+/* ---------- Edit: save / render / revert ---------- */
+function collectEdits() {
+  const captions = {};
+  ed.words.forEach((w) => { if (w.edited) captions[w.i] = w.edited; });
+  const origLayout = Object.values(ed.orig).map((o) => ({ from: o.n, start: o.start, end: o.end }));
+  const layout = ed.segs.map((s) => isIns(s) ? { insert: s.insert } : { from: s.from, start: s.start, end: s.end });
+  const same = layout.length === origLayout.length && layout.every((s, i) => s.from === origLayout[i].from && Math.abs(s.start - origLayout[i].start) < 0.01 && Math.abs(s.end - origLayout[i].end) < 0.01);
+  const inserts = {};
+  ed.segs.forEach((s) => { if (isIns(s)) { const c = clone(s.ins); delete c._dirty; inserts[s.insert] = c; } });
+  const scenes = {};
+  ed.segs.forEach((s, i) => { if (Object.keys(s.e).length) scenes[i + 1] = s.e; });
+  const caption_style = { show: $("cs-show").checked, uppercase: $("cs-upper").checked, size_pct: Number($("cs-size").value), bottom_px: Number($("cs-bottom").value) };
+  if ($("cs-color-on").checked) caption_style.color = $("cs-color").value;
+  if ($("cs-key-on").checked) caption_style.key_color = $("cs-key").value;
+  const trim = { start: Number($("trim-s").value) || 0, end: Number($("trim-e").value) || 0 };
+  const audio = { voice_db: Number($("au-voice").value), music: $("au-music").value || null, music_db: Number($("au-mdb").value),
+                  fade_in: Number($("au-fi").value), fade_out: Number($("au-fo").value), duck: $("au-duck").checked };
+  return { captions, caption_style, scenes, inserts, trim, audio, filter: ed.filter, overlays: ed.overlays.filter((o) => o.text.trim()), ...(same ? {} : { layout }) };
+}
+function problems() {
+  const bad = ed.segs.findIndex((s) => isIns(s) && s.ins.kind === "narration" && !(s.ins.text || "").trim());
+  return bad >= 0 ? `Scene ${bad + 1} is an added narrated scene with no words yet.` : "";
+}
+$("ed-save").onclick = async () => {
+  if (!ed) return;
+  const p = problems(); if (p) { $("ed-msg").textContent = p; return; }
+  const [code, d] = await api("/api/edit/save", { k: ed.key, edits: collectEdits() });
+  $("ed-msg").innerHTML = code === 200 ? '<span class="okmsg">Edits saved. Press "Save &amp; re-render" to see them in the video.</span>' : esc(d.error || "Save failed");
+};
+$("ed-render").onclick = async () => {
+  if (!ed) return;
+  const p = problems(); if (p) { $("ed-msg").textContent = p; return; }
+  const [code, d] = await api("/api/edit/render", { k: ed.key, edits: collectEdits() });
+  if (code !== 200) { $("ed-msg").textContent = d.error || "Could not start"; return; }
+  $("ed-msg").innerHTML = '<span class="okmsg">Re-rendering with your edits; progress is shown below.</span>';
+  render(d);
+};
+$("ed-revert").onclick = async () => {
+  if (!ed || !confirm("Remove all your edits for this short? (The video changes back after the next re-render.)")) return;
+  await api("/api/edit/revert", { k: ed.key });
+  await loadEditor(ed.key); loadShorts();
+  $("ed-msg").innerHTML = '<span class="okmsg">Edits removed. Press "Save &amp; re-render" to get the original back.</span>';
+};
+
+/* ---------- Colours (motion-explainer shorts) ---------- */
+let co = null;
+const CO_ROLES = [["bg", "Background"], ["ink", "Text & lines"], ["accent", "Highlight"], ["muted", "Secondary"], ["card", "Cards"]];
+const ART_ROLES = [["ink", "Lines & dark"], ["muted", "Secondary"], ["tint", "Light fills"], ["accent", "Highlight"]];
+const STROKE = { line: 3.5, doodle: 6, flat: 3, blueprint: 2.2, cutout: 3 };
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hexOf = (c) => "#" + c.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase();
+const mix = (a, b, t) => hexOf(rgbOf(a).map((x, i) => x + (rgbOf(b)[i] - x) * t));
+const tintOf = (p) => mix(p.card, p.muted, 0.3);  // = house.tint: light fills of drawings
+const lum = (h) => { const [r, g, b] = rgbOf(h).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const up = (h) => String(h || "").toUpperCase();
+
+async function coLoadShorts() {
+  const [, list] = await api("/api/colours/shorts");
+  $("co-pick").innerHTML = `<option value="">Choose a motion-explainer short...</option>` + list.map((s) =>
+    `<option value="${s.key}">${s.short_id}  ·  ${esc(s.look)}  ·  ${esc((s.title || s.video_id).slice(0, 56))}${s.edited ? "  (colours edited)" : ""}</option>`).join("");
+  if (co) $("co-pick").value = co.key;
+}
+$("co-pick").onchange = () => $("co-pick").value && coLoad($("co-pick").value);
+
+async function coLoad(key) {
+  $("co-msg").textContent = "";
+  const [code, d] = await api("/api/colours/load?k=" + encodeURIComponent(key));
+  if (code !== 200) { $("co-msg").textContent = d.error || "Could not load"; return; }
+  co = { key, d, pal: { ...d.palette }, pics: d.pictures.map((p) => ({ ...p, colors: { ...p.colors } })) };
+  $("co-body").hidden = false;
+  coDrawPalette(); await coDrawPictures();
+  if (d.mp4) { await loadList(); play(d.mp4, false); }
+}
+
+function coDrawPalette() {
+  const base = co.d.palette_base;
+  $("co-pal").innerHTML = CO_ROLES.map(([r, name]) => `<label class="co-sw${up(co.pal[r]) !== up(base[r]) ? " changed" : ""}" data-r="${r}">
+      <input type="color" value="${co.pal[r]}"><span><div>${name}</div><div class="hx">${up(co.pal[r])}</div></span></label>`).join("")
+    + `<button class="small" id="co-pal-reset" style="align-self:center">Claude's colours</button>`;
+  document.querySelectorAll("#co-pal .co-sw").forEach((el) => {
+    const inp = el.querySelector("input");
+    inp.oninput = () => { co.pal[el.dataset.r] = up(inp.value); el.querySelector(".hx").textContent = up(inp.value);
+      el.classList.toggle("changed", up(inp.value) !== up(base[el.dataset.r])); coMock(); coRefreshPictures(); coChanged(); };
+  });
+  $("co-pal-reset").onclick = () => { co.pal = { ...base }; coDrawPalette(); coRefreshPictures(); coChanged(); };
+  coMock();
+}
+function coMock() {
+  const p = co.pal, notes = [];
+  [["ink", "bg", 4.5, "Text on the background"], ["ink", "card", 4.5, "Text on cards"], ["accent", "bg", 3, "Highlight on the background"], ["accent", "card", 3, "Highlight on cards"]]
+    .forEach(([a, b, lim, what]) => { const c = contrast(p[a], p[b]); if (c < lim) notes.push(`${what} is hard to read (${c.toFixed(1)}:1, needs ${lim}:1)`); });
+  $("co-notes").textContent = notes.length ? "⚠ " + notes.join(" · ") : "";
+  $("co-mock").style.background = p.bg;
+  $("co-mock").innerHTML = `<div class="mc" style="background:${p.card}"><div class="h" style="color:${p.ink}">Why Britain wants <span style="color:${p.accent}">cash</span></div>
+      <div class="s" style="color:${p.muted}">secondary text and lines</div><div class="ln" style="background:${p.accent}"></div></div>
+    <div style="color:${p.ink};font:700 34px Georgia,serif">3 <span style="color:${p.accent}">DAYS</span></div>`;
+}
+
+const artCols = (pic) => ({ ink: co.pal.ink, muted: co.pal.muted, tint: tintOf(co.pal), accent: co.pal.accent, ...pic.colors });
+async function coDrawPictures() {
+  $("co-pics").innerHTML = co.pics.map((p, i) => `<div class="co-pic" data-i="${i}">
+      <div class="hd"><b title="${esc(p.description)}">${esc(p.id)}</b><span class="by ${p.by}">${p.by === "qwen" ? "Qwen picture" : "Claude drawing"} · ${p.kind}</span></div>
+      <div class="co-view"></div>
+      ${p.recolourable ? `<div class="co-roles">${ART_ROLES.map(([r, name]) => `<label data-r="${r}"><input type="color"> ${name}</label>`).join("")}</div>
+      <button class="tiny co-reset" style="margin-top:6px">use the video colours</button>` : `<div class="ed-hint" style="margin:8px 0 0">An older shaded render: its colours can't be changed here.</div>`}</div>`).join("");
+  await Promise.all(co.pics.map(async (p) => {
+    const r = await fetch(`/api/colours/picture?k=${encodeURIComponent(co.key)}&id=${encodeURIComponent(p.id)}`);
+    if (!r.ok) return;
+    if (p.type === "svg") {
+      const s = (await r.text()).trim().replace(/\s(fill|stroke|stroke-width|stroke-opacity|fill-opacity|opacity|style|id)="[^"]*"/g, "");
+      const cut = s.indexOf(">");  // like house.inline_art: the size only comes off the <svg> tag itself
+      p._svg = s.slice(0, cut).replace(/\s(width|height|class)="[^"]*"/g, "") + s.slice(cut);
+    } else {
+      const img = new Image(); img.src = URL.createObjectURL(await r.blob()); await img.decode(); p._img = img;
+    }
+  }));
+  document.querySelectorAll(".co-pic").forEach((card) => {
+    const p = co.pics[Number(card.dataset.i)];
+    card.querySelectorAll(".co-roles label").forEach((lb) => {
+      const inp = lb.querySelector("input");
+      inp.oninput = () => { const r = lb.dataset.r, base = { ...artCols({ colors: {} }) }[r];
+        if (up(inp.value) === up(base)) delete p.colors[r]; else p.colors[r] = up(inp.value); coDrawPicture(card, p); coChanged(); };
+    });
+    const rs = card.querySelector(".co-reset"); if (rs) rs.onclick = () => { p.colors = {}; coDrawPicture(card, p); coChanged(); };
+    coDrawPicture(card, p);
+  });
+}
+function coRefreshPictures() { document.querySelectorAll(".co-pic").forEach((card) => coDrawPicture(card, co.pics[Number(card.dataset.i)])); }
+function coDrawPicture(card, p) {
+  const cols = artCols(p), view = card.querySelector(".co-view"), ground = co.pal[p.ground_role];
+  view.style.background = ground;
+  card.querySelectorAll(".co-roles label").forEach((lb) => { const r = lb.dataset.r; lb.querySelector("input").value = cols[r].toLowerCase(); lb.classList.toggle("changed", r in p.colors); });
+  card.classList.toggle("changed", Object.keys(p.colors).length > 0);
+  if (p._svg) {
+    const vb = /viewBox="\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)/.exec(p._svg), vbw = vb ? Number(vb[1]) : 1000;
+    ["ink", "muted", "tint", "accent"].forEach((r) => view.style.setProperty("--" + r, cols[r]));
+    view.style.setProperty("--sw", (STROKE[co.d.art_style] || 3) * vbw / 700);
+    if (!view.querySelector("svg")) view.innerHTML = p._svg;
+  } else if (p._img && !p.recolourable) {
+    if (!view.querySelector("img")) { view.innerHTML = ""; const im = p._img.cloneNode(); im.style.cssText = "max-width:92%;max-height:150px"; view.appendChild(im); }
+  } else if (p._img) {
+    let cv = view.querySelector("canvas");
+    if (!cv) { view.innerHTML = ""; cv = document.createElement("canvas"); cv.width = p._img.naturalWidth; cv.height = p._img.naturalHeight; view.appendChild(cv); }
+    const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(p._img, 0, 0);
+    const swap = new Map(), now = { ...cols, ground, bg: co.pal.bg };  // designed colour -> edited colour (exact pixels, like the re-render)
+    Object.entries(p.base).forEach(([r, h]) => { if (up(h) !== up(now[r])) swap.set(rgbOf(h).join(","), rgbOf(now[r])); });
+    if (swap.size) {
+      const im = g.getImageData(0, 0, cv.width, cv.height), a = im.data;
+      for (let k = 0; k < a.length; k += 4) { if (!a[k + 3]) continue; const t = swap.get(a[k] + "," + a[k + 1] + "," + a[k + 2]); if (t) { a[k] = t[0]; a[k + 1] = t[1]; a[k + 2] = t[2]; } }
+      g.putImageData(im, 0, 0);
+    }
+  }
+}
+const coBody = () => ({ k: co.key, palette: co.pal, art_colors: Object.fromEntries(co.pics.filter((p) => Object.keys(p.colors).length).map((p) => [p.id, p.colors])) });
+let coTimer = null, coPending = null;  // coPending: a short whose colours changed while another job was running
+function coChanged() {
+  if (!co || !$("co-auto").checked) return;
+  clearTimeout(coTimer);
+  $("co-msg").innerHTML = '<span class="okmsg">Colours changed: re-rendering in a moment...</span>';
+  coTimer = setTimeout(() => coRender(true), 1500);  // waits until you stop dragging the colour picker
+}
+async function coRender(auto) {
+  if (!co) return;
+  const [code, d] = await api("/api/colours/render", { ...coBody(), restart: true });
+  if (code !== 200) {
+    if (d.busy) { coPending = co.key; $("co-msg").innerHTML = '<span class="okmsg">Colours saved. The video re-renders as soon as the current job has finished.</span>'; }
+    else $("co-msg").textContent = d.error || "Could not start";
+    return;
+  }
+  coPending = null;
+  $("co-msg").innerHTML = `<span class="okmsg">Re-rendering with your ${auto ? "new " : ""}colours (about a minute); the new video plays when it is ready.</span>`;
+  render(d);
+}
+$("co-save").onclick = async () => {
+  if (!co) return;
+  const [code, d] = await api("/api/colours/save", coBody());
+  $("co-msg").innerHTML = code === 200 ? '<span class="okmsg">Colours saved. Press "Save &amp; re-render" to see them in the video.</span>' : esc(d.error || "Save failed");
+};
+$("co-render").onclick = () => { clearTimeout(coTimer); coRender(false); };
+$("co-revert").onclick = async () => {
+  if (!co || !confirm("Go back to the colours Claude designed for this short? (The video changes after the next re-render.)")) return;
+  await api("/api/colours/revert", { k: co.key });
+  await coLoad(co.key); coLoadShorts();
+  if ($("co-auto").checked) { coRender(false); return; }
+  $("co-msg").innerHTML = '<span class="okmsg">Back to Claude\'s colours. Press "Save &amp; re-render" to update the video.</span>';
+};
+
+loadList(); poll(); setInterval(poll, 1000); setInterval(loadList, 15000);
+</script>
+</body>
+</html>

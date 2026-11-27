@@ -1,0 +1,80 @@
+<template>
+  <!--
+    Title card (frame 0 = thumbnail) and keyword / number pops in the upper band (y 300-1000).
+    Each pop is a timed clip written in the HTML below; the script only animates its inner element:
+    blur-in on a long ease-out, dead still while it holds, quick blur-out before its end.
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    .pop {
+      position: absolute;
+      left: 0;
+      top: 300px;
+      width: 100%;
+      height: 700px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 90px;
+    }
+    .pop-inner {
+      text-align: center;
+      color: #ffffff;
+      font-family: "Archivo Black", sans-serif;
+      text-transform: uppercase;
+      line-height: 0.98;
+      letter-spacing: -0.01em;
+      text-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+    }
+    .pop-title .pop-inner {
+      font-family: "Montserrat", sans-serif;
+      font-weight: 900;
+      line-height: 1.04;
+    }
+    .pop-keyword .pop-inner {
+      color: {{ACCENT}};
+    }
+    .pop-stat .pop-inner {
+      color: {{ACCENT}};
+      letter-spacing: -0.03em;
+    }
+    .pop-kicker {
+      display: block;
+      font-family: "Montserrat", sans-serif;
+      font-weight: 700;
+      font-size: 34px;
+      letter-spacing: 0.18em;
+      color: rgba(255, 255, 255, 0.72);
+      margin-bottom: 28px;
+    }
+  </style>
+  <div id="root" data-composition-id="pops" data-width="{{W}}" data-height="{{H}}">
+{{POPS_HTML}}
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      document.querySelectorAll("#root .pop").forEach(function (pop) {
+        const start = parseFloat(pop.dataset.start);
+        const end = start + parseFloat(pop.dataset.duration);
+        const inner = pop.querySelector(".pop-inner");
+        const isTitle = pop.classList.contains("pop-title");
+        if (start < 0.05) {
+          tl.set(inner, { opacity: 1, scale: 1, filter: "blur(0px)" }, 0); // frame 0 is the thumbnail: already landed
+        } else {
+          tl.fromTo(
+            inner,
+            { opacity: 0, scale: isTitle ? 1 : 0.86, filter: "blur(12px)" },
+            { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.22, ease: "expo.out" },
+            start,
+          );
+        }
+        tl.to(inner, { opacity: 0, filter: "blur(8px)", duration: 0.13, ease: "power2.in" }, Math.max(start + 0.25, end - 0.15));
+      });
+      window.__timelines["pops"] = tl;
+    })();
+  </script>
+</template>

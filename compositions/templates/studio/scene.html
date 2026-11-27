@@ -1,0 +1,24 @@
+<template>
+  <!-- One studio scene: its layers (bottom to top) come from scene_graph.json via pipeline/studio_render.py.
+       Layer markup and motion are generated; this file only holds the scene shell. -->
+  <style>
+    #root { position: absolute; inset: 0; }
+  </style>
+  <div id="root" data-composition-id="{{SID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{SID}}-scene" class="sc-scene">
+      <div id="{{SID}}-cam" class="cam">
+{{LAYERS}}
+      </div>
+    </div>
+    {{TRANSITION_MARKUP}}
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      {{ENTRANCE_JS}}
+      {{MOTION_JS}}
+      window.__timelines["{{SID}}"] = tl;
+    })();
+  </script>
+</template>

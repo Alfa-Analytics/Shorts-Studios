@@ -1,0 +1,61 @@
+<template>
+  <!--
+    Animated captions (studio.captions: kinetic3d): 2-4 words at a time in the lower third (y ~1290).
+    Each word flips up out of depth as it is spoken, the spoken word pops in the accent colour, key words (numbers,
+    names, long words) come in bigger and stay accented, and the group tumbles away before the next one.
+    Colours and fonts are the theme's CSS variables only.
+  -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    /* the bottom band of the frame (owner, 2026-11-15: "captions should be below at the bottom"): the group's last line
+       ends 200 px above the bottom edge, inside the title-safe area; pictures and panels stay above y 1490 */
+    .cap { position: absolute; left: 0; top: auto; bottom: 200px; width: 100%; display: flex; justify-content: center;
+           align-items: flex-end; perspective: 700px; overflow: visible; }
+    .cap-inner { max-width: 940px; padding: 0 50px; text-align: center; font-family: var(--font-caption, var(--font-display));
+                 font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; line-height: 1.12; color: var(--text); }
+    .cw { display: inline-block; transform-origin: 50% 90%; margin: 0 0.16em; }  /* room for the pop: words never touch */
+    /* every word carries a solid outline in the theme's ground colour (contrast with --text and --accent is checked
+       per theme), so captions stay readable over any 3D render behind them (owner: captions must be readable) */
+    .cwi { display: inline-block; position: relative; color: color-mix(in srgb, var(--accent) 24%, var(--text));
+           text-shadow: 0.045em 0 0 var(--ground), -0.045em 0 0 var(--ground), 0 0.045em 0 var(--ground), 0 -0.045em 0 var(--ground), 0.032em 0.032em 0 var(--ground), -0.032em 0.032em 0 var(--ground), 0.032em -0.032em 0 var(--ground), -0.032em -0.032em 0 var(--ground), 0 0.06em 0.35em color-mix(in srgb, var(--ground) 75%, transparent); }
+    .cwa { position: absolute; left: 0; top: 0; color: var(--accent); opacity: 0; text-shadow: 0.045em 0 0 var(--ground), -0.045em 0 0 var(--ground), 0 0.045em 0 var(--ground), 0 -0.045em 0 var(--ground), 0.032em 0.032em 0 var(--ground), -0.032em 0.032em 0 var(--ground), 0.032em -0.032em 0 var(--ground), -0.032em -0.032em 0 var(--ground), 0 0.06em 0.35em color-mix(in srgb, var(--ground) 75%, transparent); }
+    .cw.key { margin: 0 0.34em; }  /* the bigger key word pops wider: it never touches its neighbours ("areAmerican") */
+    .cw.key .cwi { font-size: 1.3em; color: var(--accent); }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="{{W}}" data-height="{{H}}">
+{{GROUPS}}
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      document.querySelectorAll("#root .cap").forEach(function (g, gi) {
+        const s = parseFloat(g.dataset.start), e = s + parseFloat(g.dataset.duration);
+        const ws = g.querySelectorAll(".cw");
+        const side = gi % 2 === 0 ? 1 : -1;
+        const out = Math.max(s + 0.3, e - 0.24);
+        ws.forEach(function (w, k) {
+          const t0 = Math.min(Math.max(s, parseFloat(w.dataset.t0) - 0.08), out - 0.14);  // in before the group leaves
+          const t1 = Math.max(t0 + 0.2, parseFloat(w.dataset.t1));
+          const inner = w.querySelector(".cwi"), acc = w.querySelector(".cwa");
+          const key = w.classList.contains("key");
+          const room = Math.max(0.12, out - t0 - 0.02);  // every tween ends before the group's exit starts
+          // in: the word flips up out of depth as it is spoken
+          tl.fromTo(w, { opacity: 0, rotationX: -100, y: 46, z: -160, rotationY: side * 12 },
+                       { opacity: 1, rotationX: 0, y: 0, z: 0, rotationY: 0, duration: Math.min(0.38, room), ease: "back.out(1.7)" }, t0);
+          // spoken: a pop, and the accent-coloured copy fades in while the word is said (key words are accented anyway)
+          const up = Math.min(0.12, room / 2), back = Math.max(t0 + 0.06 + up, Math.min(t1, out - 0.2));
+          tl.fromTo(inner, { scale: 1 }, { scale: key ? 1.1 : 1.12, duration: up, ease: "power2.out" }, t0 + 0.06);
+          tl.to(inner, { scale: 1, duration: Math.max(0.05, Math.min(0.18, out - back - 0.01)), ease: "power2.inOut" }, back);
+          if (acc && !key) {
+            tl.fromTo(acc, { opacity: 0 }, { opacity: 1, duration: up, ease: "power1.out" }, t0 + 0.06);
+            tl.to(acc, { opacity: 0, duration: Math.max(0.05, Math.min(0.18, out - back - 0.01)), ease: "power1.in" }, back);
+          }
+        });
+        // out: the group tumbles away, then a hard kill so nothing stale stays on screen
+        tl.to(ws, { opacity: 0, rotationX: 75, y: -26, z: -90, duration: 0.18, ease: "power2.in", stagger: 0.025 }, out);
+        tl.set(g, { opacity: 0, visibility: "hidden" }, e);
+      });
+      window.__timelines["captions"] = tl;
+    })();
+  </script>
+</template>

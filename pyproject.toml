@@ -1,0 +1,32 @@
+[project]
+name = "shorts-pipeline"
+version = "0.1.0"
+description = "Long-form podcast -> original short-form video pipeline (local-first)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.162.0",
+    "httpx==0.28.1",
+    "pydantic==2.14.1",
+    "pyyaml==6.0.3",
+    "rich==15.0.0",
+    "typer==0.27.3",
+    "uvicorn==0.54.0",
+    "yt-dlp[default]==2026.10.26",  # [default] brings yt-dlp-ejs (YouTube JS challenge solver, run by deno)
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv]
+# Supply-chain cooldown: only resolve releases at least 14 days old.
+# Move this forward deliberately when upgrading (yt-dlp: see `make update-ytdlp`).
+exclude-newer = "2026-10-28T00:00:00Z"
+package = false
+# Smart App Control (enforcing on this PC) blocks DLLs of uv's downloaded Python builds
+# (e.g. _ctypes). Use the signed python.org interpreter.
+python-preference = "only-system"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

@@ -1,0 +1,27 @@
+# GPU worker env for Qwen3-TTS (Apache-2.0, QwenLM/Qwen3-TTS): voice tests for the owner (2026-11-21), maybe the
+# narrator later. torch 2.6.0: Smart App Control blocks torch 2.8's fbgemm.dll and torchaudio 2.8's libtorchaudio
+# (2.6.0 loads, as in workers/tts). No torchvision (also blocked).
+[project]
+name = "pipeline-qwen-tts-worker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "qwen-tts==0.1.1",
+    "soundfile",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-10-28T00:00:00Z"
+python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

@@ -1,0 +1,30 @@
+# GPU worker env for speech recognition (stage 02 podcast transcript + the stage 06 word-timing pass).
+# faster-whisper (MIT) for the text; torchaudio's CTC forced alignment with wav2vec2 base 960h (the model WhisperX
+# used) for word times. 2026-11-23: WhisperX removed and torch pinned to 2.6.0, because Smart App Control blocks
+# torch 2.8's asmjit/fbgemm DLLs and torchaudio 2.8's libtorchaudio (2.6.0 loads, as in workers/tts and qwen_tts).
+# No torchvision, no pyannote (so no diarization).
+[project]
+name = "pipeline-asr-worker"
+version = "0.2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper==1.2.1",
+    "ctranslate2==4.8.4",
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "numpy",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-10-28T00:00:00Z"
+python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

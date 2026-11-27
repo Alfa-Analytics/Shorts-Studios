@@ -1,0 +1,5 @@
+{"name": "newsprint-signal", "mood": ["tense", "urgent", "serious"], "ground": "light",
+ "palette": {"bg_dark": "#1c1c1e", "bg_light": "#ecebe6", "feature": "#d3d0c8", "ink": "#121212", "line": "#77746d", "accent": "#b3121f", "accent2": null},
+ "texture": {"kind": "newsprint", "strength": 0.6}, "motif": "window", "photo_treatment": "mono_accent",
+ "typography": {"display": "Space Grotesk", "body": "Inter", "label": "JetBrains Mono"},
+ "transitions": ["crack", "torn"], "cliche_justification": null}

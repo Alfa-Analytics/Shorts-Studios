@@ -1,0 +1,5 @@
+{"name": "midnight-amber", "mood": ["quiet", "mysterious", "reflective"], "ground": "dark",
+ "palette": {"bg_dark": "#151a21", "bg_light": "#e6e1d6", "feature": "#27313c", "ink": "#0b0e12", "line": "#5a6878", "accent": "#e2a54b", "accent2": null},
+ "texture": {"kind": "film", "strength": 0.45}, "motif": "arch", "photo_treatment": "duotone",
+ "typography": {"display": "Instrument Serif", "body": "DM Sans", "label": "IBM Plex Mono"},
+ "transitions": ["ink", "focus"], "cliche_justification": null}

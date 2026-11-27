@@ -1,0 +1,36 @@
+# GPU worker env for the studio asset factory (S3): FLUX.1 schnell (Apache-2.0) + BiRefNet (MIT).
+# Separate from the other workers so each keeps its own pinned torch/transformers.
+[project]
+name = "pipeline-image-worker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+    "diffusers==0.42.1",
+    "transformers==5.21.0",
+    "accelerate==1.15.0",
+    "safetensors==0.8.0",
+    "sentencepiece==0.2.2",
+    "protobuf==7.36.2",
+    "huggingface-hub==2.3.0",
+    "pillow==13.0.0",
+    "numpy==2.5.4",
+    "timm==1.0.30",
+    "einops==0.8.2",
+    "kornia==0.9.0",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-10-28T00:00:00Z"
+python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

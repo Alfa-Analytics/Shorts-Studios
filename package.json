@@ -1,0 +1,9 @@
+{
+  "name": "shorts-pipeline-video",
+  "private": true,
+  "description": "HyperFrames CLI for stages 07-08 (compose + render)",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "hyperframes": "0.8.214"
+  }
+}

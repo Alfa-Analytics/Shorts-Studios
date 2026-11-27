@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  Studio short: root composition, filled by pipeline/studio_render.py (placeholders in double braces).
+  THEME_CSS defines every colour, font and the texture as CSS variables; nothing here names a colour or font.
+  Each scene is a host built from the scene graph's layers; scenes overlap slightly so transitions can play.
+-->
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{W}}, height={{H}}" />
+    <title>{{TITLE}}</title>
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+{{THEME_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: {{W}}px; height: {{H}}px; overflow: hidden; background: var(--ground); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+      #grain { position: absolute; inset: 0; z-index: 900; pointer-events: none; background-image: var(--texture);
+               opacity: var(--texture-opacity); mix-blend-mode: var(--texture-blend); }
+      .sc-scene { position: absolute; inset: 0; background: var(--ground); overflow: hidden; }
+      .ly { position: absolute; }
+      .ly-motif svg { overflow: visible; }
+      .ly-motif .shape { fill: var(--feature); }
+      .ly-motif .outline { fill: none; stroke: var(--line); stroke-width: 2.5; }
+      /* 3D stage: one perspective per scene; layers stand at depths (.zw), the camera (.cam) dollies and turns */
+      .sc-scene { position: absolute; inset: 0; perspective: 1500px; perspective-origin: 540px 883px; }
+      .cam { position: absolute; inset: 0; transform-style: preserve-3d; }
+      .zw { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 540px 883px; }
+      .ly, .fly, .dp { transform-style: preserve-3d; }
+      .fly { position: absolute; inset: 0; }
+      .dp { position: absolute; inset: 0; }
+      .ly-cut img { width: 100%; height: 100%; object-fit: contain; }
+      /* full-screen scene photo (photo layers): oversized so camera moves never show its edges; graded towards the theme */
+      .ly-photo { left: -140px; top: -250px; width: 1360px; height: 2420px; overflow: hidden; }
+      .ly-photo img, .ly-photo video { width: 100%; height: 100%; object-fit: cover; }
+      /* drawings over a scene render: every one on the same panel in the theme's colours (one design language) */
+      .ly-cut.on-photo .dp { background: color-mix(in srgb, var(--feature) 80%, transparent); border-radius: 34px;
+                             border: 2px solid color-mix(in srgb, var(--line) 55%, transparent);
+                             box-shadow: 0 34px 70px color-mix(in srgb, var(--ink) 50%, transparent); }
+      .ly-cut.on-photo .art-box, .ly-cut.on-photo .dp > img { position: absolute; inset: 8%; width: 84%; height: 84%; }
+      .ly-cut.on-photo .art-box svg { filter: none; }
+      .ly-cut.on-photo .ly-objlabel { bottom: 4%; }
+      .ly-photo .art-box svg { width: 100%; height: 100%; }
+      .photo-scrim { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+                     background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 38%, transparent) 0%, transparent 18%,
+                                 transparent 52%, color-mix(in srgb, var(--ink) 72%, transparent) 100%); }
+      .art-box { position: absolute; inset: 0; }
+      .art-box svg { display: block; width: 100%; height: 100%; overflow: visible; }
+      .ly-cut.soft .art-box { filter: drop-shadow(0 16px 18px color-mix(in srgb, var(--ink) 26%, transparent)) drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 30%, transparent)); }
+      .ly-cut.deep .art-box { filter: drop-shadow(0 34px 34px color-mix(in srgb, var(--ink) 34%, transparent)) drop-shadow(0 3px 4px color-mix(in srgb, var(--ink) 34%, transparent)); }
+      .ly-cut.soft img { filter: drop-shadow(0 16px 18px color-mix(in srgb, var(--ink) 26%, transparent)) drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 30%, transparent)); }
+      .ly-cut.deep img { filter: drop-shadow(0 34px 34px color-mix(in srgb, var(--ink) 34%, transparent)) drop-shadow(0 3px 4px color-mix(in srgb, var(--ink) 34%, transparent)); }
+      .ly-grid .cell img { filter: drop-shadow(0 10px 12px color-mix(in srgb, var(--ink) 24%, transparent)); }
+      .ly-objlabel { position: absolute; left: -40px; right: -40px; bottom: -50px; text-align: center; font-family: var(--font-label);
+                     font-size: 34px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text); }
+      .ly-svg { left: 0; top: 0; overflow: visible; }
+      .ly-svg path { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+      .st-line { stroke: var(--line); } .st-ink { stroke: var(--ink); } .st-accent { stroke: var(--accent); }
+      .ly-label, .ly-number, .ly-quote, .ly-objlabel { text-shadow: 0.045em 0 0 var(--ground), -0.045em 0 0 var(--ground), 0 0.045em 0 var(--ground), 0 -0.045em 0 var(--ground), 0.032em 0.032em 0 var(--ground), -0.032em 0.032em 0 var(--ground), 0.032em -0.032em 0 var(--ground), -0.032em -0.032em 0 var(--ground), 0 0.06em 0.35em color-mix(in srgb, var(--ground) 75%, transparent); }  /* readable over scene renders */
+      .ly-label { left: 70px; top: 300px; width: 940px; text-align: center; font-family: var(--font-caption, var(--font-body)); font-size: 48px;
+                  font-weight: 800; line-height: 1.15; letter-spacing: 0.01em; color: var(--text); padding: 18px 30px;
+                  background: color-mix(in srgb, var(--feature) 84%, transparent); border-radius: 22px;
+                  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+                  box-shadow: 0 18px 40px color-mix(in srgb, var(--ink) 45%, transparent); }  /* the scene's headline */
+      .ly-number { left: 0; width: 100%; text-align: center; font-family: var(--font-number, var(--font-display)); line-height: 1;
+                   color: var(--text); letter-spacing: -0.01em; }
+      .ly-quote { left: 110px; width: 860px; text-align: center; font-family: var(--font-display); font-style: italic;
+                  line-height: 1.2; color: var(--text); }
+      .ly-placeholder { width: 100%; height: 100%; border: 2px dashed var(--line); background: color-mix(in srgb, var(--feature) 60%, transparent);
+                        display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px;
+                        font-family: var(--font-label); font-size: 28px; color: var(--text); }
+      .tr-brush { position: absolute; left: 0; top: 660px; overflow: visible; z-index: 50; }
+      .tr-brush path { fill: var(--feature); }
+      .tr-crack { position: absolute; inset: 0; z-index: 50; overflow: visible; }
+      .tr-crack polyline { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: bevel; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-fps="{{FPS}}" data-width="{{W}}" data-height="{{H}}">
+{{SCENE_HOSTS}}
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{{DURATION}}" data-track-index="5" data-track-kind="captions" data-width="{{W}}" data-height="{{H}}" style="z-index: 800"></div>
+      <div id="grain" data-layout-ignore></div>
+      <audio id="voice" class="clip" src="assets/voice.wav" data-start="0" data-duration="{{DURATION}}" data-track-index="6" data-volume="1"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,76 @@
+<template>
+  <!--
+    Quote card: the one verbatim line of a script, in a serif on the gradient. Each word lights up from 35% to
+    full white as it is spoken (data-t0 = its time in the SHORT, minus the card start), then the attribution
+    slides in. Lives in the upper band (y 300-1000). Placeholders in double braces are filled by compose.py.
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #{{CARD_ID}}-box {
+      position: absolute;
+      left: 0;
+      top: 300px;
+      width: 100%;
+      height: 700px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 100px;
+    }
+    #{{CARD_ID}}-mark {
+      font-family: "Playfair Display", serif;
+      font-weight: 700;
+      font-size: 220px;
+      line-height: 0.6;
+      height: 110px;
+      color: {{ACCENT}};
+    }
+    #{{CARD_ID}}-text {
+      font-family: "Playfair Display", serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: {{FONT_SIZE}}px;
+      line-height: 1.18;
+      text-align: center;
+      color: #ffffff;
+      text-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    }
+    .{{CARD_ID}}-w {
+      opacity: 0.35;
+    }
+    #{{CARD_ID}}-by {
+      margin-top: 44px;
+      font-family: "Montserrat", sans-serif;
+      font-weight: 700;
+      font-size: 34px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: {{ACCENT}};
+    }
+  </style>
+  <div id="root" data-composition-id="{{CARD_ID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{CARD_ID}}-box">
+      <div id="{{CARD_ID}}-mark">&ldquo;</div>
+      <div id="{{CARD_ID}}-text">{{WORDS_HTML}}</div>
+      <div id="{{CARD_ID}}-by">&mdash; {{ATTRIBUTION}}</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#{{CARD_ID}}-box", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "expo.out" }, 0);
+      tl.fromTo("#{{CARD_ID}}-mark", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(1.4)" }, 0.05);
+      document.querySelectorAll(".{{CARD_ID}}-w").forEach(function (w) {
+        tl.fromTo(w, { opacity: 0.35 }, { opacity: 1, duration: 0.12, ease: "power2.out" }, parseFloat(w.dataset.t0));
+      });
+      tl.fromTo("#{{CARD_ID}}-by", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.3, ease: "expo.out" }, {{BY_AT}});
+      tl.to("#{{CARD_ID}}-box", { opacity: 0, filter: "blur(8px)", duration: 0.15, ease: "power2.in" }, Math.max(0.4, D - 0.17));
+      window.__timelines["{{CARD_ID}}"] = tl;
+    })();
+  </script>
+</template>

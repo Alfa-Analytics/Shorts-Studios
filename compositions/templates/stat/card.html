@@ -1,0 +1,88 @@
+<template>
+  <!--
+    Animated number: counts from 0 and lands on the value exactly when it is spoken (LAND_AT, seconds into the
+    card), with a growing accent bar and a short label (the words spoken right after the number).
+    The count is a function of timeline time (a tweened proxy written into the text), so any frame renders alone.
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #{{CARD_ID}}-box {
+      position: absolute;
+      left: 0;
+      top: 300px;
+      width: 100%;
+      height: 700px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 80px;
+      text-align: center;
+    }
+    #{{CARD_ID}}-num {
+      font-family: "Archivo Black", sans-serif;
+      font-size: {{FONT_SIZE}}px;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: {{ACCENT}};
+      text-transform: uppercase;
+      text-shadow: 0 12px 44px rgba(0, 0, 0, 0.35);
+      font-variant-numeric: tabular-nums;
+    }
+    #{{CARD_ID}}-bar {
+      width: 520px;
+      height: 10px;
+      margin-top: 34px;
+      border-radius: 5px;
+      background: {{ACCENT}};
+      transform-origin: 50% 50%;
+    }
+    #{{CARD_ID}}-label {
+      margin-top: 30px;
+      font-family: "Montserrat", sans-serif;
+      font-weight: 800;
+      font-size: 54px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+  </style>
+  <div id="root" data-composition-id="{{CARD_ID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{CARD_ID}}-box">
+      <div id="{{CARD_ID}}-num">{{FINAL_TEXT}}</div>
+      <div id="{{CARD_ID}}-bar"></div>
+      <div id="{{CARD_ID}}-label">{{LABEL}}</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const LAND = {{LAND_AT}};
+      const VALUE = {{VALUE}};
+      const DECIMALS = {{DECIMALS}};
+      const GROUPING = {{GROUPING}};
+      const PREFIX = {{PREFIX_JSON}};
+      const SUFFIX = {{SUFFIX_JSON}};
+      const num = document.getElementById("{{CARD_ID}}-num");
+      function fmt(v) {
+        const s = v.toLocaleString("en-US", { minimumFractionDigits: DECIMALS, maximumFractionDigits: DECIMALS, useGrouping: GROUPING });
+        return PREFIX + s + SUFFIX;
+      }
+      const proxy = { v: 0 };
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#{{CARD_ID}}-box", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "expo.out" }, 0);
+      tl.fromTo(proxy, { v: 0 }, {
+        v: VALUE, duration: Math.max(0.3, LAND), ease: "power3.out",
+        onUpdate: function () { num.textContent = fmt(proxy.v); },
+      }, 0);
+      tl.fromTo("#{{CARD_ID}}-num", { scale: 1 }, { scale: 1.08, duration: 0.12, ease: "power2.out", yoyo: true, repeat: 1 }, Math.max(0, LAND - 0.02));
+      tl.fromTo("#{{CARD_ID}}-bar", { scaleX: 0 }, { scaleX: 1, duration: Math.max(0.3, LAND), ease: "power3.out" }, 0);
+      tl.fromTo("#{{CARD_ID}}-label", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.3, ease: "expo.out" }, LAND);
+      tl.to("#{{CARD_ID}}-box", { opacity: 0, filter: "blur(8px)", duration: 0.15, ease: "power2.in" }, Math.max(LAND + 0.3, D - 0.17));
+      window.__timelines["{{CARD_ID}}"] = tl;
+    })();
+  </script>
+</template>

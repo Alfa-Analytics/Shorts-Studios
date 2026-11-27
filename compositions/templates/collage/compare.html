@@ -1,0 +1,37 @@
+<template>
+  <!-- compare: two subjects side by side, split by a line that draws from top to bottom. The right side carries the accent. -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .cmp-divider { position: absolute; left: 539px; top: 420px; overflow: visible; }
+    .cmp-divider line { stroke: var(--line); stroke-width: 2; }
+    .cmp-label { position: absolute; top: 1110px; width: 440px; text-align: center; font-family: var(--font-label); font-size: 28px;
+                 letter-spacing: 0.2em; text-transform: uppercase; color: var(--text); }
+    .cmp-label.b { color: var(--text); }
+    .cmp-dot { position: absolute; top: 1150px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  </style>
+  <div id="root" data-composition-id="{{SID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{SID}}-scene" class="sc-scene">
+      <div id="{{SID}}-label" class="sc-label" data-layout-allow-overlap>{{LABEL}}</div>
+      <svg class="cmp-divider" width="2" height="740"><line id="{{SID}}-div" x1="1" y1="0" x2="1" y2="740" /></svg>
+      {{CUTS}}
+      <div id="{{SID}}-la" class="cmp-label" style="left: 50px">{{LABEL_A}}</div>
+      <div id="{{SID}}-lb" class="cmp-label b" style="left: 590px">{{LABEL_B}}</div>
+      <div id="{{SID}}-dot" class="cmp-dot" style="left: 805px"></div>
+      <svg class="sc-ground" width="840" height="4"><line id="{{SID}}-gl" x1="0" y1="2" x2="840" y2="2" /></svg>
+    </div>
+    {{TRANSITION_MARKUP}}
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      {{ENTRANCE_JS}}
+      {{COMMON_JS}}
+      tl.fromTo("#{{SID}}-div", { strokeDasharray: 740, strokeDashoffset: 740 }, { strokeDashoffset: 0, duration: 1.1, ease: "power2.inOut" }, T0);
+      tl.fromTo("#{{SID}}-la", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, T0 + 0.8);
+      tl.fromTo("#{{SID}}-lb", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, T0 + 1.0);
+      tl.fromTo("#{{SID}}-dot", { opacity: 0, scale: 0 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, T0 + 1.2);
+      window.__timelines["{{SID}}"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,52 @@
+<template>
+  <!-- diagram: a plan panel with a faint grid; the path between nodes draws itself on, nodes and labels follow.
+       The last node carries the accent. -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .plan { position: absolute; left: 160px; top: 400px; width: 760px; height: 760px; background: var(--feature);
+            background-image: linear-gradient(color-mix(in srgb, var(--line) 22%, transparent) 1px, transparent 1px),
+                              linear-gradient(90deg, color-mix(in srgb, var(--line) 22%, transparent) 1px, transparent 1px);
+            background-size: 38px 38px; }
+    .plan-border { position: absolute; left: 160px; top: 400px; overflow: visible; }
+    .plan-border rect { fill: none; stroke: var(--line); stroke-width: 2; }
+    .wire { position: absolute; left: 160px; top: 400px; overflow: visible; }
+    .wire path { fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .node { position: absolute; width: 68px; height: 68px; }
+    .node-dot { width: 68px; height: 68px; border-radius: 50%; background: var(--feature); border: 3px solid var(--text); }
+    .node.last .node-dot { background: var(--accent); }
+    .node-label { position: absolute; left: -96px; top: 80px; width: 260px; text-align: center; font-family: var(--font-label);
+                  font-size: 28px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text); }
+  </style>
+  <div id="root" data-composition-id="{{SID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{SID}}-scene" class="sc-scene">
+      <div id="{{SID}}-label" class="sc-label" data-layout-allow-overlap>{{LABEL}}</div>
+      <div id="{{SID}}-plan" class="plan"></div>
+      <svg class="plan-border" width="760" height="760"><rect id="{{SID}}-border" x="1" y="1" width="758" height="758" /></svg>
+      <svg class="wire" width="760" height="760"><path id="{{SID}}-wire" d="{{DIAGRAM_PATH}}" /></svg>
+      <div id="{{SID}}-nodes">{{NODES}}</div>
+      {{CUTS}}
+      <svg class="sc-ground" width="840" height="4"><line id="{{SID}}-gl" x1="0" y1="2" x2="840" y2="2" /></svg>
+    </div>
+    {{TRANSITION_MARKUP}}
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      {{ENTRANCE_JS}}
+      {{COMMON_JS}}
+      tl.fromTo("#{{SID}}-plan", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, T0);
+      tl.fromTo("#{{SID}}-border", { strokeDasharray: 3036, strokeDashoffset: 3036 }, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" }, T0);
+      const wire = document.getElementById("{{SID}}-wire");
+      const L = wire.getTotalLength();
+      const nodes = document.querySelectorAll("#{{SID}}-nodes .node");
+      const span = Math.min(2.4, Math.max(1.0, D - T0 - 1.2));
+      tl.fromTo(wire, { strokeDasharray: L, strokeDashoffset: L }, { strokeDashoffset: 0, duration: span, ease: "power1.inOut" }, T0 + 0.5);
+      nodes.forEach(function (n, i) {
+        const at = T0 + 0.5 + (nodes.length > 1 ? (span * i) / (nodes.length - 1) : 0);
+        tl.fromTo(n, { opacity: 0, scale: 0.7, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.5, ease: "power2.out" }, at);
+      });
+      window.__timelines["{{SID}}"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,32 @@
+<template>
+  <!-- number: one big number in the display face, settling out of a soft blur; an accent rule draws under it. -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .num { position: absolute; left: 0; top: 560px; width: 100%; text-align: center; font-family: var(--font-display);
+           font-weight: 500; line-height: 1; color: var(--text); letter-spacing: -0.02em; }
+    .num-rule { position: absolute; left: 340px; top: 980px; overflow: visible; }
+    .num-rule line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+  </style>
+  <div id="root" data-composition-id="{{SID}}" data-width="{{W}}" data-height="{{H}}">
+    <div id="{{SID}}-scene" class="sc-scene">
+      <div id="{{SID}}-label" class="sc-label" data-layout-allow-overlap>{{LABEL}}</div>
+      <div id="{{SID}}-num" class="num" style="font-size: {{NUMBER_SIZE}}px">{{NUMBER}}</div>
+      <svg class="num-rule" width="400" height="8"><line id="{{SID}}-rule" x1="4" y1="4" x2="396" y2="4" /></svg>
+      {{CUTS}}
+      <svg class="sc-ground" width="840" height="4"><line id="{{SID}}-gl" x1="0" y1="2" x2="840" y2="2" /></svg>
+    </div>
+    {{TRANSITION_MARKUP}}
+  </div>
+  <script>
+    (function () {
+      const D = {{DURATION}};
+      const tl = gsap.timeline({ paused: true });
+      {{ENTRANCE_JS}}
+      {{COMMON_JS}}
+      tl.fromTo("#{{SID}}-num", { opacity: 0, y: 30, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, ease: "power3.out" }, T0 + 0.15);
+      tl.fromTo("#{{SID}}-rule", { strokeDasharray: 392, strokeDashoffset: 392 }, { strokeDashoffset: 0, duration: 0.9, ease: "power2.inOut" }, T0 + 0.6);
+      tl.fromTo("#{{SID}}-num", { scale: 1, transformOrigin: "50% 50%" }, { scale: 1.03, duration: Math.max(0.5, D - T0 - 1.1), ease: "none" }, T0 + 1.05);
+      window.__timelines["{{SID}}"] = tl;
+    })();
+  </script>
+</template>

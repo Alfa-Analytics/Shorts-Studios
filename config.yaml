@@ -1,0 +1,119 @@
+# All tunables live here. Stages read only their own section; changing a section
+# invalidates the cache of the stages that use it.
+
+mode: original            # original | clip  (clip = footage we own; off by default, built last)
+
+llm:
+  analyze_engine: claude  # stages 03 + 04 (owner decision: Claude only)
+  script_engine: claude   # stage 05
+  fallback: false         # no local backend is configured; kept so one can be added later
+  claude: { model: opus, timeout_s: 600 }
+
+ingest: { cookies_file: secrets/youtube_cookies.txt, keep_video: false }   # Netscape-format cookies; keep_video forced true in clip mode
+transcribe:
+  source: whisper          # whisper (WhisperX + speakers) | youtube (YouTube's captions: fast, rough, no speakers)
+  model: large-v3
+  diarize: false           # speaker labels (+~60 s per 90 min; needs HF_TOKEN). OWNER 2026-11-19: off
+  align: false             # word timings of the podcast (+~30 s); our narration is aligned at stage 06 anyway. OWNER: off
+  language: en
+  batch_size: 16
+  compute_type: float16
+  min_free_vram_gb: 8      # GPUs are shared with LM Studio / llama-server
+  timeout_s: 5400
+select:
+  shorts_per_video: 10
+  min_seconds: 30          # length of each finished short (our narration)
+  max_seconds: 60
+  candidates: 15-25        # candidate moments stage 03 asks Claude for
+  exclude_chapters: ["ads?", "sponsors?", "intro", "cold open", "trailer"]   # regex, whole chapter title, any case
+  min_quote_match: 0.85    # drop moments whose quote isn't really in the transcript
+  context_seconds: 60      # transcript kept either side of a moment for the script stage
+  weights: { hook_potential: 0.45, emotional_intensity: 0.25, standalone: 0.30 }   # stage 04 fallback scoring
+  same_topic_penalty: 3.0
+  extra_moments: [m12, m17, m09, m20, m21]  # moments YOU pick for the next free slots (ids from analysis.json); s06 = m12 "Putin's 1% for 250,000 dead", s07 = m17 "UK 'Be Ready' stockpiling call", s08 = m09 "Decapitation leaves no negotiator", s09 = m20 "Insurrection Act explained", s10 = m21 "Marines and the forever war"
+script:
+  words_per_second: 2.5    # narration pace; budget = select.min/max_seconds x this
+  max_sentence_words: 14
+  max_quote_words: 15      # the one allowed verbatim line
+  max_overlap: 0.15        # originality: share of 5-word runs copied from the transcript
+  banned_phrases: ["in this video", "let's dive in", "dive into", "buckle up", "game changer", "game-changer",
+                   "without further ado", "smash that", "in today's world", "it's important to note"]
+  repair_rounds: 1         # one extra Claude call to fix scripts that break the hard rules
+theme:
+  mode: auto               # auto (designed per short) | auto-with-bias:<mood words> (studio) | random-preset | a preset name: slate-and-ember, kraft-terracotta,
+                           # newsprint-signal, midnight-amber, riso-sunrise  (themes/presets/*.json)
+  regenerate_attempts: 1   # extra Claude calls to fix themes that fail the contrast/harmony/cliché/family checks
+  colors: brown and cream  # the producer's colour request: the palette is built from these colours ("" = the art director chooses)
+  colors_shorts: [s05]     # which shorts get it ([] = every short)
+voice:
+  engine: qwen                  # OWNER 2026-11-23: Qwen3-TTS preset "Aiden" (workers/qwen_tts); chatterbox = clone of `sample`
+  qwen_speaker: Aiden           # sunny American male (picked from Downloads\Voice examples)
+  qwen_instruct: ""             # optional delivery note, e.g. "calm, measured documentary read"; "" = natural
+  sample: assets/voice/me.wav   # chatterbox only: 10-30 s of clean speech; missing -> built-in voice if allow_default_voice
+  allow_default_voice: true
+  speed_jitter: 0.03            # per-sentence tempo +-3%
+  pause_ms_after_hook: 500
+  pause_ms: [250, 400]          # random pause between other sentences
+  lead_in_ms: 150
+  tail_ms: 700
+  exaggeration: 0.5             # Chatterbox emotion (0.25-1.0 useful); higher = more animated
+  cfg_weight: 0.5               # lower = slower, more deliberate
+  temperature: 0.8
+  seed: 1234
+  loudness_lufs: -16
+  music_db: -22                 # music bed level, ducked under speech
+  max_speedup: 1.08             # squeeze an over-long voiceover into select.max_seconds
+  min_free_vram_gb: 6
+  timeout_s: 1800
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+  caption_style: word-highlight
+  template: house          # house (OWNER 2026-11-20: the motion explainer, plain ground, Claude drawings + Qwen pictures,
+                           # see house:) | studio (S1-S5: full-screen 3D scenes) | collage (v2 preset scenes) | kinetic (v1)
+  render_quality: looks    # draft (fast) | looks (CRF 16) | delivery
+  render_timeout_s: 1800
+studio:                    # video.template: studio. S1-S4 run in stage 07, S5 (review) in stage 08
+  images: hybrid           # hybrid (things = FLUX 3D renders, maps/diagrams/labels = Claude drawings) | claude (Claude
+                           # draws everything as SVG) | flux (everything FLUX)
+  transitions: cut         # cut (no animation between scenes) | camera (3D camera moves between scenes)
+  art_attempts: 1          # OWNER 2026-11-20: one Claude try for the art direction (S1), no retries
+  storyboard_attempts: 1   # OWNER 2026-11-20: one Claude try for the storyboard (S2), no retries
+  caption_font: Montserrat # captions + headline bar, same in every short (bold shorts style); any family in pipeline/fonts.py
+  number_font: Anton       # big numbers ("3 DAYS")
+  picture_style: 3d        # 3d (detailed 3D renders + 3D-shaded drawings) | 2d (flat 2D illustrations + flat drawings)
+  quality: high            # high: scenes judged against 4/5 + delivery encode (fix rounds: review_rounds) | fast: the review/encode settings below
+                           # (pictures follow `lightning` either way)
+  lightning: true          # PERMANENT (owner 2026-11-16): Qwen-Image Lightning LoRA, 8 steps, true_cfg_scale 1.0, no negative prompt
+  lightning_guardrails: "Sharp focus, crisp clean detail, clean minimalist surfaces, plain unbranded blank objects, smooth unmarked walls, hulls, signs and screens, uncluttered composition."
+                           # appended to the END of every Qwen prompt in Lightning mode (positive words only: "no X" paints X)
+  photo_model: qwen        # qwen (Qwen-Image Q6 GGUF, ~19 GB VRAM, ~1 min/picture) | flux (FLUX.1 schnell, ~12 s)
+  image_min_free_vram_gb: 20
+  image_multi_gpu: false   # OWNER 2026-11-16: ONE GPU only (true = split each picture batch over GPU 0 + GPU 1)
+  image_gpu: 1             # pictures always on GPU 1; GPU 0 stays free (Qwen uses ~19.3 GB there while drawing)
+  visuals: literal         # literal (each scene shows what its words are about) | metaphor (one metaphor world)
+  depth: 3d                # 3d (layers at depths, camera moves through them) | flat (2.5D parallax)
+  captions: kinetic3d      # kinetic3d (words flip in, spoken word pops, key words big) | quiet
+  review_rounds: 0         # OWNER 2026-11-16: no redraws AND no scoring: one go, the first render is final (S5 is skipped).
+                           # >0: fix rounds (~8-9 min each) that redo scenes under min_score and re-render
+  min_score: 3
+  review_min_gain: 0.1     # stop the fix rounds when a round raises the best mean by less than this (or lowers it)
+  review_focus: 3          # after the first fix round, redo only the 3 lowest-scoring weak scenes (0 = all)
+  library_search: true     # reuse assets/library cut-outs by meaning (CLIP) before generating new ones
+  image_timeout_s: 3600
+  video_ai: "off"          # "off": still 3D renders animated by HyperFrames (owner, 2026-11-14) | wan (needs the deleted Wan weights)
+  motion_steps: 30
+  motion_min_rate: 0.75
+house:                     # motion explainer: `python -m pipeline house --video <id> --short sNN`
+  pictures: mixed          # mixed = Claude draws icons/maps/panorama, Qwen paints scene + object pictures in the look's style | claude | qwen
+  qwen_style: drawing      # drawing = Qwen draws in the look's art style from Claude's detailed brief per picture | cutout (s04) | free
+  fixed_text: true         # OWNER 2026-11-18: same text style in every short (s03's); Claude designs colours, pictures, motion
+  headline_font: fraunces
+  body_font: dm-sans
+  quote_font: eb-garamond
+  captions: highlight      # keyword underlined in the accent colour
+  caption_case: sentence
+assets: { music_dir: assets/music, broll: none }   # broll: none | pexels (needs PEXELS_API_KEY)
+gpus: { transcribe: 1, voice: 1, voice_transcribe: 1 }   # OWNER 2026-11-16: all GPU work on GPU 1 only
+storage: { keep_source_audio_days: 7 }   # delete downloaded audio after N days; keep transcripts and outputs

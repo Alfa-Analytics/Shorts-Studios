@@ -1,0 +1,5 @@
+{"name": "kraft-terracotta", "mood": ["warm", "hopeful", "earthy"], "ground": "light",
+ "palette": {"bg_dark": "#3a2c22", "bg_light": "#e6dac4", "feature": "#cdb796", "ink": "#241a13", "line": "#7a6450", "accent": "#a8441f", "accent2": null},
+ "texture": {"kind": "paper", "strength": 0.7}, "motif": "arch", "photo_treatment": "duotone",
+ "typography": {"display": "EB Garamond", "body": "DM Sans", "label": "IBM Plex Mono"},
+ "transitions": ["brush", "fold", "grow"], "cliche_justification": null}

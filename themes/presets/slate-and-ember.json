@@ -1,0 +1,5 @@
+{"name": "slate-and-ember", "mood": ["calm", "considered", "editorial"], "ground": "light",
+ "palette": {"bg_dark": "#2e3a44", "bg_light": "#e9e6df", "feature": "#c5ced4", "ink": "#1b2228", "line": "#5d6a73", "accent": "#c4501f", "accent2": null},
+ "texture": {"kind": "paper", "strength": 0.5}, "motif": "circle", "photo_treatment": "mono_accent",
+ "typography": {"display": "Fraunces", "body": "Inter", "label": "IBM Plex Mono"},
+ "transitions": ["focus", "brush"], "cliche_justification": null}

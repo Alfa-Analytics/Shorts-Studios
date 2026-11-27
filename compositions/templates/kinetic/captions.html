@@ -1,0 +1,86 @@
+<template>
+  <!--
+    Word-highlight captions. One timed clip per group (2-4 words), written in the HTML below with each
+    word's own spoken time (data-t0 / data-t1, seconds). The active word gets an accent pill sweep;
+    keywords stay in the accent colour. Block sits at y 1090-1300: above the platform caption area.
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    .cap-group {
+      position: absolute;
+      left: 0;
+      top: 1090px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      overflow: visible;
+    }
+    .cap-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 4px 6px;
+      padding: 0 90px;
+      max-width: 1080px;
+    }
+    .cap-word {
+      position: relative;
+      display: inline-block;
+      padding: 4px 14px 8px;
+      font-family: "Montserrat", sans-serif;
+      font-weight: 900;
+      text-transform: uppercase;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    }
+    .cap-word.cap-key .cap-text {
+      color: {{KEY_COLOR}};
+    }
+    .cap-bg {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: {{ACCENT}};
+      opacity: 0;
+      transform-origin: 0% 50%;
+      z-index: 0;
+    }
+    .cap-text {
+      position: relative;
+      z-index: 1;
+    }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="{{W}}" data-height="{{H}}">
+{{GROUPS_HTML}}
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      document.querySelectorAll("#root .cap-group").forEach(function (g) {
+        const start = parseFloat(g.dataset.start);
+        const end = start + parseFloat(g.dataset.duration);
+        const inner = g.querySelector(".cap-inner");
+        tl.fromTo(inner, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.12, ease: "power3.out" }, start);
+        g.querySelectorAll(".cap-word").forEach(function (w) {
+          const t0 = parseFloat(w.dataset.t0);
+          const t1 = parseFloat(w.dataset.t1);
+          const bg = w.querySelector(".cap-bg");
+          const text = w.querySelector(".cap-text");
+          const off = Math.max(t0 + 0.12, t1);
+          const rest = w.classList.contains("cap-key") ? "{{KEY_COLOR}}" : "#ffffff";
+          tl.fromTo(bg, { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.12, ease: "power2.out" }, t0);
+          tl.set(text, { color: "{{ACTIVE_TEXT}}" }, t0);
+          tl.to(bg, { opacity: 0, duration: 0.08, ease: "power2.in" }, off);
+          tl.set(text, { color: rest }, off);
+        });
+        tl.to(inner, { opacity: 0, duration: 0.1, ease: "power2.in" }, Math.max(start + 0.15, end - 0.1));
+      });
+      window.__timelines["captions"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,33 @@
+<template>
+  <!--
+    Quiet captions: lower third (y ~1290-1480), at most two lines, body font, no pills, no bounce.
+    The spoken word turns the scene's accent colour, then settles back. Groups fade in and out gently.
+  -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .cap { position: absolute; left: 0; top: 1290px; width: 100%; display: flex; justify-content: center; }
+    .cap-inner { max-width: 900px; padding: 0 60px; text-align: center; font-family: var(--font-body); font-weight: 500;
+                 font-size: 46px; line-height: 1.28; color: var(--text); }
+    .cw { color: var(--text); }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="{{W}}" data-height="{{H}}">
+{{GROUPS}}
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      document.querySelectorAll("#root .cap").forEach(function (g) {
+        const s = parseFloat(g.dataset.start), e = s + parseFloat(g.dataset.duration);
+        const inner = g.querySelector(".cap-inner");
+        tl.fromTo(inner, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power1.out" }, s);
+        g.querySelectorAll(".cw").forEach(function (w) {
+          const t0 = parseFloat(w.dataset.t0), t1 = Math.max(t0 + 0.12, parseFloat(w.dataset.t1));
+          tl.set(w, { color: "var(--accent)" }, t0);
+          tl.set(w, { color: "var(--text)" }, t1);
+        });
+        tl.to(inner, { opacity: 0, duration: 0.15, ease: "power1.in" }, Math.max(s + 0.2, e - 0.15));
+      });
+      window.__timelines["captions"] = tl;
+    })();
+  </script>
+</template>
