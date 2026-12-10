@@ -72,7 +72,50 @@ def backdrop_check(src: str, wanted: str) -> dict:
     return {"backdrop_off": round(off, 1), "backdrop_plain": round(plain, 3), "bad": off > 70 or plain < 0.6}
 
 
-def snap_ground(src: str, out: str, palette: list[str], ground: str, mode: int = 5, smooth: int = 5, regions: bool = True) -> float:
+def drop_specks(keep, min_side: int, f: int = 4):
+    """Remove the small loose bits of a cut-out (paper specks / stars the model sprinkled round the subject): the
+    opaque mask is labelled on a 1/f grid (8-connected) and every piece whose box is under min_side pixels both ways
+    goes, and so does a thin piece lying along the image edge (a stray frame line). Big shapes and separate strokes
+    (motion lines, a second object) stay."""
+    from collections import deque
+
+    import numpy as np
+
+    h, w = keep.shape
+    H, W = -(-h // f), -(-w // f)
+    pad = np.zeros((H * f, W * f), bool)
+    pad[:h, :w] = keep
+    small = pad.reshape(H, f, W, f).any(axis=(1, 3))
+    lab = np.zeros((H, W), np.int32)
+    drop = []
+    n = 0
+    for y0, x0 in zip(*np.nonzero(small)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        lab[y0, x0] = n
+        q = deque([(y0, x0)])
+        ys, ye, xs, xe = y0, y0, x0, x0
+        while q:
+            y, x = q.popleft()
+            ys, ye, xs, xe = min(ys, y), max(ye, y), min(xs, x), max(xe, x)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < H and 0 <= xx < W and small[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        q.append((yy, xx))
+        edge = ys == 0 or xs == 0 or ye == H - 1 or xe == W - 1
+        if max(ye - ys + 1, xe - xs + 1) * f < min_side or (edge and min(ye - ys + 1, xe - xs + 1) * f < min_side):  # or a thin line on the frame edge
+            drop.append(n)
+    if not drop:
+        return keep
+    gone = np.isin(lab, drop).repeat(f, 0).repeat(f, 1)[:h, :w]
+    return keep & ~gone
+
+
+def snap_ground(src: str, out: str, palette: list[str], ground: str, mode: int = 5, smooth: int = 5, regions: bool = True,
+                specks: int = 0) -> float:
     """A drawing made on a plain ground colour (house drawings): median-smooth (paper grain), snap every pixel to the
     palette + the ground, clean the edges (mode filter on the colour indices), then flood-fill the ground from the image
     edges -> transparent, drop specks smaller than the filter, trim. Returns the share of the image that stayed."""
@@ -116,7 +159,10 @@ def snap_ground(src: str, out: str, palette: list[str], ground: str, mode: int =
     idx[hole] = len(cols) - 1
     idx[back] = np.bincount(idx[~back], minlength=len(cols)).argmax() if (~back).any() else 0
     idx = np.asarray(Image.fromarray(idx, "L").filter(ImageFilter.ModeFilter(mode))).copy()
-    al = Image.fromarray(np.where(back, 0, 255).astype(np.uint8), "L")
+    keep = ~back
+    if specks:  # lesson doodles: no loose specks round the subject
+        keep = drop_specks(keep, specks)
+    al = Image.fromarray(np.where(keep, 255, 0).astype(np.uint8), "L")
     if smooth >= 5:  # an opening: leftover specks go, big shapes keep their outline
         al = al.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
     al = al.filter(ImageFilter.GaussianBlur(0.6))
@@ -153,7 +199,8 @@ def main() -> int:
 
     for it in job.get("items", []):
         if it.get("ground"):
-            kept = snap_ground(it["src"], it["out"], it["palette"], it["ground"], int(it.get("mode", 5)), int(it.get("smooth", 5)))
+            kept = snap_ground(it["src"], it["out"], it["palette"], it["ground"], int(it.get("mode", 5)), int(it.get("smooth", 5)),
+                               specks=int(it.get("specks", 0)))
             check = backdrop_check(it["src"], it["wanted"]) if it.get("wanted") else {}
             print(json.dumps({"id": it["id"], "kept": round(kept, 3), **check}), flush=True)
             share = None

@@ -365,9 +365,9 @@ def test_claude_images_add_the_drawing_notes_to_the_prompts():
     cfg = load_config()
     assert cfg.studio.images == "hybrid"
     hyb = studio.mode_text(cfg, "storyboard", metaphor="m")  # Qwen-Image: full-screen scene photos + drawings
-    assert cfg.studio.photo_model == "qwen" and "highly detailed 3D render" in hyb and "DRAWN by an illustrator" in hyb  # picture_style: 3d
-    flat = cfg.model_copy(update={"studio": cfg.studio.model_copy(update={"picture_style": "2d"})})
-    assert "flat 2D illustration" in studio.mode_text(flat, "storyboard", metaphor="m") and "{{" not in hyb
+    assert cfg.studio.photo_model == "qwen" and "flat 2D illustration" in hyb and "DRAWN by an illustrator" in hyb  # picture_style: 2d
+    deep = cfg.model_copy(update={"studio": cfg.studio.model_copy(update={"picture_style": "3d"})})
+    assert "highly detailed 3D render" in studio.mode_text(deep, "storyboard", metaphor="m") and "{{" not in hyb
     fx = cfg.model_copy(update={"studio": cfg.studio.model_copy(update={"photo_model": "flux"})})
     assert "photorealistic 3D render" in studio.mode_text(fx, "storyboard", metaphor="m")
     cl = cfg.model_copy(update={"studio": cfg.studio.model_copy(update={"images": "claude"})})

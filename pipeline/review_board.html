@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review shorts</title>
+<!-- OWNER 2026-12-04: the supervisor's screen. Every video in Desktop\Finalized Shorts and Desktop\Educational Shorts:
+     watch it, approve it / ask for changes / reject it with a comment. Approved -> drafts in the content calendar.
+     Server: pipeline/approvals.py via /api/review/*. -->
+<style>
+  :root {
+    --bg: #101114; --panel: #181a1f; --panel2: #1f2229; --line: #2b2f38; --text: #e9eaee; --dim: #9aa0ab;
+    --accent: #ff8a1f; --ok: #4cc38a; --warn: #ffb35c; --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  body { padding: 16px 20px 24px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0; } h1 span { color: var(--accent); }
+  .sub { color: var(--dim); font-size: 12.5px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .tabs button { background: var(--panel2); color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .tabs button.on { color: var(--text); border-color: var(--accent); }
+  .tabs .n { margin-left: 4px; color: var(--text); font-weight: 600; }
+  .wrap { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .list { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 110px); overflow: auto; padding-right: 2px; }
+  .item { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; cursor: pointer; }
+  .item:hover { border-color: #3a3f4b; } .item.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .item .t { font-weight: 600; } .item .m { color: var(--dim); font-size: 12px; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; border: 1px solid var(--line); color: var(--dim); }
+  .badge.waiting { color: var(--text); } .badge.fixed { color: #7c3aed; border-color: #7c3aed; } .badge.approved { color: var(--ok); border-color: var(--ok); }
+  .badge.changes { color: var(--warn); border-color: var(--warn); } .badge.rejected { color: var(--bad); border-color: var(--bad); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1200px) { .detail { grid-template-columns: 1fr; } }
+  video { height: min(72vh, 720px); max-width: 100%; aspect-ratio: 9 / 16; background: #000; border-radius: 10px; display: block; }
+  .info h2 { margin: 0 0 4px; font-size: 18px; } .ver { color: var(--dim); font-size: 13px; }
+  .kv { margin: 12px 0; display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 10px; font-size: 13px; }
+  .kv div:nth-child(odd) { color: var(--dim); }
+  label { display: block; color: var(--dim); font-size: 12px; margin: 12px 0 4px; }
+  input, textarea { width: 100%; background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { min-height: 110px; resize: vertical; } input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btns button { border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--panel2); color: var(--text); }
+  .btns .ok { background: var(--ok); border-color: var(--ok); color: #08130d; } .btns .warn { border-color: var(--warn); color: var(--warn); }
+  .btns .bad { border-color: var(--bad); color: var(--bad); } .btns button:disabled { opacity: .5; cursor: default; }
+  .msg { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; } .msg.err { color: var(--bad); }
+  .cal { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .cal.added { border-color: var(--ok); } .cal.failed { border-color: var(--bad); } .cal.adding { border-color: var(--accent); }
+  .cal button { margin-top: 6px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .hist { margin-top: 16px; } .hist h3 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 0 0 6px; }
+  .rv { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; margin-bottom: 8px; font-size: 13px; white-space: pre-wrap; }
+  .rv.approved { border-color: var(--ok); } .rv.fixed { border-color: #7c3aed; } .rv.changes { border-color: var(--warn); } .rv.rejected { border-color: var(--bad); }
+  .rv .w { color: var(--dim); font-size: 12px; }
+  .empty { color: var(--dim); padding: 30px; text-align: center; }
+  .gone { color: var(--warn); font-size: 12.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Review <span>shorts</span></h1>
+    <div class="sub">Videos from Desktop\Finalized Shorts and Desktop\Educational Shorts. Approved videos go into the Alfa Studio calendar as drafts.</div></div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<div class="wrap">
+  <div class="list" id="list"></div>
+  <div class="card" id="detail"><div class="empty">Loading…</div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const TABS = [["waiting", "Under review"], ["fixed", "Fixed, check again"], ["changes", "Needs changes"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]];
+let data = null, tab = "waiting", sel = null, poll = null;
+const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const day = (iso) => iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+
+async function load(keep) {
+  try { data = await (await fetch("/api/review/items")).json(); }
+  catch (e) { $("detail").innerHTML = `<div class="empty">Shorts Studio is not running. Start it, then reload this page.</div>`; return; }
+  drawTabs(); drawList();
+  if (!keep || !data.items.some((x) => x.id === sel)) sel = (shown()[0] || {}).id || null;
+  drawDetail();
+}
+const shown = () => data.items.filter((x) => x.present && (tab === "all" || x.status === tab));
+function drawTabs() {
+  const n = (s) => data.items.filter((x) => x.present && (s === "all" || x.status === s)).length;
+  $("tabs").innerHTML = TABS.map(([id, lab]) => `<button data-t="${id}" class="${id === tab ? "on" : ""}">${lab}<span class="n">${n(id)}</span></button>`).join("");
+  $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; sel = null; drawTabs(); drawList(); sel = (shown()[0] || {}).id || null; drawList(); drawDetail(); }));
+}
+function drawList() {
+  const xs = shown();
+  $("list").innerHTML = xs.length ? xs.map((x) => `<button class="item ${x.id === sel ? "on" : ""}" data-id="${x.id}">
+      <div class="t">${esc(x.title)}</div>${x.version ? `<div class="sub">${esc(x.version)}</div>` : ""}
+      <div class="m"><span class="badge ${x.status}">${esc(x.status_label)}</span><span>${esc(x.kind_label)}</span><span>${esc(day(x.made))}</span></div></button>`).join("")
+    : `<div class="empty">Nothing here.</div>`;
+  $("list").querySelectorAll(".item").forEach((b) => (b.onclick = () => { sel = b.dataset.id; drawList(); drawDetail(); }));
+}
+function calBox(x) {
+  const c = x.calendar;
+  if (c.state === "none" && x.status !== "approved") return "";
+  const head = { adding: "Adding to the calendar…", added: "In the calendar", failed: "Not in the calendar yet", removed: "Taken out of the calendar" }[c.state] || "Calendar";
+  return `<div class="cal ${c.state}"><b>${head}</b>${c.message ? `<div>${esc(c.message)}</div>` : ""}
+    ${c.state === "failed" && x.status === "approved" ? `<button id="retry">Try again</button>` : ""}</div>`;
+}
+function drawDetail() {
+  clearTimeout(poll);
+  const x = data && data.items.find((i) => i.id === sel);
+  if (!x) { $("detail").innerHTML = `<div class="empty">${data && !shown().length ? "Nothing to review here. Pick another tab." : "Pick a video on the left."}</div>`; return; }
+  const plats = x.platforms.map((p) => p.label).join(" · ");
+  const keepVid = $("vid") && $("vid").dataset.id === x.id;
+  const info = `<h2>${esc(x.title)}</h2>${x.version ? `<div class="ver">Version: ${esc(x.version)}</div>` : ""}
+    <div class="kv"><div>Status</div><div><span class="badge ${x.status}">${esc(x.status_label)}</span></div>
+      <div>Kind</div><div>${esc(x.kind_label)}</div><div>Goes to</div><div>${esc(plats)}</div>
+      <div>Made</div><div>${esc(day(x.made))} · ${x.size_mb} MB</div><div>File</div><div class="sub">${esc(x.folder_label)}\\${esc(x.name)}</div></div>
+    <label for="by">Your name</label><input id="by" maxlength="60" placeholder="Supervisor" value="${esc(store.get("review-by"))}">
+    <label for="cm">Review (what works, what should change)</label><textarea id="cm" placeholder="Optional when approving; needed for changes or reject"></textarea>
+    <div class="btns"><button class="ok" data-v="approved">Approve</button><button class="warn" data-v="changes">Needs changes</button><button class="bad" data-v="rejected">Reject</button><button data-v="waiting">Under review</button></div>
+    <div class="msg" id="msg"></div>${calBox(x)}
+    ${x.reviews.length ? `<div class="hist"><h3>Reviews</h3>${x.reviews.slice().reverse().map((r) => `<div class="rv ${r.verdict}"><div class="w">${esc({ approved: "Approved", changes: "Needs changes", rejected: "Rejected", waiting: "Under review", fixed: "Fixed, check again" }[r.verdict])} by ${esc(r.by)} · ${esc(day(r.at))}</div>${esc(r.comment || "")}</div>`).join("")}</div>` : ""}`;
+  if (keepVid) { $("info").innerHTML = info; }
+  else $("detail").innerHTML = `<div class="detail"><video id="vid" data-id="${x.id}" controls preload="metadata" src="/api/review/video?id=${encodeURIComponent(x.id)}"></video><div class="info" id="info">${info}</div></div>`;
+  $("by").oninput = () => store.set("review-by", $("by").value);
+  $("info").querySelectorAll(".btns button").forEach((b) => (b.onclick = () => verdict(x, b.dataset.v)));
+  if ($("retry")) $("retry").onclick = async () => { await post("/api/review/calendar", { id: x.id }); x.calendar = { state: "adding", message: "" }; drawDetail(); };
+  if (x.calendar.state === "adding") poll = setTimeout(() => load(true), 3000);
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return [r.status, await r.json()];
+}
+async function verdict(x, v) {
+  const comment = $("cm").value.trim();
+  if ((v === "changes" || v === "rejected") && !comment) { $("msg").className = "msg err"; $("msg").textContent = "Write what should change first."; $("cm").focus(); return; }
+  $("info").querySelectorAll(".btns button").forEach((b) => (b.disabled = true));
+  $("msg").className = "msg"; $("msg").textContent = "Saving…";
+  try {
+    const [c, d] = await post("/api/review/verdict", { id: x.id, verdict: v, comment, by: $("by").value });
+    if (c !== 200) { $("msg").className = "msg err"; $("msg").textContent = d.error || "Could not save."; return; }
+    const i = data.items.findIndex((y) => y.id === x.id);
+    data.items[i] = d;
+    const next = shown().find((y) => y.id !== x.id && y.status === tab);
+    if ((tab === "waiting" || tab === "fixed") && next) { sel = next.id; } // straight on to the next video to review
+    drawTabs(); drawList(); drawDetail();
+    setTimeout(() => load(true), 1500);
+  } catch (e) { $("msg").className = "msg err"; $("msg").textContent = "Shorts Studio is not running."; }
+  finally { if ($("info")) $("info").querySelectorAll(".btns button").forEach((b) => (b.disabled = false)); }
+}
+load();
+</script>
+</body>
+</html>

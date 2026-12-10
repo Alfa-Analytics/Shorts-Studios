@@ -17,7 +17,8 @@ usage:
 
 Output JSON:
   {"language", "model", "diarized": false, "timings": {...},
-   "segments": [{"start", "end", "text", "words": [{"word", "start"?, "end"?}]}]}
+   "segments": [{"start", "end", "text", "words": [{"word", "start"?, "end"?}]}],
+   "ctc": [[time, letter], ...]}   # raw letters wav2vec2 hears (short files only; "|" = a word gap)
 """
 
 from __future__ import annotations
@@ -162,8 +163,7 @@ def main() -> int:
     if not args.no_align:
         t = time.time()
         aligner = Aligner()
-        for audio, segments in zip(audios, results):
-            aligner.align(audio, segments)
+        ctcs = [aligner.align(audio, segments) for audio, segments in zip(audios, results)]
         timings["align"] = time.time() - t
         placed = sum(1 for r in results for s in r for w in s["words"] if "start" in w)
         total = sum(len(s["words"]) for r in results for s in r)
@@ -171,13 +171,15 @@ def main() -> int:
         del aligner
         gc.collect()
 
-    for (_, out_path), segments in zip(jobs, results):
+    ctcs = ctcs if not args.no_align else [[] for _ in jobs]
+    for (_, out_path), segments, ctc in zip(jobs, results, ctcs):
         payload = {
             "language": args.language,
             "model": args.model,
             "diarized": False,
             "timings": {k: round(v, 1) for k, v in timings.items()},
             "segments": segments,
+            "ctc": ctc,
         }
         tmp = Path(out_path).with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -196,28 +198,42 @@ class Aligner:
         self.torch, self.F = torch, torchaudio.functional
         bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
         self.model = bundle.get_model().to("cuda").eval()
-        self.index = {c: i for i, c in enumerate(bundle.get_labels())}  # 0 is the CTC blank "-"
+        self.labels = bundle.get_labels()
+        self.index = {c: i for i, c in enumerate(self.labels)}  # 0 is the CTC blank "-"
+        self.ctc: list = []  # the raw letters heard (greedy CTC, no dictionary): [[time, letter], ...] of the last file
 
-    def align(self, audio, segments: list[dict]) -> None:
+
+    def align(self, audio, segments: list[dict]) -> list:
+        """Word times into `segments`; returns the raw letter stream of a short file (our narration), else []."""
+        self.ctc = []
         if len(audio) / SR <= WHOLE_ALIGN_SECONDS:
-            self._span(audio, 0.0, len(audio) / SR, [w for s in segments for w in s["words"]])
-            return
+            self._span(audio, 0.0, len(audio) / SR, [w for s in segments for w in s["words"]], keep_ctc=True)
+            return self.ctc
         for i, seg in enumerate(segments):  # a long file: each segment, widened into the gaps around it
             lo = max(seg["start"] - 0.3, segments[i - 1]["end"] if i else 0.0)
             hi = min(seg["end"] + 0.3, segments[i + 1]["start"] if i + 1 < len(segments) else len(audio) / SR)
             self._span(audio, lo, max(hi, lo + 0.1), seg["words"])
+        return []
 
-    def _span(self, audio, t0: float, t1: float, words: list[dict]) -> None:
+    def _span(self, audio, t0: float, t1: float, words: list[dict], keep_ctc: bool = False) -> None:
         torch = self.torch
         toks = [[self.index[c] for c in letters(w["word"]) if c in self.index] for w in words]
         flat = [i for t in toks for i in t]
         wave = torch.from_numpy(audio[int(t0 * SR) : int(t1 * SR)]).unsqueeze(0).to("cuda")
-        if not flat or wave.shape[1] < SR // 10:
+        if wave.shape[1] < SR // 10 or not (flat or keep_ctc):
             return
         with torch.inference_mode():
             emission, _ = self.model(wave)
             emission = torch.log_softmax(emission, dim=-1)
         frames = emission.shape[1]
+        if keep_ctc:  # OWNER 2026-12-09: what the audio really sounds like, for the pronunciation check (pipeline/pronounce.py)
+            step, prev = (wave.shape[1] / SR) / frames, None
+            for f, i in enumerate(emission[0].argmax(-1).tolist()):
+                if i != prev and i != 0:
+                    self.ctc.append([round(t0 + f * step, 3), self.labels[i]])
+                prev = i
+        if not flat:
+            return
         if len(flat) > frames:
             return  # more letters than audio frames: nothing sensible to align
         labels, _scores = self.F.forced_align(emission, torch.tensor([flat], dtype=torch.int32, device="cuda"), blank=0)

@@ -33,7 +33,11 @@ def run(ctx: StageContext) -> Render:
     for c in targets:
         if not c.lint_ok:
             ctx.log.warning("%s: hyperframes check reported errors (%s); rendering anyway", c.short_id, "; ".join(c.lint_errors[:3]))
-        results[c.short_id] = render_one(ctx, c, hf, ffmpeg, ffprobe)
+        if c.path_4x5:  # a LinkedIn project short: ONE video, the 4:5 feed version (OWNER 2026-11-30), as out/<sid>.mp4
+            (ctx.run_dir / "out" / f"{c.short_id}.4x5.mp4").unlink(missing_ok=True)  # the old second file of a two-shape run
+            results[c.short_id] = render_one(ctx, c, hf, ffmpeg, ffprobe, path=c.path_4x5, size=(1080, 1350))
+        else:
+            results[c.short_id] = render_one(ctx, c, hf, ffmpeg, ffprobe)
         if ctx.config.video.template == "studio" and "studio" in c.templates and ctx.config.studio.review_rounds > 0:
             results[c.short_id] = studio_review(ctx, c, results[c.short_id], hf, ffmpeg, ffprobe)
     previous = {}
@@ -43,10 +47,13 @@ def run(ctx: StageContext) -> Render:
     return Render(shorts=[merged[c.short_id] for c in comp.compositions if c.short_id in merged])
 
 
-def render_one(ctx: StageContext, c: Composition, hf: str, ffmpeg: str, ffprobe: str) -> RenderedShort:
+def render_one(ctx: StageContext, c: Composition, hf: str, ffmpeg: str, ffprobe: str, *, path: str | None = None,
+               name: str | None = None, size: tuple[int, int] | None = None) -> RenderedShort:
+    """path/name/size: another project of the same short (the 4:5 version), its output file and its expected frame."""
     vc = ctx.config.video
-    proj = ctx.run_dir / c.path
-    mp4 = ctx.run_dir / "out" / f"{c.short_id}.mp4"
+    proj = ctx.run_dir / (path or c.path)
+    mp4 = ctx.run_dir / "out" / (name or f"{c.short_id}.mp4")
+    want_w, want_h = size or (vc.width, vc.height)
     tmp = mp4.with_suffix(".part.mp4")
     tmp.unlink(missing_ok=True)
     cmd = [hf, "render", "--quality", vc.render_quality, "--fps", str(vc.fps), "--output", str(tmp)]
@@ -78,15 +85,15 @@ def render_one(ctx: StageContext, c: Composition, hf: str, ffmpeg: str, ffprobe:
         problems.append(f"duration {duration:.2f}s, composition is {c.duration_s:.2f}s")
     if duration > ctx.config.select.max_seconds + 0.05:
         problems.append(f"duration {duration:.2f}s is over {ctx.config.select.max_seconds}s")
-    if (v.get("width"), v.get("height")) != (vc.width, vc.height):
-        problems.append(f"resolution {v.get('width')}x{v.get('height')}, expected {vc.width}x{vc.height}")
+    if (v.get("width"), v.get("height")) != (want_w, want_h):
+        problems.append(f"resolution {v.get('width')}x{v.get('height')}, expected {want_w}x{want_h}")
     if v.get("codec_name") != "h264":
         problems.append(f"video codec {v.get('codec_name')}, expected h264")
     if a is None:
         problems.append("no audio stream")
     elif a.get("codec_name") != "aac":
         problems.append(f"audio codec {a.get('codec_name')}, expected aac")
-    sheet = ctx.run_dir / "out" / f"{c.short_id}.contact.jpg"
+    sheet = mp4.with_name(mp4.name.removesuffix(".mp4") + ".contact.jpg")
     contact_sheet(ffmpeg, mp4, sheet, duration, ctx)
     size_mb = mp4.stat().st_size / 1e6
     (ctx.log.warning if problems else ctx.log.info)(

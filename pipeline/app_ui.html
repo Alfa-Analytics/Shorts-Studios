@@ -21,6 +21,12 @@
   .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--dim); white-space: nowrap; }
   .chip b { color: var(--text); font-weight: 600; }
   .main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+  /* ?embed=content: only the Content screen, shown inside Postiz's own window (its left menu > Content) */
+  body.embed { padding: 14px 16px 24px; } body.embed:not(.studio) .main { grid-template-columns: minmax(0, 1fr); }
+  body.embed:not(.studio) header, body.embed:not(.studio) .tabs, body.embed:not(.studio) .right, body.embed:not(.studio) #job { display: none !important; }
+  /* OWNER 2026-12-07: ?embed=studio = ALL of Shorts Studio (its tabs, the job, the player with Keep / Discard) inside the
+     content calendar (Postiz's left menu > Make videos): one place to make, keep, approve, plan and post */
+  body.embed.studio { padding: 10px 14px 18px; } body.embed.studio header { padding: 0 0 6px; } body.embed.studio header h1 { display: none; }
   @media (max-width: 1100px) { .main { grid-template-columns: 1fr; } }
   .right { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
@@ -38,6 +44,179 @@
   select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
   .msg { margin-top: 10px; color: var(--bad); min-height: 1em; }
   .okmsg { color: var(--ok); }
+  /* calendar */
+  .ca-status { font-size: 12px; color: var(--dim); } .ca-status.ok { color: var(--ok); } .ca-status.bad { color: var(--bad); }
+  .ca-link { color: var(--accent2); font-size: 13px; text-decoration: none; } .ca-link:hover { text-decoration: underline; }
+  .ca-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: var(--panel2); }
+  .ca-row.off { opacity: .55; }
+  .ca-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ca-head label { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+  .ca-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .ca-when { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
+  .ca-when input { background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; color-scheme: dark; }
+  .ca-row textarea, .ca-row input.ca-subs, .ca-row input.ca-yt { width: 100%; margin-top: 8px; background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 13px/1.45 "Segoe UI", system-ui, sans-serif; resize: vertical; }
+  .ca-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin-top: 3px; } .ca-meta .over { color: var(--bad); font-weight: 600; }
+  .ca-badge { font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid #2f5a46; color: var(--ok); }
+  .ca-badge.warn { border-color: #5a3a2f; color: var(--accent2); }
+  .ca-go { margin-top: 12px; }
+  .ca-go[hidden], .cp-opt input[hidden] { display: none; }
+  .ca-agent { margin-top: 8px; font-size: 12px; color: var(--dim); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .ca-agent select { font-size: 12px; padding: 2px 6px; }
+  .ca-agent b { white-space: nowrap; } .ca-agent .ready, .ca-agent .can-load { color: var(--ok); } .ca-agent .busy, .ca-agent .off { color: var(--accent2); }
+  .cp { margin-top: 12px; }
+  .cp-plats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .cp-chip { display: flex; gap: 7px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; background: var(--panel2); user-select: none; }
+  .cp-chip.on { border-color: var(--accent); color: var(--text); } .cp-chip input { display: none; }
+  .cp-media { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .cp-m { position: relative; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #0c0d10; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--dim); text-align: center; }
+  .cp-m img, .cp-m video { width: 100%; height: 100%; object-fit: cover; }
+  .cp-m .n { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.7); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+  .cp-m .st { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.7); font-size: 10px; padding: 2px; color: #fff; }
+  .cp-m .st.bad { color: var(--bad); }
+  .cp-m .acts { position: absolute; right: 3px; top: 3px; display: flex; gap: 3px; }
+  .cp-m .acts button { padding: 0 6px; font-size: 11px; background: rgba(0,0,0,.7); border: none; }
+  .cp-opt { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+  .cp-opt input[type=text] { flex: 1 1 260px; padding: 6px 9px; font-size: 13px; }
+  .ct-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .ct-pills button { display: flex; gap: 7px; align-items: center; }
+  .ct-pills button.on { border-color: var(--accent); color: var(--text); }
+  .ct-pills .n { color: var(--dim); font-size: 12px; }
+  .ct-bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .ct-bar input { flex: 1; min-width: 180px; }
+  .cta-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 12px; }
+  .cta-row[hidden] { display: none; }
+  .cta-row > label:first-child { color: var(--dim); font-size: 12px; padding-top: 7px; }
+  .cta-row input[type=text], .cta-row textarea, .cta-row select { width: 100%; }
+  .cta-row textarea, #cta-text { min-height: 130px; resize: vertical; font-size: 14px; line-height: 1.45; padding: 8px 10px; }
+  .cta-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cta-src { display: flex; gap: 6px; flex-wrap: wrap; } .cta-src button.on { border-color: var(--accent); color: var(--text); }
+  .cta-src button[hidden] { display: none; }
+  .cta-drop { display: block; border: 1px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--dim); cursor: pointer; }
+  .cta-drop.drag { border-color: var(--accent); color: var(--text); }
+  .cta-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; }
+  .cta-tile { padding: 4px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; text-align: left; }
+  .cta-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .cta-tile img, .cta-tile video, .cta-th img, .cta-th video { width: 100%; height: 120px; object-fit: cover; border-radius: 6px; background: #000; pointer-events: none; }
+  .cta-tile span { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cta-picked { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cta-th { position: relative; width: 96px; }
+  .cta-th .n { position: absolute; top: 4px; left: 4px; background: rgba(0, 0, 0, .75); border-radius: 99px; padding: 0 7px; font-size: 11px; }
+  .cta-th .b { display: flex; gap: 4px; justify-content: center; margin-top: 4px; }
+  .cta-none { color: var(--dim); font-size: 12px; padding-top: 7px; }
+  .cta-count { font-size: 12px; color: var(--dim); margin-top: 4px; } .cta-count.over { color: var(--accent2); font-weight: 600; }
+  .cta-when { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+  @media (max-width: 760px) { .cta-row { grid-template-columns: 1fr; gap: 4px; } .cta-two { grid-template-columns: 1fr; } }
+  .tl-open { color: var(--accent); font-size: 13px; text-decoration: none; margin-right: 8px; }
+  .tl-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .tl-sec { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .tl-day { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; margin-bottom: 10px; }
+  .tl-date { text-align: right; padding-top: 14px; color: var(--text); font-weight: 600; font-size: 13px; position: relative; }
+  .tl-date span { display: block; color: var(--dim); font-weight: 400; font-size: 12px; }
+  .tl-items { border-left: 2px solid var(--line); padding-left: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .tl-item { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; position: relative; }
+  .tl-item::before { content: ""; position: absolute; left: -22px; top: 22px; width: 12px; height: 12px; border-radius: 50%; background: var(--line); border: 2px solid var(--bg); }
+  .tl-item.st-approved::before { background: var(--ok); } .tl-item.st-changes::before { background: var(--accent2); } .tl-item.st-rejected::before { background: var(--bad); }
+  .tl-item.done::before { background: var(--run); }
+  .tl-item video { width: 84px; height: 150px; object-fit: cover; border-radius: 8px; background: #000; }
+  .tl-title { font-weight: 600; } .tl-ver { color: var(--dim); font-size: 12px; }
+  .tl-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 12px; color: var(--dim); }
+  .tl-badge { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; }
+  .tl-badge.approved { color: var(--ok); border-color: var(--ok); } .tl-badge.changes { color: var(--accent2); border-color: var(--accent2); }
+  .tl-badge.rejected { color: var(--bad); border-color: var(--bad); } .tl-badge.waiting { color: var(--text); }
+  .tl-rv { margin-top: 6px; font-size: 12.5px; color: var(--dim); font-style: italic; white-space: pre-wrap; }
+  .tl-cal { margin-top: 6px; font-size: 12px; color: var(--dim); }
+  .tl-plats { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .tl-plat { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12.5px; }
+  .tl-plat .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .tl-plat .wh { color: var(--dim); } .tl-plat .ctl { display: flex; gap: 6px; align-items: center; }
+  .tl-plat select.posted { border-color: var(--run); color: var(--run); }
+  .tl-plat input[type=date] { background: #0c0d10; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; color-scheme: dark; font: inherit; font-size: 12px; }
+  .rd-eng { font-size: 12px; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+  .rd-eng select { max-width: 260px; }
+  .rd-rules { margin-top: 10px; font-size: 12.5px; } .rd-rules summary { cursor: pointer; color: var(--accent); }
+  .rd-rules pre, .rd-pre { white-space: pre-wrap; background: #0c0d10; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; color: var(--text); margin: 8px 0 0; }
+  .rd-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 12px; }
+  .rd-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); } .rd-form label.wide { grid-column: 1 / -1; }
+  .rd-verdict { border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; border: 1px solid var(--line); }
+  .rd-verdict.ok { border-color: var(--ok); color: var(--ok); } .rd-verdict.bad { border-color: var(--bad); color: var(--text); } .rd-verdict.ask { border-color: var(--accent2); }
+  .rd-verdict ul { margin: 6px 0 0 18px; padding: 0; } .rd-verdict.bad b { color: var(--bad); }
+  .rd-h { display: flex; gap: 10px; align-items: center; margin: 16px 0 8px; } .rd-h b { font-size: 14px; } .rd-h .sep { flex: 1; }
+  .rd-title { display: grid; grid-template-columns: auto 110px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .rd-title .ang { color: var(--dim); font-size: 12px; }
+  table.rd-shots { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.rd-shots th { text-align: left; color: var(--dim); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.rd-shots td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.rd-shots td.ts { white-space: nowrap; font-family: Consolas, monospace; } table.rd-shots td.co { font-weight: 600; }
+  table.rd-shots tr.beat td { background: var(--panel2); color: var(--accent); font-weight: 600; font-size: 12px; padding: 5px 8px; }
+  .rd-check { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .rd-check div { background: #0c0d10; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .rd-check div b { display: block; color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .rd-check code { font-family: Consolas, monospace; font-size: 12px; }
+  .rd-qa { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; }
+  .rd-hist { display: flex; flex-direction: column; margin-top: 8px; }
+  .rd-hist button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 7px 2px; color: var(--text); display: flex; gap: 10px; }
+  .rd-hist button span { color: var(--dim); font-size: 12px; white-space: nowrap; } .rd-hist button.on { color: var(--accent); }
+  .nw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 12px; }
+  .nw-card { background: #0c0d10; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .nw-card.on { border-color: var(--accent); } .nw-card b { font-size: 14px; } .nw-card p { margin: 0; line-height: 1.45; }
+  .nw-meta { color: var(--dim); font-size: 11.5px; } .nw-idea span { color: var(--accent); font-weight: 600; margin-right: 4px; }
+  .nw-src { font-size: 12px; color: var(--dim); display: flex; flex-direction: column; gap: 2px; }
+  .nw-src a, .nw-feeds a { color: var(--text); text-decoration: none; font-size: 12px; } .nw-src a:hover, .nw-feeds a:hover { text-decoration: underline; color: var(--accent); }
+  .nw-card button { align-self: flex-start; margin-top: auto; }
+  .nw-make { margin-top: 12px; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .nw-make label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); } .nw-make .rd-eng { flex-direction: row; }
+  .nw-make textarea { font: 13px/1.5 inherit; }
+  .nw-feeds { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; font-size: 12.5px; }
+  .nw-feeds a { display: block; padding: 2px 0; } .nw-feeds .bad { color: var(--bad); }
+  @media (max-width: 760px) { .rd-form { grid-template-columns: 1fr; } .rd-title { grid-template-columns: auto minmax(0, 1fr) auto; } .rd-title .ang { display: none; } }
+  .td-sec { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .td-sec.late { color: var(--bad); }
+  .td-post { display: grid; grid-template-columns: 84px minmax(0, 1fr) 210px; gap: 14px; background: var(--panel); border: 1px solid var(--line);
+             border-left: 4px solid var(--pc, var(--line)); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .td-post video { width: 84px; height: 150px; object-fit: cover; border-radius: 8px; background: #000; }
+  .td-post .hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .td-post .hd b { font-size: 14px; }
+  .td-post .tt { font-weight: 600; margin-top: 2px; } .td-post .wh { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  .td-post .late { color: var(--bad); font-weight: 600; font-size: 12px; }
+  .td-cap { margin-top: 8px; white-space: pre-wrap; background: #0c0d10; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+            max-height: 120px; overflow: auto; }
+  .td-cap.title { max-height: none; font-weight: 600; }
+  .td-acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; } .td-acts button, .td-acts a { width: 100%; text-align: center; }
+  .td-acts a { display: block; text-decoration: none; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+  .td-st { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .td-st span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: var(--dim); }
+  .td-st span.on { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  .td-st a { color: inherit; font-weight: 700; text-decoration: none; } .td-st a:hover { text-decoration: underline; }
+  .td-st i { font-style: normal; color: var(--dim); align-self: center; }  /* OWNER 2026-12-09: the badges are THIS video's, not more posts */
+  .td-vid { grid-template-columns: 84px minmax(0, 1fr); }  /* one card per video; its platforms inside */
+  .td-pl { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  @media (max-width: 760px) { .td-pl { grid-template-columns: 1fr; } }
+  .td-sum { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--dim); }
+  .td-done { color: var(--ok); font-weight: 600; font-size: 13px; text-align: center; } .td-done a { color: var(--run); }
+  @media (max-width: 760px) { .td-post { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .tl-day { grid-template-columns: 1fr; } .tl-date { text-align: left; padding-top: 0; } .tl-plat { grid-template-columns: 1fr; } }
+  .ct-post { display: grid; grid-template-columns: 220px 1fr; gap: 16px; margin-top: 12px; border-left: 4px solid var(--line); }
+  .ct-media { display: flex; flex-direction: column; gap: 6px; }
+  .ct-media video, .ct-media img { width: 100%; max-height: 380px; object-fit: contain; background: #000; border-radius: 8px; }
+  .ct-media .none { color: var(--dim); font-size: 12px; border: 1px dashed var(--line); border-radius: 8px; padding: 28px 10px; text-align: center; }
+  .ct-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .ct-head .dim { color: var(--dim); font-size: 12px; }
+  .ct-chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+  .ct-chip.warn { border-color: var(--accent2); color: var(--accent2); }
+  .ct-from { color: var(--dim); font-size: 12px; margin-top: 3px; }
+  .ct-cap { white-space: pre-wrap; margin-top: 10px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.5; }
+  .ct-cap.blank { color: var(--accent2); font-style: italic; }
+  .ct-body { min-width: 0; }
+  #ct-list .empty { position: static; color: var(--dim); font-size: 13px; padding: 8px; text-align: left; }
+  .ct-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+  .ct-tools .over { color: var(--accent2); font-weight: 600; }
+  .ct-tools a { color: var(--accent); text-decoration: none; } .ct-tools a:hover { text-decoration: underline; }
+  .ct-extras { display: grid; grid-template-columns: max-content 1fr max-content; gap: 6px 12px; margin-top: 10px; font-size: 12px; align-items: baseline; }
+  .ct-extras dt { color: var(--dim); } .ct-extras dd { margin: 0; }
+  @media (max-width: 760px) { .ct-post { grid-template-columns: 1fr; } }
+  .ca-plats { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .ca-plat h3 { margin: 0 0 8px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .ca-plat ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .ca-plat li { border-left: 3px solid var(--line); padding: 2px 0 2px 9px; font-size: 12px; }
+  .ca-plat li b { display: block; font-size: 12px; } .ca-plat li span { color: var(--dim); }
+  .ca-plat .empty { color: var(--dim); font-size: 12px; }
   .tabs { display: flex; gap: 6px; }
   .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; padding: 9px 18px; color: var(--dim); }
   .tabs button.on { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -80,6 +259,9 @@
   .lib ul { list-style: none; margin: 0; padding: 6px; overflow: auto; }
   .lib li.sec { cursor: default; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent2); padding: 8px 6px 4px; background: none; }
   .lib li.new { border-left: 3px solid var(--accent); }
+  .lib li.wait { border-left: 3px solid var(--accent2); } .lib .wb { font-size: 10px; font-weight: 800; color: #111; background: var(--accent2); border-radius: 4px; padding: 1px 5px; }
+  .pend-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; margin-top: 6px; border: 1px solid var(--accent2); border-radius: 10px; font-size: 13px; }
+  .pend-bar .sep { flex: 1; } .pend-bar .dim { color: var(--dim); } .pend-bar[hidden] { display: none; }
   .lib .nb { font-size: 10px; font-weight: 800; color: #111; background: var(--accent); border-radius: 4px; padding: 1px 5px; }
   .lib li.grp { padding: 0; cursor: default; background: none; }
   .lib li.grp summary { cursor: pointer; padding: 6px 8px; font-size: 13px; border-radius: 6px; }
@@ -251,9 +433,25 @@
   .mo-think { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--dim); }
   .pastrow { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--dim); }
   .pastrow select { flex: 1; min-width: 0; }
+  /* LinkedIn project shorts */
+  .pj-l { display: grid; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--dim); }
+  .pj-l textarea { resize: vertical; }
+  .pj-row { margin-top: 10px; font-size: 13px; color: var(--dim); gap: 14px; } .pj-row label { display: flex; gap: 6px; align-items: center; color: var(--text); }
+  .pj-drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; font-size: 13px; color: var(--dim); }
+  .pj-drop.over { border-color: var(--accent); background: #ff8c2a11; }
+  .pj-drop .pj-pick { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .pj-drop ul { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; display: grid; gap: 4px; }
+  .pj-drop li { display: flex; justify-content: space-between; gap: 8px; background: var(--panel2); border-radius: 6px; padding: 5px 8px; color: var(--text); }
+  .pj-drop li span { color: var(--dim); font-size: 12px; }
+  .brief .src { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+  .brief .post { white-space: pre-wrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .brief .scr .f-post { min-height: 140px; }
 </style>
 </head>
 <body>
+<script>{ const e = new URLSearchParams(location.search).get("embed");
+  if (["content", "timeline", "today", "reddit", "studio"].includes(e)) document.body.classList.add("embed");
+  if (e === "studio") document.body.classList.add("studio"); }</script>
 <header>
   <h1><img src="/favicon.ico" alt="">Shorts <span>Studio</span></h1>
   <div class="gpus" id="gpus"></div>
@@ -263,9 +461,14 @@
 <div class="left">
   <div class="tabs">
     <button id="tab-make-b" class="on">Make a short</button>
+    <button id="tab-project-b">LinkedIn projects</button>
+    <button id="tab-lesson-b">Explain a topic</button>
     <button id="tab-edit-b">Edit a short</button>
     <button id="tab-colours-b">Colours</button>
     <button id="tab-models-b">Models</button>
+    <button id="tab-reddit-b">Reddit</button>
+    <!-- OWNER 2026-12-07: Calendar, Content, Timeline and Today are no longer tabs here: they live in the content calendar
+         (Postiz's left menu), which shows these same screens with ?embed=<name>. Reddit is in both places. -->
   </div>
 
   <section id="tab-make">
@@ -279,6 +482,59 @@
     <div class="msg" id="msg"></div>
   </div>
   <div class="card brief" id="brief"></div>
+  </section>
+
+  <section id="tab-project" hidden>
+  <div class="card" id="pj-form">
+    <b style="font-size:15px">LinkedIn project short</b>
+    <div class="ed-hint" style="margin:6px 0 4px">Give the app what you have about ONE project: a PDF, a README, Word or text files, links, or just paste a description.
+      Claude reads all of it and writes a brief: what the project is, how it works, and the steps to do it yourself. You check the brief and the script,
+      then the video is made in your approved explainer-cards style, as 9:16 and 4:5, with a ready-to-paste LinkedIn post. Facts come only from your files.</div>
+    <label class="pj-l">Project name <input id="pj-name" class="ed-in" maxlength="80" placeholder="e.g. AI lead scoring for a real-estate agency"></label>
+    <div class="row pj-row"><span>Told as</span>
+      <label><input type="radio" name="pj-persp" value="we" checked> We built it (Alfa Analytics, “we…”)</label>
+      <label><input type="radio" name="pj-persp" value="neutral"> Neutral explainer (“this project…”)</label></div>
+    <label class="pj-l">Who is it for? (optional) <input id="pj-aud" class="ed-in" maxlength="200" placeholder="e.g. founders of small agencies, ops managers"></label>
+    <div class="pj-drop" id="pj-drop">Drop files here or <label class="pj-pick">choose files<input type="file" id="pj-files" multiple hidden
+        accept=".pdf,.docx,.md,.markdown,.txt,.rst,.html,.htm,.json,.yaml,.yml,.toml,.csv,.ipynb,.py,.js,.ts,.sql,.png,.jpg,.jpeg,.webp"></label>
+      <div class="ed-hint" style="margin:4px 0 0">PDF, Word, README / Markdown, text, HTML, code. Screenshots or a logo (PNG, JPG, WEBP) are shown in the video as they are.</div>
+      <ul id="pj-list"></ul></div>
+    <label class="pj-l">Links (optional, one per line: a GitHub repo reads its README) <textarea id="pj-links" class="ed-in" rows="2" placeholder="https://github.com/you/project"></textarea></label>
+    <label class="pj-l">Or paste a description (optional) <textarea id="pj-text" class="ed-in" rows="4" placeholder="What it does, the tools, the steps, the results…"></textarea></label>
+    <label class="pj-l">Notes for Claude (optional) <input id="pj-notes" class="ed-in" maxlength="1000" placeholder="e.g. focus on the n8n part; say it saved 10 hours a week"></label>
+    <div class="row" style="margin-top:12px"><button id="pj-go" class="primary">Read the project</button><span class="dim" id="pj-est">about 1-2 min · then you read the brief before anything is made</span></div>
+    <div class="pastrow">Projects <select id="pj-past"><option value="">Open a project you made before…</option></select></div>
+    <div class="msg" id="pj-msg"></div>
+  </div>
+  <div id="pj-slot"></div>
+  </section>
+
+  <section id="tab-lesson" hidden>
+  <div class="card" id="ls-form">
+    <b style="font-size:15px">Explain a topic: an educational doodle short</b>
+    <div class="ed-hint" style="margin:6px 0 4px">Type a tech, AI or data topic. Claude writes the teaching notes (what it is, an everyday analogy, how it works
+      step by step, a small example, the common mistake), then a brief and a script you check. The video explains it with hand-drawn doodles that draw
+      themselves while the voice talks: 9:16 for Reels, Shorts and TikTok. Facts come from Claude's notes and anything you add, and you approve the script first.</div>
+    <label class="pj-l">Topic <input id="ls-name" class="ed-in" maxlength="80" placeholder="e.g. What is RAG? · How a data warehouse works · Overfitting explained"></label>
+    <div class="row pj-row"><span>Level</span>
+      <label><input type="radio" name="ls-level" value="beginner" checked> Beginner (no background)</label>
+      <label><input type="radio" name="ls-level" value="intermediate"> Intermediate</label>
+      <label><input type="radio" name="ls-level" value="advanced"> Advanced</label></div>
+    <label class="pj-l">Who is it for? (optional) <input id="ls-aud" class="ed-in" maxlength="200" placeholder="e.g. business owners, junior data analysts, marketers"></label>
+    <label class="pj-l">What should it cover? (optional) <input id="ls-notes" class="ed-in" maxlength="1000" placeholder="e.g. use a library analogy; end with when NOT to use it"></label>
+    <details class="notes" id="ls-more"><summary>Add your own material (optional)</summary>
+      <div class="pj-drop" id="ls-drop">Drop files here or <label class="pj-pick">choose files<input type="file" id="ls-files" multiple hidden
+          accept=".pdf,.docx,.md,.markdown,.txt,.rst,.html,.htm,.json,.csv,.ipynb,.py,.sql,.png,.jpg,.jpeg,.webp"></label>
+        <div class="ed-hint" style="margin:4px 0 0">Your notes, a PDF or an article: the lesson follows them. Pictures (PNG, JPG, WEBP) are shown as they are.</div>
+        <ul id="ls-list"></ul></div>
+      <label class="pj-l">Links (one per line) <textarea id="ls-links" class="ed-in" rows="2" placeholder="https://..."></textarea></label>
+      <label class="pj-l">Or paste text <textarea id="ls-text" class="ed-in" rows="4" placeholder="Your own explanation, definitions, an example..."></textarea></label>
+    </details>
+    <div class="row" style="margin-top:12px"><button id="ls-go" class="primary">Write the lesson</button><span class="dim" id="ls-est">about 1-2 min · then you read the brief before anything is made</span></div>
+    <div class="pastrow">Lessons <select id="ls-past"><option value="">Open a lesson you made before…</option></select></div>
+    <div class="msg" id="ls-msg"></div>
+  </div>
+  <div id="ls-slot"></div>
   </section>
 
   <section id="tab-edit" hidden>
@@ -374,12 +630,141 @@
   <section id="tab-models" hidden>
   <div class="card">
     <div class="ed-top"><b style="font-size:15px">Which model does each part</b><span class="sep"></span><button id="mo-refresh" class="small">Check LM Studio again</button></div>
-    <div class="ed-hint">Claude is the default for every part. Codex runs on your ChatGPT account (sign in once in VS Code). LM Studio models run on this PC: load the model in LM Studio first, because the app never loads or unloads models. A local model sits in GPU memory, so while one is loaded Qwen's pictures (about 19 GB on GPU 1) may not fit. Changes apply to the next job.</div>
+    <div class="ed-hint">Claude is the default for every part. Codex runs on your ChatGPT account (sign in once in VS Code). LM Studio models run on this PC: pick one and the app turns it on (loads it in LM Studio) when a job needs it. It never runs at the same time as Qwen-Image, the voice or the transcription: they wait until the model's work is done, then the app switches the model off again to make room (a model you loaded yourself in LM Studio is never switched off). Qwen4 35B fills both GPUs (about 37 GB), so expect a short wait while it loads (first use) and between the writing and the pictures. Changes apply to the next job.</div>
     <div class="mo-lm" id="mo-lm"></div>
     <div class="mo-rows" id="mo-rows"></div>
     <label class="mo-think"><input type="checkbox" id="mo-think"> Let local models think before answering (slower; with thinking on, qwen3.8 ran out of room on long designs in the 2026-11-16 test)</label>
     <div class="msg" id="mo-msg"></div>
   </div>
+  </section>
+
+  <section id="tab-calendar" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">Alfa Studio calendar</b><span class="ca-status" id="ca-status"></span><span class="sep"></span>
+      <a class="ca-link" id="ca-open" href="http://localhost:4007/launches" target="_blank" rel="noopener">Open Postiz calendar ↗</a>
+      <button id="ca-refresh" class="small">Refresh</button></div>
+    <div class="ca-agent"><span>Postiz Agent model:</span><select id="ca-engine" title="Which model answers the Agent in Postiz. In the Agent chat, starting a message with @claude, @sonnet, @codex or @qwen switches it too."></select>
+      <b id="ca-agent-state"></b><span id="ca-agent"></span></div>
+    <label class="ca-agent" style="cursor:pointer"><input type="checkbox" id="ca-auto"> <b>Add new LinkedIn project shorts to the calendar by themselves</b>
+      <span>Podcast and educational shorts wait for your supervisor: they go into the calendar when approved on the <a href="/review" target="_blank" rel="noopener" style="color:var(--accent)">Review screen</a> (podcast: Instagram, Facebook, X, Reddit; educational: LinkedIn, YouTube, X).</span></label>
+    <div class="ed-hint" style="margin:6px 0 10px">A finished short goes into your Postiz calendar as a <b>draft</b> on each platform's lane. Nothing is ever posted.
+      Claude writes the text for each platform; the time is the next best slot for a <b>US audience</b> (Eastern time), also shown in your time.
+      Podcast shorts go to Instagram, Facebook, X and Reddit; LinkedIn project shorts go to LinkedIn. Tick or untick per short.</div>
+    <div class="ed-top"><select id="ca-pick"></select><button id="ca-load" class="primary">Write the posts</button></div>
+    <div id="ca-rows"></div>
+    <div class="row ca-go" id="ca-go" hidden><button id="ca-send" class="primary">Add to calendar as drafts</button><span class="dim" id="ca-count"></span></div>
+    <div class="msg" id="ca-msg"></div>
+  </div>
+  <div class="card cp" id="cp">
+    <b style="font-size:15px">New post</b>
+    <div class="ed-hint" style="margin:6px 0 10px">Your own post: tick the platforms, add a video or pictures, write the caption. Each platform gets its best US time
+      and goes into the calendar as a draft. On LinkedIn, two or more pictures can be posted as a <b>document carousel</b> with a title.</div>
+    <div class="cp-plats" id="cp-plats"></div>
+    <div class="pj-drop cp-drop" id="cp-drop">Drop a video or pictures here or <label class="pj-pick">choose files<input type="file" id="cp-files" multiple hidden accept=".mp4,.jpg,.jpeg,.png,.webp,.gif"></label>
+      <div class="ed-hint" style="margin:4px 0 0">One MP4 video, or pictures (JPG, PNG, WEBP, GIF, up to 10 MB each) in the order they should appear. A PDF carousel: upload its pages as pictures.</div>
+      <div class="cp-media" id="cp-media"></div></div>
+    <label class="pj-l">Caption (used on every platform; change it per platform below)
+      <textarea id="cp-caption" class="ed-in" rows="4" placeholder="Write the post…"></textarea></label>
+    <div id="cp-rows"></div>
+    <div class="row ca-go"><button id="cp-send" class="primary">Add to calendar as drafts</button><button id="cp-clear" class="small">Clear</button><span class="dim" id="cp-count"></span></div>
+    <div class="msg" id="cp-msg"></div>
+  </div>
+  <div class="ca-plats" id="ca-plats"></div>
+  </section>
+
+  <section id="tab-timeline" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">Posting timeline</b><span class="ca-status" id="tl-status"></span><span class="sep"></span>
+      <a class="tl-open" href="/review" target="_blank" rel="noopener">Open the Review screen ↗</a><button id="tl-refresh" class="small">Refresh</button></div>
+    <div class="ed-hint" style="margin-top:6px">Every video in Desktop\Finalized Shorts and Desktop\Educational Shorts: what your supervisor said,
+      when it is planned in the calendar (approved videos only), and whether you have posted it. Mark each platform as posted when it goes out.</div>
+    <div class="tl-chips" id="tl-chips"></div>
+    <div class="ct-bar"><select id="tl-kind"><option value="all">All videos</option><option value="podcast">Podcast shorts</option><option value="lesson">Educational shorts</option></select>
+      <select id="tl-show"><option value="all">Everything</option><option value="topost">Approved, not posted yet</option><option value="posted">Posted</option>
+        <option value="waiting">Under review</option><option value="fixed">Fixed, check again</option><option value="back">Needs changes or rejected</option></select>
+      <input id="tl-q" type="text" placeholder="Search the titles…"></div>
+  </div>
+  <div id="tl-list"></div>
+  </section>
+
+  <section id="tab-reddit" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">Latest news</b><span class="ca-status" id="nw-status"></span><span class="sep"></span>
+      <button id="nw-refresh" class="small">Get the latest news</button></div>
+    <div id="nw-topics" class="nw-grid"></div>
+    <div id="nw-make" class="nw-make" hidden>
+      <div class="ed-top"><b id="nw-make-t"></b><span class="sep"></span><button id="nw-close" class="small">Close</button></div>
+      <label>Video prompt <span class="dim">(change anything you like)</span><textarea id="nw-prompt" class="ed-in" rows="9"></textarea></label>
+      <div class="cta-when"><label class="rd-eng">Look <select id="nw-style">
+          <option value="auto">Auto (the designer picks, never doodle)</option><option value="flat">Flat illustration</option>
+          <option value="line">Clean line art</option><option value="blueprint">Blueprint</option><option value="cutout">Cut paper</option></select></label>
+        <button id="nw-go" class="primary">Make the video</button><span id="nw-msg" class="dim"></span></div>
+    </div>
+    <details class="rd-rules"><summary id="nw-srcsum">Where the news came from</summary><div id="nw-sources" class="nw-feeds"></div></details>
+  </div>
+  <div class="card" id="rd-card">
+    <div class="ed-top"><b style="font-size:15px">Reddit post</b><span class="ca-status" id="rd-status"></span><span class="sep"></span>
+      <label class="rd-eng">Model <select id="rd-engine"></select></label><button id="rd-new" class="small">New</button></div>
+    <div class="rd-form">
+      <label class="wide">What happened<textarea id="rd-notes" class="ed-in" rows="9" placeholder="Paste your notes, logs or SQL. Say what was slow or broken (with the number), what you tried first that failed, the fix, and the before / after numbers."></textarea></label>
+      <label>Subreddit (optional)<input id="rd-sub" class="ed-in" placeholder="r/dataengineering"></label>
+      <label>Names to hide (optional: clients, products)<input id="rd-hide" class="ed-in" placeholder="Acme Corp, acme.com"></label>
+    </div>
+    <div class="cta-when" style="margin-top:10px"><button id="rd-go" class="primary">Write it</button><span id="rd-msg"></span></div>
+    <details class="rd-rules"><summary>Your Reddit rules</summary><pre id="rd-rules"></pre></details>
+  </div>
+  <div id="rd-out"></div>
+  <div class="card"><b>Earlier</b><div id="rd-hist" class="rd-hist"></div></div>
+  </section>
+
+  <section id="tab-today" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">To post today</b><span class="ca-status" id="td-status"></span><span class="sep"></span>
+      <button id="td-refresh" class="small">Refresh</button></div>
+    <div class="ed-hint" style="margin-top:6px">Approved videos to post today, plus any that are late and tomorrow's. You post them yourself:
+      <b>Copy caption &amp; open</b> copies the text and opens the platform, <b>Download video</b> saves the file, and when it is up click
+      <b>Mark posted</b>. A platform marked posted leaves this list, so nothing is posted twice. Each video shows where it is posted already.
+      YouTube, Facebook, Reddit and X can also go up with one click: <b>Post on YouTube</b> / <b>Facebook</b> / <b>Reddit</b> / <b>X</b> (asks first, posts that
+      ONE video, then marks it posted). LinkedIn and the rest you post yourself.</div>
+    <div class="td-sum" id="td-sum"></div>
+  </div>
+  <div id="td-list"></div>
+  </section>
+
+  <section id="tab-content" hidden>
+  <div class="card">
+    <div class="ed-top"><b style="font-size:15px">Content by platform</b><span class="ca-status" id="ct-status"></span><span class="sep"></span>
+      <button id="ct-add-b" class="small primary">+ Add content</button><button id="ct-refresh" class="small">Refresh</button></div>
+    <div class="ed-hint" style="margin-top:6px">Everything in your calendar for one platform: the full caption, the video or pictures, when it goes out
+      (US Eastern and your time) and what that platform needs, ready to copy.</div>
+    <div class="ct-pills" id="ct-pills"></div>
+    <div class="ct-bar"><select id="ct-type"></select><select id="ct-when"><option value="up">Coming up</option><option value="past">Earlier</option><option value="all">All</option></select>
+      <input id="ct-q" type="text" placeholder="Search the captions…" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="card" id="ct-add" hidden>
+    <div class="ed-top"><b style="font-size:15px">Add to <span id="cta-plat"></span></b><span class="sep"></span><button id="cta-close" class="small">Close</button></div>
+    <div class="ed-hint" style="margin-top:6px">It goes into the calendar as a <b>draft</b> (nothing is ever posted), at the time below.</div>
+    <div class="cta-row"><label for="cta-type">What</label><select id="cta-type"></select></div>
+    <div class="cta-row" id="cta-src-row"><label>From</label><div class="cta-src" id="cta-src">
+      <button class="small" data-s="short">A Shorts Studio short</button><button class="small" data-s="upload">Upload from this PC</button>
+      <button class="small" data-s="library">Postiz Media library</button></div></div>
+    <div class="cta-row" id="cta-short-box"><label for="cta-short">Short</label><select id="cta-short"></select></div>
+    <div class="cta-row" id="cta-up-box"><label>Files</label><label class="cta-drop" id="cta-drop">Drop files here or <u>choose files</u>
+      <input type="file" id="cta-file" multiple hidden></label></div>
+    <div class="cta-row" id="cta-lib-box"><label>Media library</label><div class="cta-lib" id="cta-lib"></div></div>
+    <div class="cta-row" id="cta-picked-row"><label>Picked</label><div class="cta-picked" id="cta-picked"></div></div>
+    <div class="cta-row" id="cta-doc-row"><label for="cta-doctitle">Document title</label><input id="cta-doctitle" type="text" maxlength="100"
+      placeholder="Shown on the carousel (LinkedIn turns the pictures into one document)"></div>
+    <div class="cta-row" id="cta-reddit-row"><label for="cta-title">Reddit title</label><div class="cta-two">
+      <input id="cta-title" type="text" maxlength="300" placeholder="A plain, honest title"><input id="cta-subs" type="text" placeholder="Subreddits, e.g. cybersecurity, privacy"></div></div>
+    <div class="cta-row" id="cta-yt-row"><label for="cta-yttitle">YouTube title</label><input id="cta-yttitle" type="text" maxlength="100"
+      placeholder="Up to 100 characters, no hashtags"></div>
+    <div class="cta-row"><label for="cta-text" id="cta-cap-l">Caption</label><div><textarea id="cta-text" class="ed-in" placeholder="Write the post…"></textarea>
+      <div class="cta-count" id="cta-count"></div></div></div>
+    <div class="cta-row"><label for="cta-et">When (US Eastern)</label><div class="cta-when"><input id="cta-et" type="datetime-local" class="ed-in" style="width:auto;color-scheme:dark"><span id="cta-mine"></span></div></div>
+    <div class="cta-row"><label></label><div class="cta-when"><button id="cta-go" class="primary">Add to calendar as draft</button><span id="cta-msg"></span></div></div>
+  </div>
+  <div id="ct-list"></div>
   </section>
 
   <section id="tab-colours" hidden>
@@ -444,6 +829,7 @@
       <button id="full" title="Full screen (F)">&#x26F6;</button>
     </div>
     <div class="now" id="now">No video loaded</div>
+    <div class="pend-bar" id="pend-bar" hidden></div>
   </div>
   <div class="lib">
     <div class="head"><span>Your shorts (Downloads\Shorts)</span><button id="refresh">Refresh</button></div>
@@ -499,8 +885,16 @@ async function loadPast() {
 $("past").onchange = () => { const vid = $("past").value; if (vid) { $("msg").textContent = ""; showBrief(vid); } };
 loadPast();
 setTimeout(() => { const q = new URLSearchParams(location.search), v0 = q.get("v"), t0 = q.get("tab");  // ?v=<video id> opens its page, ?tab=models a tab
-  if (v0) showBrief(v0); if (["edit", "colours", "models"].includes(t0)) tab(t0); });
+  if (v0) showBrief(v0).then(() => { const pb = q.get("play") && document.querySelector("#brief .playbtn"); if (pb) pb.click(); });  // &play=1: play its made short
+  if (["edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].includes(t0)) tab(t0);
+  if (["content", "timeline", "today", "reddit"].includes(q.get("embed"))) tab(q.get("embed")); });
 $("stop").onclick = async () => { if (confirm("Stop this job?")) await api("/api/stop", {}); };
+// OWNER 2026-12-07: inside the content calendar, opening a menu item again refreshes what it shows (postiz_nav.js)
+window.addEventListener("message", (e) => {
+  if (e.data !== "ss-refresh") return;
+  loadList();
+  if (!$("tab-timeline").hidden) tlLoad(); else if (!$("tab-today").hidden) tdLoad();
+});
 
 function render(j) {
   if (!j) return;
@@ -510,7 +904,7 @@ function render(j) {
   const bar = $("bar"); bar.className = "bar " + (j.status === "done" ? "done" : j.status === "failed" || j.status === "stopped" ? "failed" : "");
   bar.firstElementChild.style.width = (j.status === "done" ? 100 : j.progress) + "%";
   const running = j.status === "running";
-  $("detail").textContent = running ? j.detail : j.status === "done" ? (j.kind === "analyze" ? "Analysed: read the summary below" : j.kind === "script" ? "Scripts ready: check them below" : "Done: " + (j.output || ""))
+  $("detail").textContent = running ? j.detail : j.status === "done" ? (j.kind === "analyze" ? "Analysed: read the summary below" : j.kind === "script" ? "Scripts ready: check them below" : "Done: " + (j.output || "") + (j.calendar ? "  ·  " + j.calendar : ""))
     : j.status === "stopped" ? "Stopped" : "Failed: " + (j.error || "");
   if (j.kind === "analyze" && j.status === "done" && briefFor !== j.video_id) showBrief(j.video_id);
   if (j.kind === "script" && j.status === "done" && scriptsShown !== j.finished) {
@@ -521,7 +915,7 @@ function render(j) {
   $("elapsed").textContent = fmt(j.elapsed_s);
   $("eta").textContent = running ? human(j.eta_s) : "-";
   $("readyat").textContent = running ? new Date(Date.now() + j.eta_s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "-";
-  $("go").disabled = running; $("ed-render").disabled = running; $("co-render").disabled = running && j.kind !== "colours"; $("stop").style.display = running ? "" : "none";
+  $("go").disabled = running; $("pj-go").disabled = running; $("ls-go").disabled = running; $("ed-render").disabled = running; $("co-render").disabled = running && j.kind !== "colours"; $("stop").style.display = running ? "" : "none";
   $("steps").innerHTML = j.steps.map((s) => {
     const st = s.state || "waiting";
     const t = st === "running" ? fmt(s.running_s) + " so far" : st === "done" ? fmt(s.seconds) : st === "cached" ? "reused" : st === "failed" ? "failed" : "";
@@ -547,6 +941,120 @@ async function poll() {
   } catch (e) { /* server restarting */ }
 }
 
+/* ---------- LinkedIn projects: the owner's files -> the same brief, script check and make flow ---------- */
+let pjFiles = [];
+const kb = (n) => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + " KB" : (n / 1e6).toFixed(1) + " MB";
+function pjDrawFiles() {
+  $("pj-list").innerHTML = pjFiles.map((f, i) => `<li>${esc(f.name)} <span>${kb(f.size)} <button class="tiny" data-i="${i}" title="Remove">✕</button></span></li>`).join("");
+  document.querySelectorAll("#pj-list button").forEach((b) => b.onclick = () => { pjFiles.splice(Number(b.dataset.i), 1); pjDrawFiles(); });
+}
+const pjAdd = (list) => { for (const f of list) if (!pjFiles.some((x) => x.name === f.name && x.size === f.size)) pjFiles.push(f); pjDrawFiles(); };
+$("pj-files").onchange = (e) => { pjAdd(e.target.files); e.target.value = ""; };
+$("pj-drop").ondragover = (e) => { e.preventDefault(); $("pj-drop").classList.add("over"); };
+$("pj-drop").ondragleave = () => $("pj-drop").classList.remove("over");
+$("pj-drop").ondrop = (e) => { e.preventDefault(); $("pj-drop").classList.remove("over"); pjAdd(e.dataTransfer.files); };
+async function pjLoadPast() {
+  try {
+    const [, list] = await api("/api/projects");
+    const keep = $("pj-past").value;
+    const st = { made: "video made", analysed: "brief ready", new: "not read yet" };
+    $("pj-past").innerHTML = `<option value="">Open a project you made before…</option>` +
+      list.map((p) => `<option value="${esc(p.project)}" data-state="${p.state}">${esc(p.name)}  ·  ${esc(p.created)}  ·  ${st[p.state] || ""}</option>`).join("");
+    $("pj-past").value = keep;
+  } catch (e) { /* server restarting */ }
+}
+$("pj-past").onchange = async () => {
+  const pid = $("pj-past").value; if (!pid) return;
+  $("pj-msg").textContent = "";
+  const state = $("pj-past").selectedOptions[0].dataset.state;
+  if (state === "new") {  // created but never read (e.g. the app was closed): read it now
+    const [c, d] = await api("/api/project/analyse", { project: pid });
+    if (c !== 200) { $("pj-msg").textContent = d.error || "Could not start."; return; }
+    render(d); return;
+  }
+  showBrief(pid);
+};
+$("pj-go").onclick = async () => {
+  const say = (t) => { $("pj-msg").textContent = t; };
+  const name = $("pj-name").value.trim(), links = $("pj-links").value.trim(), text = $("pj-text").value.trim();
+  if (!name) { say("Give the project a name."); return; }
+  if (!pjFiles.length && !links && text.length < 200) { say("Add at least one file or link, or paste a longer description (a few paragraphs)."); return; }
+  $("pj-go").disabled = true; say("");
+  try {
+    const persp = document.querySelector('input[name="pj-persp"]:checked').value;
+    const [c, d] = await api("/api/project/create", { name, perspective: persp, audience: $("pj-aud").value.trim(), links, text, notes: $("pj-notes").value.trim() });
+    if (c !== 200) { say(d.error || "Could not create the project."); $("pj-go").disabled = false; return; }
+    for (const [i, f] of pjFiles.entries()) {
+      $("pj-est").textContent = `uploading ${i + 1} of ${pjFiles.length}: ${f.name}`;
+      const r = await fetch(`/api/project/upload?p=${encodeURIComponent(d.project)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+      if (!r.ok) { const j = await r.json(); say(j.error || `could not upload ${f.name}`); $("pj-go").disabled = false; return; }
+    }
+    $("pj-est").textContent = "about 1-2 min · then you read the brief before anything is made";
+    const [c2, d2] = await api("/api/project/analyse", { project: d.project });
+    if (c2 !== 200) { say(d2.error || "Could not start."); $("pj-go").disabled = false; return; }
+    pjFiles = []; pjDrawFiles();
+    briefFor = null; $("brief").classList.remove("show");
+    render(d2);
+    pjLoadPast();
+  } catch (e) { say("Could not reach the app server: " + e.message); $("pj-go").disabled = false; }
+};
+
+/* ---------- Explain a topic: an educational doodle lesson (a project of kind "lesson") ---------- */
+let lsFiles = [];
+function lsDrawFiles() {
+  $("ls-list").innerHTML = lsFiles.map((f, i) => `<li>${esc(f.name)} <span>${kb(f.size)} <button class="tiny" data-i="${i}" title="Remove">✕</button></span></li>`).join("");
+  document.querySelectorAll("#ls-list button").forEach((b) => b.onclick = () => { lsFiles.splice(Number(b.dataset.i), 1); lsDrawFiles(); });
+}
+const lsAdd = (list) => { for (const f of list) if (!lsFiles.some((x) => x.name === f.name && x.size === f.size)) lsFiles.push(f); lsDrawFiles(); };
+$("ls-files").onchange = (e) => { lsAdd(e.target.files); e.target.value = ""; };
+$("ls-drop").ondragover = (e) => { e.preventDefault(); $("ls-drop").classList.add("over"); };
+$("ls-drop").ondragleave = () => $("ls-drop").classList.remove("over");
+$("ls-drop").ondrop = (e) => { e.preventDefault(); $("ls-drop").classList.remove("over"); lsAdd(e.dataTransfer.files); };
+async function lsLoadPast() {
+  try {
+    const [, list] = await api("/api/projects?kind=lesson");
+    const keep = $("ls-past").value;
+    const st = { made: "video made", analysed: "brief ready", new: "not written yet" };
+    $("ls-past").innerHTML = `<option value="">Open a lesson you made before…</option>` +
+      list.map((p) => `<option value="${esc(p.project)}" data-state="${p.state}">${esc(p.name)}  ·  ${esc(p.level)}  ·  ${esc(p.created)}  ·  ${st[p.state] || ""}</option>`).join("");
+    $("ls-past").value = keep;
+  } catch (e) { /* server restarting */ }
+}
+$("ls-past").onchange = async () => {
+  const pid = $("ls-past").value; if (!pid) return;
+  $("ls-msg").textContent = "";
+  if ($("ls-past").selectedOptions[0].dataset.state === "new") {
+    const [c, d] = await api("/api/project/analyse", { project: pid });
+    if (c !== 200) { $("ls-msg").textContent = d.error || "Could not start."; return; }
+    render(d); return;
+  }
+  showBrief(pid);
+};
+$("ls-go").onclick = async () => {
+  const say = (t) => { $("ls-msg").textContent = t; };
+  const name = $("ls-name").value.trim();
+  if (name.length < 3) { say("Type the topic to explain, e.g. “What is RAG?”"); return; }
+  $("ls-go").disabled = true; say("");
+  try {
+    const level = document.querySelector('input[name="ls-level"]:checked').value;
+    const [c, d] = await api("/api/project/create", { kind: "lesson", name, level, audience: $("ls-aud").value.trim(),
+      links: $("ls-links").value.trim(), text: $("ls-text").value.trim(), notes: $("ls-notes").value.trim() });
+    if (c !== 200) { say(d.error || "Could not start the lesson."); $("ls-go").disabled = false; return; }
+    for (const [i, f] of lsFiles.entries()) {
+      $("ls-est").textContent = `uploading ${i + 1} of ${lsFiles.length}: ${f.name}`;
+      const r = await fetch(`/api/project/upload?p=${encodeURIComponent(d.project)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+      if (!r.ok) { const j = await r.json(); say(j.error || `could not upload ${f.name}`); $("ls-go").disabled = false; return; }
+    }
+    $("ls-est").textContent = "about 1-2 min · then you read the brief before anything is made";
+    const [c2, d2] = await api("/api/project/analyse", { project: d.project });
+    if (c2 !== 200) { say(d2.error || "Could not start."); $("ls-go").disabled = false; return; }
+    lsFiles = []; lsDrawFiles();
+    briefFor = null; $("brief").classList.remove("show");
+    render(d2);
+    lsLoadPast();
+  } catch (e) { say("Could not reach the app server: " + e.message); $("ls-go").disabled = false; }
+};
+
 /* ---------- Brief: what the episode is about, before the short is made ---------- */
 let briefFor = null, scriptsShown = null;
 const mins = (s) => s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
@@ -561,30 +1069,43 @@ async function showBrief(vid) {
   const s = b.summary || {}, plan = b.plan || [];
   const named = b.grouped ? b.topics : [];
   const planned = new Set(plan.map((p) => p.topic));
+  const pj = b.project;  // a LinkedIn project: the brief lives on its own tab, with project words and both frames
+  const ls = !!(pj && pj.kind === "lesson");  // an educational doodle lesson: the "Explain a topic" tab, 9:16 only
+  const home = ls ? "lesson" : pj ? "project" : "make";
+  $(home === "make" ? "tab-make" : home === "project" ? "pj-slot" : "ls-slot").appendChild($("brief"));
+  if (["make", "project", "lesson"].some((t) => t !== home && !$("tab-" + t).hidden)) tab(home);
+  const nm = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   $("brief").innerHTML = `
     <h2>${esc(b.title)}</h2>
-    <div class="sub">${esc(b.channel)} · ${b.duration} long</div>
-    <h3>1 · What the video is about</h3>
+    ${pj ? `<div class="sub">${ls ? "Doodle lesson · " + esc(pj.level) : pj.perspective === "we" ? "Told as: we built it" : "Neutral explainer"}${pj.audience ? " · for " + esc(pj.audience) : ""} · read ${nm(pj.sources.length, "source", "sources")}, ${pj.paragraphs} paragraphs · ${nm(pj.pictures.length, "picture", "pictures")} of yours</div>
+      <div class="src">${pj.sources.map((x) => `<span class="chip">${esc(x.name)} <b>${x.words.toLocaleString()} words</b></span>`).join("")}${pj.pictures.map((x) => `<span class="chip">🖼 ${esc(x)}</span>`).join("")}</div>
+      ${pj.problems.map((x) => `<div class="warn">⚠ Not read: ${esc(x)}</div>`).join("")}`
+      : `<div class="sub">${esc(b.channel)} · ${b.duration} long</div>`}
+    <h3>1 · ${ls ? "What the lesson teaches" : `What the ${pj ? "project" : "video"} is about`}</h3>
     ${s.about ? `<p>${esc(s.about)}</p>` : `<p class="warn">No summary in this analysis (it was made before summaries existed).</p>`}
-    ${(s.main_points || []).length ? `<ul class="keypts">${s.main_points.slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${(s.main_points || []).length ? `<ul class="keypts">${s.main_points.slice(0, pj ? 7 : 5).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${s.caution ? `<div class="warn">⚠ ${esc(s.caution)}</div>` : ""}
-    <h3>2 · Topics it found (${named.length || "not grouped yet"})</h3>
+    <h3>2 · ${pj ? "Sections" : "Topics"} it found (${named.length || "not grouped yet"})</h3>
     <div class="chips">${named.map((t) => `<span class="chip${planned.has(t.name) ? " on" : ""}" title="${esc(t.at)}  ·  ${esc(t.about)}">${esc(t.name)}</span>`).join("")}</div>
     <h3>3 · Shorts it will make (${plan.length})</h3>
     <div class="plan">${plan.map((p, i) => `<div class="pl${p.made ? " done" : ""}">
         <label class="n" title="Tick the shorts you want made"><input type="checkbox" class="pick-cb" value="${esc(p.short_id)}" ${(kept ? kept.ticks.includes(p.short_id) : !p.made || (scripts[p.short_id] && scripts[p.short_id].pending)) ? "checked" : ""}> ${i + 1}</label>
         <div><div class="tp">${esc(p.topic)}</div><b>${esc(p.idea)}</b><div class="cl">${esc(p.pitch || p.claim)}</div>
-          <div class="meta">from ${p.at} · angle: ${esc(p.angle)}</div></div>
+          <div class="meta">from ${pj ? "paragraphs " : ""}${p.at} · angle: ${esc(p.angle)}</div>
+          ${pj && !ls && pj.posts[p.short_id] ? `<details class="notes"><summary>LinkedIn post for this video</summary><div class="post">${esc(pj.posts[p.short_id])}</div>
+            <button class="small copypost" data-s="${esc(p.short_id)}">Copy the post</button></details>` : ""}</div>
         <div>${p.made ? `<span class="tag ok">✓ already made</span><br><button class="small playbtn" data-f="${encodeURIComponent(p.made)}">&#9654; Play</button>` : ""}</div></div>`).join("")}</div>
     <h3>4 · Design</h3>
     <div class="fmts" id="fmts"><span class="dim">Format</span>
       <button class="fmt" data-f="explainer" title="Cards, headlines and drawings on a plain background">Explainer cards</button>
-      <button class="fmt" data-f="fullscreen" title="Every scene one full-screen painted picture with a slow camera move, a bold headline and captions on top">Full-screen pictures</button></div>
+      ${ls ? `<span class="dim">· hand-drawn doodles: Qwen-Image draws the big pictures, the icons and diagrams draw themselves · 9:16 (Reels, Shorts, TikTok)</span>`
+        : pj ? `<span class="dim">· made as 9:16 (phones, LinkedIn video tab) and 4:5 (the LinkedIn feed)</span>`
+        : `<button class="fmt" data-f="fullscreen" title="Every scene one full-screen painted picture with a slow camera move, a bold headline and captions on top">Full-screen pictures</button>`}</div>
     <div class="looks" id="looks"><div class="lk on" data-k=""><div class="new">✨</div><b>New design</b><span>Claude designs a fresh look for each short</span></div></div>
     <input class="ed-in" id="look-hint" type="text" maxlength="400" placeholder="Optional: describe the look you want, e.g. dark and calm, hand-drawn, warm colours" style="margin-top:8px" value="${esc(kept ? kept.hint : "")}">
     <div id="script-sec"></div>
     <div class="go"><button class="primary" id="make-short">Make</button><button id="rewrite-scripts" style="display:none">Rewrite the scripts</button>
-      <button id="brief-new">Analyse another video</button>
+      <button id="brief-new">${ls ? "Explain another topic" : pj ? "Start another project" : "Analyse another video"}</button>
       <span style="color:var(--dim);font-size:12px" id="make-est"></span></div>
     <div class="msg" id="brief-msg"></div>
     <details class="notes" ${b.notes ? "open" : ""}><summary>Changes for Claude (optional)</summary>
@@ -593,6 +1114,8 @@ async function showBrief(vid) {
     </details>`;
   $("brief").classList.add("show");
   document.querySelectorAll("#brief .playbtn").forEach((btn) => btn.onclick = () => play(decodeURIComponent(btn.dataset.f)));
+  document.querySelectorAll("#brief .copypost").forEach((btn) => btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(pj.posts[btn.dataset.s]); btn.textContent = "Copied ✓"; } catch (e) { btn.textContent = "Copy failed: select the text"; } });
   const say = (t) => { $("brief-msg").textContent = t; };
   // which shorts to make: the ticked ones (new shorts start ticked, ones already made do not)
   const ticked = () => [...document.querySelectorAll("#brief .pick-cb")].filter((x) => x.checked).map((x) => x.value);
@@ -614,7 +1137,7 @@ async function showBrief(vid) {
     $("rewrite-scripts").style.display = t.some((x) => scripts[x]) ? "" : "none";
     $("rewrite-scripts").disabled = busy();
     $("make-est").textContent = !t.length ? "" : step === "script" ? `about ${mins(secs)} · then you check and edit the script${n > 1 ? "s" : ""} before anything is made`
-      : `about ${mins(secs)} · ready around ${at} · goes to Downloads\\Shorts${redo ? " · a made short you tick is made again" : ""}`;
+      : `about ${mins(secs)} · ready around ${at} · goes to ${ls ? "Educational Shorts" : pj ? "Finalized Shorts as 9:16 + 4:5, with the LinkedIn post" : "Finalized Shorts"}${redo ? " · a made short you tick is made again" : ""}`;
   };
   const lintHtml = (l) => `<span class="${l.errors.length ? "bad" : "ok"}">~${Math.round(l.seconds)} s · ${l.words} words${l.errors.length ? "" : " · ✓ fits the rules"}</span>`
     + l.errors.map((e) => `<div class="bad">✗ ${esc(e)}</div>`).join("") + l.warnings.map((w) => `<div class="wn">! ${esc(w)}</div>`).join("");
@@ -630,6 +1153,8 @@ async function showBrief(vid) {
         <div class="f-body">${x.body.map((t) => `<label class="part">Part <textarea class="ed-in" rows="2">${esc(t)}</textarea><button class="tiny rm" title="Remove this part">✕</button></label>`).join("")}</div>
         <button class="tiny add-part">+ Add a part</button>
         <label>Ending <textarea class="ed-in f-payoff" rows="2">${esc(x.payoff)}</textarea></label>
+        ${pj ? `<label>${ls ? "Post text (the Calendar adapts it per platform; not spoken)" : "LinkedIn post (pasted with the video; not spoken)"} <textarea class="ed-in f-post" rows="8">${esc(String(x.caption || "").replace(/\\n/g, "\n"))}</textarea></label>
+          <label>Hashtags <input class="ed-in f-tags" value="${esc((x.hashtags || []).join(" "))}"></label>` : ""}
         <div class="scr-lint">${lintHtml(x.lint)}</div>
         <div class="scr-foot">${x.edited ? `<span>Edited by you</span> <button class="tiny undo">Undo my edits</button>` : `<span>Claude's script</span>`}</div>
       </div>`; }).join("");
@@ -638,7 +1163,8 @@ async function showBrief(vid) {
     let timer = null;
     const fields = () => ({ video: vid, short: sid, title: card.querySelector(".f-title").value, hook: card.querySelector(".f-hook").value,
       body: [...card.querySelectorAll(".f-body textarea")].map((t) => t.value), payoff: card.querySelector(".f-payoff").value,
-      cta: scripts[sid].cta });
+      cta: scripts[sid].cta,
+      ...(pj ? { caption: card.querySelector(".f-post").value, hashtags: card.querySelector(".f-tags").value.split(/[\s,]+/).filter(Boolean) } : {}) });
     const save = async () => {
       card.querySelector(".scr-st").textContent = "saving…";
       const [c, d] = await api("/api/scripts/save", fields());
@@ -707,27 +1233,58 @@ async function showBrief(vid) {
       render(d);
     } catch (e) { say("Could not reach the app server: " + e.message); $("brief-redo").disabled = false; }
   };
-  $("brief-new").onclick = () => { $("brief").classList.remove("show");  /* briefFor stays = this video, so the poll does not bring it back */ $("url").value = ""; $("url").focus(); };
+  $("brief-new").onclick = () => { $("brief").classList.remove("show");  /* briefFor stays = this video, so the poll does not bring it back */
+    if (ls) { ["ls-name", "ls-aud", "ls-links", "ls-text", "ls-notes"].forEach((id) => $(id).value = ""); $("ls-past").value = ""; $("ls-name").focus(); return; }
+    if (pj) { ["pj-name", "pj-aud", "pj-links", "pj-text", "pj-notes"].forEach((id) => $(id).value = ""); $("pj-past").value = ""; $("pj-name").focus(); return; }
+    $("url").value = ""; $("url").focus(); };
 }
 
 /* ---------- Player + library ---------- */
 const openGroups = new Set();  // podcast groups the owner opened in the library (kept across refreshes)
+let waiting = {};  // OWNER 2026-12-07: made videos waiting for Keep / Discard: file name -> the Desktop folder it would go to
 async function loadList() {
   const [, lib] = await api("/api/videos");
-  const li = (f, isNew) => `<li data-name="${encodeURIComponent(f.name)}" class="${f.name === current ? "on" : ""}${isNew ? " new" : ""}"><div class="nm">${isNew ? `<span class="nb">NEW</span> ` : ""}${esc(f.name)}</div><div class="meta">${f.modified} · ${f.mb} MB</div></li>`;
-  const total = lib.new.length + lib.groups.reduce((n, g) => n + g.files.length, 0);
+  const all = [...lib.new, ...lib.groups.flatMap((g) => g.files)];
+  waiting = Object.fromEntries(all.filter((f) => f.pending).map((f) => [f.name, f.pending]));
+  const li = (f, isNew) => `<li data-name="${encodeURIComponent(f.name)}" class="${f.name === current ? "on" : ""}${f.pending ? " wait" : isNew ? " new" : ""}"><div class="nm">${f.pending ? `<span class="wb">NOT SAVED</span> ` : isNew ? `<span class="nb">NEW</span> ` : ""}${esc(f.name)}</div><div class="meta">${f.modified} · ${f.mb} MB</div></li>`;
+  const total = all.length, wait = all.filter((f) => f.pending);
+  lib.new = lib.new.filter((f) => !f.pending);
+  lib.groups = lib.groups.map((g) => ({ ...g, files: g.files.filter((f) => !f.pending) })).filter((g) => g.files.length);
   $("list").innerHTML = !total ? `<li><div class="meta">No shorts yet</div></li>`
-    : (lib.new.length ? `<li class="sec">New · from your latest job</li>${lib.new.map((f) => li(f, true)).join("")}` : "")
+    : (wait.length ? `<li class="sec">Waiting for your OK · Keep or Discard</li>${wait.map((f) => li(f, true)).join("")}` : "")
+      + (lib.new.length ? `<li class="sec">New · from your latest job</li>${lib.new.map((f) => li(f, true)).join("")}` : "")
       + (lib.groups.length ? `<li class="sec">Previous videos</li>` + lib.groups.map((g) => `<li class="grp"><details data-g="${esc(g.video_id || "_other")}" ${openGroups.has(g.video_id || "_other") ? "open" : ""}>
         <summary>${esc(g.title)} <span class="meta">· ${g.files.length}</span></summary><ul>${g.files.map((f) => li(f, false)).join("")}</ul></details></li>`).join("") : "");
   document.querySelectorAll("#list li[data-name]").forEach((el) => el.onclick = (e) => { e.stopPropagation(); play(decodeURIComponent(el.dataset.name)); });
   document.querySelectorAll("#list details").forEach((d) => d.ontoggle = () => { d.open ? openGroups.add(d.dataset.g) : openGroups.delete(d.dataset.g); });
+  pendBar();
+}
+function pendBar(msg) {  // under the player: Keep (-> its Desktop folder, then review + calendar) or Discard
+  const bar = $("pend-bar"), folder = waiting[current];
+  if (!folder && !msg) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = msg ? `<span>${msg}</span>` : `<span><b>Not saved yet.</b> <span class="dim">Watch it: keep it only if it's right.</span></span><span class="sep"></span>
+    <button id="pend-keep" class="primary small" title="Copies it to Desktop\\${esc(folder)}: from there it is reviewed in Alfa Studio > Videos and goes into the calendar">Keep → ${esc(folder)}</button>
+    <button id="pend-drop" class="small" title="Deletes this video. Nothing goes to the folder or the calendar; the short's files stay, so you can still edit it or make it again">Discard</button>`;
+  if (msg) return;
+  $("pend-keep").onclick = () => pendAct("keep");
+  $("pend-drop").onclick = () => { if (confirm("Discard this video? It is deleted and never goes to " + folder + " or the calendar.")) pendAct("discard"); };
+}
+async function pendAct(what) {
+  const name = current;
+  const [c, d] = await api("/api/final/" + what, { name });
+  if (c !== 200) { pendBar(esc(d.error || "Could not do that.")); return; }
+  if (what === "discard") { v.removeAttribute("src"); v.load(); current = null; $("now").textContent = "Discarded: " + name; $("empty").style.display = ""; }
+  await loadList();
+  pendBar(what === "keep" ? "✓ " + esc(d.message || "Saved") : "✓ Discarded");
+  setTimeout(() => pendBar(), 4000);
 }
 function play(name, autoplay = true) {
   current = name;
   v.src = "/video?f=" + encodeURIComponent(name) + "&t=" + Date.now();
   $("empty").style.display = "none";
   $("now").textContent = name;
+  pendBar();
   document.querySelectorAll("#list li").forEach((li) => li.classList.toggle("on", decodeURIComponent(li.dataset.name || "") === name));
   if (autoplay) v.play().catch(() => {});
 }
@@ -762,15 +1319,925 @@ let ed = null;
 const MIN = 0.6;
 const FILTERS = [["brightness", 0.4, 1.6, 0.05, 1], ["contrast", 0.4, 1.6, 0.05, 1], ["saturation", 0, 2, 0.05, 1], ["warmth", -1, 1, 0.05, 0], ["vignette", 0, 1, 0.05, 0]];
 const tab = (which) => {
-  ["make", "edit", "colours", "models"].forEach((t) => { $("tab-" + t).hidden = which !== t; $("tab-" + t + "-b").classList.toggle("on", which === t); });
+  ["make", "project", "lesson", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].forEach((t) => { $("tab-" + t).hidden = which !== t; const b = $("tab-" + t + "-b"); if (b) b.classList.toggle("on", which === t); });
+  if (which === "project") pjLoadPast();
+  if (which === "lesson") lsLoadPast();
+  if (which === "calendar") caLoad();
+  if (which === "content") ctLoad();
+  if (which === "timeline") tlLoad();
+  if (which === "today") tdLoad();
+  if (which === "reddit") { rdLoad(); nwLoad(); }
   if (which === "edit") { loadShorts(); if (ed) drawTimeline(); }
   if (which === "colours") coLoadShorts();
   if (which === "models") moLoad();
 };
 $("tab-make-b").onclick = () => tab("make");
+$("tab-project-b").onclick = () => tab("project");
+$("tab-lesson-b").onclick = () => tab("lesson");
 $("tab-edit-b").onclick = () => tab("edit");
 $("tab-colours-b").onclick = () => tab("colours");
 $("tab-models-b").onclick = () => tab("models");
+$("tab-reddit-b").onclick = () => tab("reddit");
+
+/* ---------- Content: every post of one platform, with what is needed to post it ---------- */
+let ctPlat = "linkedin", ctData = null;
+async function ctLoad() {
+  $("ct-status").className = "ca-status"; $("ct-status").textContent = "reading Postiz…";
+  try {
+    const [code, d] = await api("/api/content?platform=" + encodeURIComponent(ctPlat));
+    if (code !== 200) { $("ct-status").className = "ca-status bad"; $("ct-status").textContent = d.error || "error"; return; }
+    ctData = d; $("ct-status").className = "ca-status ok"; $("ct-status").textContent = "from your Postiz calendar";
+    $("ct-pills").innerHTML = d.counts.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === ctPlat ? "on" : ""}">
+      <span class="ca-dot" style="background:${CA_COLOR[p.id]}"></span>${esc(p.label)} <span class="n">${p.count}</span></button>`).join("");
+    $("ct-pills").querySelectorAll("button").forEach((b) => { b.onclick = () => { ctPlat = b.dataset.p; ctLoad(); }; });
+    const keep = $("ct-type").value;
+    $("ct-type").innerHTML = `<option value="all">All content (${d.posts.length})</option>` +
+      d.types.map((t) => `<option value="${esc(t.id)}">${esc(t.label)} (${t.count})</option>`).join("");
+    $("ct-type").value = d.types.some((t) => t.id === keep) ? keep : "all";
+    if (!$("ct-add").hidden) { if (cta.plat !== d.platform) ctaOpen(true); else ctaTypes(); }
+    ctShow();
+  } catch (e) { $("ct-status").className = "ca-status bad"; $("ct-status").textContent = "Could not reach the app server."; }
+}
+function ctShow() {
+  if (!ctData) return;
+  const when = $("ct-when").value, q = $("ct-q").value.trim().toLowerCase(), col = CA_COLOR[ctData.platform];
+  const type = $("ct-type").value, tlabel = type === "all" ? "" : ((ctData.types.find((t) => t.id === type) || {}).label || "").toLowerCase();
+  let posts = ctData.posts.filter((p) => (type === "all" || p.type === type) && (when === "all" || (when === "up" ? !p.past : p.past)));
+  if (when === "past") posts = posts.slice().reverse();
+  if (q) posts = posts.filter((p) => (p.caption + " " + p.extras.map((e) => e.value).join(" ") + " " + p.source).toLowerCase().includes(q));
+  if (!posts.length) {
+    const what = tlabel ? esc(tlabel) + " on " + esc(ctData.label) : esc(ctData.label);
+    $("ct-list").innerHTML = `<div class="card"><div class="empty">${q ? "Nothing matches your search." : when === "past" ? "Nothing earlier: " + what + "." : "Nothing coming up: " + what + ". Use “+ Add content”, or new shorts arrive by themselves when they finish."}</div></div>`;
+    return;
+  }
+  $("ct-list").innerHTML = posts.map((p, i) => {
+    const media = p.media.length ? p.media.map((m) => m.kind === "video"
+      ? `<video src="${esc(m.url)}" controls preload="metadata"></video>` : `<img src="${esc(m.url)}" alt="" loading="lazy">`).join("")
+      : `<div class="none">No video or picture</div>`;
+    const dl = p.media.map((m, k) => `<a href="${esc(m.url)}" download target="_blank" rel="noopener">Download ${m.kind === "video" ? "video" : "picture" + (p.media.length > 1 ? " " + (k + 1) : "")}</a>`).join("");
+    const extras = p.extras.length ? `<dl class="ct-extras">${p.extras.map((e, k) => `<dt>${esc(e.label)}</dt><dd>${esc(e.value)}</dd><span>${e.copy ? `<button class="small" data-copy="${i}:${k}">Copy</button>` : ""}</span>`).join("")}</dl>` : "";
+    const warn = p.state !== "Draft";
+    return `<div class="card ct-post" style="border-left-color:${col}">
+      <div class="ct-media">${media}</div>
+      <div class="ct-body">
+        <div class="ct-head"><b>${esc(p.et)}</b><span class="dim">${esc(p.mine)}</span><span class="ct-chip ${warn ? "warn" : ""}">${esc(p.state)}</span></div>
+        <div class="ct-from">From: ${esc(p.source)}</div>
+        <div class="ct-cap ${p.caption ? "" : "blank"}">${p.caption ? esc(p.caption) : "No caption yet"}</div>
+        <div class="ct-tools">${p.caption ? `<button class="small" data-copy="${i}:cap">Copy caption</button>` : ""}
+          <span class="${p.chars > p.limit ? "over" : ""}">${p.chars} / ${p.limit} characters${ctData.platform === "reddit" ? " (title)" : ""}</span>
+          <a href="${esc(p.preview)}" target="_blank" rel="noopener">Preview in Postiz ↗</a>${dl}</div>
+        ${extras}${p.detail_ok ? "" : `<div class="ct-from">Postiz did not give this post's video and settings.</div>`}
+      </div></div>`;
+  }).join("");
+  $("ct-list").querySelectorAll("[data-copy]").forEach((b) => {
+    b.onclick = async () => {
+      const [i, k] = b.dataset.copy.split(":"), p = posts[Number(i)];
+      const text = k === "cap" ? p.caption : p.extras[Number(k)].value;
+      try { await navigator.clipboard.writeText(text); const t = b.textContent; b.textContent = "Copied"; setTimeout(() => (b.textContent = t), 1200); }
+      catch (e) { b.textContent = "Copy failed"; }
+    };
+  });
+}
+$("ct-when").onchange = ctShow;
+$("ct-type").onchange = ctShow;
+
+/* OWNER 2026-12-04: the posting timeline. Videos in the Finalized / Educational Shorts folders, the supervisor's verdict
+   (Review screen /review), when each platform's draft is planned, and "posted / not posted" per platform. */
+let tlData = null;
+const tlDay = (iso) => { const d = new Date(iso); return { key: d.toDateString(), big: d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }), small: d.getFullYear() !== new Date().getFullYear() ? String(d.getFullYear()) : "" }; };
+const tlToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+async function tlLoad() {
+  $("tl-status").className = "ca-status"; $("tl-status").textContent = "reading…";
+  try {
+    const [c, d] = await api("/api/review/items");
+    if (c !== 200) { $("tl-status").className = "ca-status bad"; $("tl-status").textContent = d.error || "error"; return; }
+    tlData = d; $("tl-status").className = "ca-status ok"; $("tl-status").textContent = `${d.items.filter((x) => x.present).length} videos`;
+    const s = d.summary;
+    $("tl-chips").innerHTML = [["Under review", s.waiting], ["Fixed, check again", s.fixed], ["Approved", s.approved], ["Needs changes", s.changes], ["Rejected", s.rejected],
+      ["Still to post", s.to_post], ["Posted", s.posted]].map(([l, n]) => `<span class="chip">${l} <b>${n}</b></span>`).join("");
+    tlShow();
+  } catch (e) { $("tl-status").className = "ca-status bad"; $("tl-status").textContent = "the app server is restarting"; }
+}
+function tlKey(x) {  // the date an item sits at on the timeline
+  const planned = x.platforms.map((p) => p.when && p.when.utc).filter(Boolean).sort();
+  if (x.status === "approved" && planned.length) return planned[0];
+  return (x.last_review && x.last_review.at) || x.made;
+}
+function tlCard(x) {
+  const posted = x.platforms.filter((p) => p.posted).length, all = x.platforms.length;
+  const rv = x.last_review;
+  const plats = x.platforms.map((p) => `<div class="tl-plat" data-id="${esc(x.id)}" data-p="${esc(p.id)}">
+      <span class="nm"><span class="ca-dot" style="background:${CA_COLOR[p.id] || "#999"}"></span>${esc(p.label)}</span>
+      <span class="wh">${p.when ? `Planned ${esc(p.when.et)} · ${esc(p.when.mine)}` : esc(p.note || (x.status === "approved" ? "Not in the calendar yet" : "Goes into the calendar when approved"))}</span>
+      <span class="ctl"><select class="${p.posted ? "posted" : ""}"><option value="no">Not posted</option><option value="yes" ${p.posted ? "selected" : ""}>Posted</option></select>
+        ${p.posted ? `<input type="date" value="${esc(p.posted.at)}" title="The day it went out">` : ""}</span></div>`).join("");
+  return `<div class="tl-item st-${x.status} ${all && posted === all ? "done" : ""}">
+    ${x.present ? `<video src="/api/review/video?id=${encodeURIComponent(x.id)}#t=1" preload="metadata" muted controls></video>` : `<div class="tl-ver">File no longer in the folder</div>`}
+    <div style="min-width:0"><div class="tl-title">${esc(x.title)}</div>${x.version ? `<div class="tl-ver">${esc(x.version)}</div>` : ""}
+      <div class="tl-meta"><span class="tl-badge ${x.status}">${esc(x.status_label)}</span><span>${esc(x.kind_label)}</span>
+        <span>Made ${esc(new Date(x.made).toLocaleDateString([], { day: "numeric", month: "short" }))}</span>${all ? `<span>Posted on ${posted} of ${all}</span>` : ""}</div>
+      ${rv ? `<div class="tl-rv">${esc(rv.by)}: ${esc(rv.comment || (rv.verdict === "approved" ? "Approved." : ""))}</div>` : ""}
+      ${x.calendar.state === "failed" || x.calendar.state === "adding" ? `<div class="tl-cal">${esc(x.calendar.message)}</div>` : ""}
+      <div class="tl-plats">${plats}</div></div></div>`;
+}
+function tlShow() {
+  if (!tlData) return;
+  const kind = $("tl-kind").value, show = $("tl-show").value, q = $("tl-q").value.trim().toLowerCase();
+  const xs = tlData.items.filter((x) => (kind === "all" || x.kind === kind) && (!q || (x.title + " " + (x.version || "")).toLowerCase().includes(q)) && (
+    show === "all" ? (x.present || x.status !== "waiting") :
+    show === "topost" ? x.status === "approved" && x.platforms.some((p) => !p.posted) :
+    show === "posted" ? x.platforms.some((p) => p.posted) :
+    show === "waiting" ? x.present && x.status === "waiting" :
+    show === "fixed" ? x.present && x.status === "fixed" : ["changes", "rejected"].includes(x.status)));
+  const now = new Date().toISOString();
+  const sec = (title, items, asc) => {
+    if (!items.length) return "";
+    items.sort((a, b) => (asc ? 1 : -1) * tlKey(a).localeCompare(tlKey(b)));
+    const days = [];
+    for (const x of items) { const d = tlDay(tlKey(x)); if (!days.length || days[days.length - 1].key !== d.key) days.push({ ...d, xs: [] }); days[days.length - 1].xs.push(x); }
+    return `<div class="tl-sec">${title}</div>` + days.map((d) => `<div class="tl-day"><div class="tl-date">${esc(d.big)}<span>${esc(d.small)}</span></div>
+      <div class="tl-items">${d.xs.map(tlCard).join("")}</div></div>`).join("");
+  };
+  const appr = xs.filter((x) => x.status === "approved");
+  const html = sec("Under review", xs.filter((x) => x.status === "waiting"), false)
+    + sec("Fixed, check again", xs.filter((x) => x.status === "fixed"), false)
+    + sec("Coming up", appr.filter((x) => tlKey(x) >= now), true)
+    + sec("Earlier", appr.filter((x) => tlKey(x) < now), false)
+    + sec("Needs changes or rejected", xs.filter((x) => ["changes", "rejected"].includes(x.status)), false);
+  $("tl-list").innerHTML = html || `<div class="card"><div class="ed-hint" style="margin:0">Nothing matches.</div></div>`;
+  $("tl-list").querySelectorAll(".tl-plat").forEach((row) => {
+    const send = async (posted, at) => {
+      try {
+        const [c, d] = await api("/api/timeline/posted", { id: row.dataset.id, platform: row.dataset.p, posted, at });
+        if (c !== 200) { alert(d.error || "Could not save."); return; }
+        tlData.items[tlData.items.findIndex((y) => y.id === d.id)] = d; tlLoad();
+      } catch (e) { alert("The app server is restarting; try again."); }
+    };
+    row.querySelector("select").onchange = (e) => send(e.target.value === "yes", e.target.value === "yes" ? tlToday() : null);
+    const dt = row.querySelector("input[type=date]");
+    if (dt) dt.onchange = () => { if (dt.value) send(true, dt.value); };
+  });
+}
+$("tl-kind").onchange = tlShow; $("tl-show").onchange = tlShow; $("tl-q").oninput = tlShow;
+$("tl-refresh").onclick = tlLoad;
+/* OWNER 2026-12-07: the Reddit tab (pipeline/reddit.py). Notes -> 3 titles, shot list, prep checklist, first comment,
+   under the owner's Reddit rules (checked in code). Secrets and the listed names are scrubbed on this PC first. */
+let rd = { cur: null, meta: null, title: 0 };
+const RD_FORM = { target_subreddit: "rd-sub", notes: "rd-notes", hide: "rd-hide" };  // OWNER 2026-12-07: one box, two optional
+const RD_ANGLE = { metric: "A · Metric", postmortem: "B · Post-mortem", tradeoff: "C · Trade-off" };
+const RD_KIND = { command: "Terminal commands", data: "Dummy data", display: "Display", mask: "Mask before recording" };
+const rdForm = () => Object.fromEntries(Object.entries(RD_FORM).map(([k, id]) => [k, $(id).value]));
+async function rdLoad() {
+  try {
+    const [c, d] = await api("/api/reddit");
+    if (c !== 200) { $("rd-status").textContent = d.error || "error"; return; }
+    rd.meta = d;
+    $("rd-rules").textContent = d.rules;
+    rdHist(d.items);
+    rdEngines(d.engine);
+  } catch (e) { $("rd-status").className = "ca-status bad"; $("rd-status").textContent = "the app server is restarting"; }
+}
+/* OWNER 2026-12-07: "Latest news" (pipeline/news.py): this week's stories from free feeds -> topic cards with their
+   sources and an idea; "Use this" writes the notes into the box below, with [brackets] for the owner's own numbers. */
+let nw = { rec: null, tried: false, pick: -1 };
+const nwHref = (u) => (/^https?:\/\//i.test(u || "") ? esc(u) : "#");
+const nwDay = (iso) => new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
+function nwAgo(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
+}
+async function nwLoad() {
+  try {
+    const [c, d] = await api("/api/news");
+    if (c !== 200) { $("nw-status").textContent = d.error || "error"; return; }
+    nw.rec = d; nwShow();
+    if (d.busy) { nwWait(); return; }
+    if (d.stale && !nw.tried) nwRefresh();
+  } catch (e) { $("nw-status").textContent = "the app server is restarting"; }
+}
+function nwShow() {
+  const d = nw.rec || {}, feeds = d.feeds || [], ok = feeds.filter((f) => f.count), st = $("nw-status");
+  st.className = "ca-status";
+  st.textContent = d.fetched ? `${(d.stories || []).length} stories from ${ok.length} of ${feeds.length} sources, last ${d.days} days · fetched ${nwAgo(d.fetched)}` : "";
+  $("nw-refresh").textContent = d.fetched ? "Refresh" : "Get the latest news";
+  const ts = d.topics || [];
+  $("nw-topics").innerHTML = ts.length ? ts.map((t, i) => `<div class="nw-card${nw.pick === i ? " on" : ""}">
+      <div class="nw-meta">${esc(t.domain)} · ${t.sources.length} source${t.sources.length > 1 ? "s" : ""}${(t.made || []).length ? " · video started" : ""}</div><b>${esc(t.title)}</b>
+      <p>${esc(t.why_now)}</p><p class="nw-idea"><span>Idea</span>${esc(t.idea)}</p>
+      <div class="nw-src">${t.sources.map((s) => `<a href="${nwHref(s.url)}" target="_blank" rel="noopener" title="${esc(s.title)}">${esc(s.source)} · ${nwDay(s.when)} · ${esc(s.title)}</a>`).join("")}</div>
+      <button class="primary small" data-i="${i}">Make the video</button></div>`).join("")
+    : `<div class="ed-hint" style="margin:0">${d.fetched ? "No topic this time passed the checks: press Refresh." : "Press <b>Get the latest news</b>: it reads this week's tech, AI and data news and suggests topics for a short video."}</div>`;
+  $("nw-topics").querySelectorAll("button[data-i]").forEach((b) => (b.onclick = () => nwUse(+b.dataset.i)));
+  const by = {};
+  (d.stories || []).forEach((s) => (by[s.source] = by[s.source] || []).push(s));
+  $("nw-srcsum").textContent = d.fetched ? `Where the news came from: ${ok.length} sources, ${(d.stories || []).length} stories` : "Where the news came from";
+  $("nw-sources").innerHTML = feeds.map((f) => `<div><b>${esc(f.source)}</b> <span class="dim">${f.error ? "" : f.count + " new"}</span>
+      ${f.error ? `<div class="bad">Could not read it: ${esc(f.error)}</div>` : ""}
+      ${(by[f.source] || []).map((s) => `<a href="${nwHref(s.url)}" target="_blank" rel="noopener">${nwDay(s.when)} · ${esc(s.title)}</a>`).join("")}</div>`).join("");
+}
+function nwUse(i) {  // "Make the video": show the topic's video prompt (editable) and the look, then make it
+  const t = nw.rec.topics[i];
+  nw.pick = i; nwShow();
+  $("nw-make").hidden = false; $("nw-make-t").textContent = t.title;
+  $("nw-prompt").value = t.prompt; $("nw-msg").textContent = ""; $("nw-go").disabled = false;
+  $("nw-make").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("nw-close").onclick = () => { $("nw-make").hidden = true; nw.pick = -1; nwShow(); };
+$("nw-go").onclick = async () => {
+  const say = (t) => { $("nw-msg").textContent = t; };
+  $("nw-go").disabled = true; say("Starting…");
+  try {
+    const [c, d] = await api("/api/news/make", { index: nw.pick, prompt: $("nw-prompt").value, art_style: $("nw-style").value });
+    if (c !== 200) { say(d.error || "Could not start it."); $("nw-go").disabled = false; return; }
+    const [c2, d2] = await api("/api/project/analyse", { project: d.project });
+    if (c2 !== 200) { say(d2.error || "Could not start it."); $("nw-go").disabled = false; return; }
+    $("nw-make").hidden = true; nw.pick = -1;
+    tab("lesson");  // the same steps as any topic short: it reads the articles, you read the brief and check the script
+    briefFor = null; $("brief").classList.remove("show");
+    render(d2); lsLoadPast();
+  } catch (e) { say("Could not reach the app server: " + e.message); $("nw-go").disabled = false; }
+};
+async function nwWait() {  // another refresh is running (e.g. started in another window): check again shortly
+  $("nw-status").innerHTML = '<span class="dim">Getting the latest news…</span>'; $("nw-refresh").disabled = true;
+  setTimeout(async () => {
+    const [c, d] = await api("/api/news").catch(() => [0, {}]);
+    if (c === 200 && !d.busy) { nw.rec = d; $("nw-refresh").disabled = false; nwShow(); } else nwWait();
+  }, 5000);
+}
+async function nwRefresh() {
+  nw.tried = true; $("nw-refresh").disabled = true;
+  $("nw-status").innerHTML = '<span class="dim">Reading the news feeds, then the model picks the topics (about 1-2 minutes)…</span>';
+  try {
+    const [c, d] = await api("/api/news/refresh", {});
+    if (c !== 200) { $("nw-status").className = "ca-status bad"; $("nw-status").textContent = d.error || "Could not get the news."; return; }
+    nw.rec = d; nw.pick = -1; nwShow();
+  } catch (e) { $("nw-status").textContent = "The app server did not answer; try again."; }
+  finally { $("nw-refresh").disabled = false; }
+}
+$("nw-refresh").onclick = nwRefresh;
+async function rdEngines(cur) {
+  try {
+    const [, v] = await api("/api/models");
+    const lm = (v.lmstudio && v.lmstudio.models) || [], cx = v.codex || {};
+    const opts = [["claude", "Claude (Opus)"], ["codex", "Codex: its default model" + (cx.signed_in ? "" : " (not signed in)")]]
+      .concat((cx.models || []).map((m) => ["codex:" + m.id, "Codex: " + m.name]))
+      .concat(lm.map((m) => ["local:" + m.id, "LM Studio: " + m.id + (m.loaded ? " (on)" : " (off: turned on when needed)")]));
+    if (!opts.some(([val]) => val === cur)) opts.push([cur, cur]);
+    $("rd-engine").innerHTML = opts.map(([val, name]) => `<option value="${esc(val)}">${esc(name)}</option>`).join("");
+    $("rd-engine").value = cur;
+  } catch (e) { $("rd-engine").innerHTML = `<option>${esc(cur)}</option>`; }
+}
+$("rd-engine").onchange = async () => {
+  const [c, v] = await api("/api/models", { engines: { reddit: $("rd-engine").value } });
+  $("rd-msg").textContent = c === 200 ? "Model saved." : (v.error || "Not saved.");
+  if (c !== 200) rdLoad();
+};
+function rdHist(list) {
+  $("rd-hist").innerHTML = list.length ? list.map((x) => `<button data-id="${esc(x.id)}" class="${rd.cur && rd.cur.id === x.id ? "on" : ""}">
+    <span>${esc(new Date(x.created).toLocaleDateString([], { day: "numeric", month: "short" }))}</span>
+    <span>${x.status === "need_info" ? "questions" : x.ok ? "ready ✓" : "breaks a rule"}</span>${x.subreddit ? `<span>r/${esc(x.subreddit)}</span>` : ""}
+    <b style="font-weight:500">${esc(x.title)}</b>${x.drafts ? `<span>in the calendar</span>` : ""}</button>`).join("")
+    : '<div class="ed-hint" style="margin:6px 0 0">Nothing yet.</div>';
+  $("rd-hist").querySelectorAll("button").forEach((b) => b.onclick = async () => {
+    const [c, r] = await api("/api/reddit/item?id=" + encodeURIComponent(b.dataset.id));
+    if (c === 200) { rdFill(r); rdShow(r); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  });
+}
+function rdFill(r) {  // older ones had separate boxes: they are shown inside the one notes box
+  const f = r.form || {}, old = [["Problem baseline", "problem_baseline"], ["What failed", "what_failed"], ["Working fix", "working_fix"], ["Verified metrics", "verified_metrics"]]
+    .filter(([, k]) => f[k]).map(([l, k]) => `${l}: ${f[k]}`);
+  $("rd-notes").value = [...old, f.notes || ""].filter(Boolean).join("\n\n");
+  $("rd-sub").value = f.target_subreddit || ""; $("rd-hide").value = (f.hide || "").split("\n").filter(Boolean).join(", ");
+}
+function rdMd(r) {  // the 4 deliverables as Markdown, for "Copy everything"
+  const p = r.pack, B = (rd.meta && rd.meta.beats) || {};
+  const shots = ["| Timestamp | Screen Action (What to Record) | On-Screen Callout / Burned-In Caption (Max 10 words) | Optional Voiceover (Concise & Flat Tone) |", "|---|---|---|---|"]
+    .concat(p.shots.map((s) => `| ${s.start}–${s.end} (${B[s.beat] || s.beat}) | ${s.screen_action.replace(/\|/g, "/")} | ${s.callout.replace(/\|/g, "/")} | ${(s.voiceover || "").replace(/\|/g, "/")} |`));
+  const chk = Object.keys(RD_KIND).map((k) => { const xs = p.checklist.filter((c) => c.kind === k); return xs.length ? `**${RD_KIND[k]}**\n` + xs.map((c) => "- " + c.text).join("\n") : ""; }).filter(Boolean);
+  return `### 1. Reddit Post Title Options\n${p.titles.map((t) => `- ${RD_ANGLE[t.angle] || t.angle}: ${t.title}`).join("\n")}\n\n### 2. Shot List\n${shots.join("\n")}\n\n`
+    + `### 3. Screen-Recording Prep Checklist\n${chk.join("\n\n")}\n\n### 4. First Comment\n${p.first_comment}\n`;
+}
+async function rdCopy(btn, text) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(() => (btn.textContent = t), 1200); }
+  catch (e) { btn.textContent = "Copy failed: select the text"; }
+}
+function rdShow(r) {
+  rd.cur = r; rd.title = 0;
+  const p = r.pack || {}, B = (rd.meta && rd.meta.beats) || {};
+  const hidden = (r.scrubbed || []).length ? `<div class="ed-hint" style="margin:8px 0 0">Hidden on this PC before the model saw it: ${esc(r.scrubbed.join(", "))}.</div>` : "";
+  let html = "";
+  if (p.status === "need_info") {
+    html = `<div class="card"><div class="rd-verdict ask"><b>Real numbers and details are needed first</b> (your rule: never invent metrics). Answer these and write it again.</div>
+      ${(p.questions || []).map((q, i) => `<div class="rd-qa"><b>${esc(q)}</b><textarea class="ed-in rd-ans" data-q="${esc(q)}" rows="2"></textarea></div>`).join("")}
+      <div class="cta-when" style="margin-top:10px"><button id="rd-answer" class="primary">Write it with my answers</button></div>${hidden}</div>`;
+  } else {
+    const verdict = r.ok ? `<div class="rd-verdict ok">✓ Follows all 6 of your Reddit rules and the production format${r.repaired ? " (after one fix)" : ""}.</div>`
+      : `<div class="rd-verdict bad"><b>Still breaks your Reddit rules</b>, so it can't go into the calendar. Change the notes or write it again:<ul>${(r.problems || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+    let lastBeat = "";
+    const rows = (p.shots || []).map((s) => { const head = s.beat !== lastBeat ? `<tr class="beat"><td colspan="4">${esc(B[s.beat] || s.beat)}</td></tr>` : ""; lastBeat = s.beat;
+      return head + `<tr><td class="ts">${esc(s.start)}–${esc(s.end)}</td><td>${esc(s.screen_action)}</td><td class="co">${esc(s.callout)}</td><td>${esc(s.voiceover || "")}</td></tr>`; }).join("");
+    const chk = Object.keys(RD_KIND).map((k) => { const xs = (p.checklist || []).filter((c) => c.kind === k);
+      return xs.length ? `<div><b>${RD_KIND[k]}</b>${xs.map((c) => k === "command" ? `<code>${esc(c.text)}</code>` : esc(c.text)).join("<br>")}</div>` : ""; }).join("");
+    const drafts = (r.drafts || []).map((d) => `<div class="okmsg" style="font-size:13px">In the calendar as a Reddit draft: r/${esc(d.subreddit)} · ${esc(d.et)} · “${esc(d.title)}”</div>`).join("");
+    html = `<div class="card">${verdict}
+      <div class="rd-h"><b>1. Title options</b>${p.subreddit ? `<span class="dim">for r/${esc(p.subreddit)}</span>` : ""}<span class="sep"></span><button class="small" id="rd-copyall">Copy everything (Markdown)</button></div>
+      ${(p.titles || []).map((t, i) => `<div class="rd-title"><input type="radio" name="rd-t" value="${i}" ${i === 0 ? "checked" : ""} title="Use this title in the calendar">
+        <span class="ang">${esc(RD_ANGLE[t.angle] || t.angle)}</span><span>${esc(t.title)}</span><button class="tiny" data-t="${i}">Copy</button></div>`).join("")}
+      <div class="rd-h"><b>2. Shot list</b><span class="dim">${esc((p.shots || []).length ? p.shots[p.shots.length - 1].end : "")} · 16:9 · works on mute</span><span class="sep"></span><button class="small" id="rd-copyshots">Copy table</button></div>
+      <table class="rd-shots"><tr><th>Time</th><th>Screen action (what to record)</th><th>On-screen callout</th><th>Optional voiceover</th></tr>${rows}</table>
+      <div class="rd-h"><b>3. Before you hit record</b></div><div class="rd-check">${chk}</div>
+      <div class="rd-h"><b>4. First comment</b><span class="dim">paste it right after posting the video</span><span class="sep"></span><button class="small" id="rd-copyfc">Copy</button></div>
+      <pre class="rd-pre">${esc(p.first_comment || "")}</pre>
+      ${(p.anonymized || []).length ? `<div class="ed-hint" style="margin:8px 0 0">The model also replaced: ${esc(p.anonymized.join("; "))}</div>` : ""}${hidden}
+      ${r.ok ? `<div class="rd-h"><b>After you record: add it to the calendar</b><span class="dim">as a Reddit draft with the title you picked (nothing is posted)</span></div>
+        <div class="cta-when"><input type="file" id="rd-file" accept="video/mp4,.mp4,.mov,.webm"><span class="dim">US Eastern</span>
+          <input type="datetime-local" id="rd-et" class="ed-in" style="width:auto;color-scheme:dark" value="${esc((rd.meta && rd.meta.next && rd.meta.next.et_input) || "")}">
+          <button id="rd-cal" class="primary">Add to calendar</button><span id="rd-calmsg"></span></div>${drafts}` : ""}
+    </div>`;
+  }
+  $("rd-out").innerHTML = html;
+  rdHist((rd.meta && rd.meta.items) || []);
+  const q = (id) => document.getElementById(id);
+  if (q("rd-answer")) q("rd-answer").onclick = () => rdWrite([...document.querySelectorAll(".rd-ans")].map((t) => ({ question: t.dataset.q, answer: t.value })));
+  if (q("rd-copyall")) q("rd-copyall").onclick = (e) => rdCopy(e.target, rdMd(r));
+  if (q("rd-copyshots")) q("rd-copyshots").onclick = (e) => rdCopy(e.target, rdMd(r).split("### 2. Shot List\n")[1].split("\n\n###")[0]);
+  if (q("rd-copyfc")) q("rd-copyfc").onclick = (e) => rdCopy(e.target, p.first_comment || "");
+  document.querySelectorAll(".rd-title button[data-t]").forEach((b) => b.onclick = () => rdCopy(b, p.titles[+b.dataset.t].title));
+  document.querySelectorAll('input[name="rd-t"]').forEach((x) => x.onchange = () => { rd.title = +x.value; });
+  if (q("rd-cal")) q("rd-cal").onclick = rdCalendar;
+}
+async function rdWrite(answers) {
+  $("rd-go").disabled = true; $("rd-msg").innerHTML = '<span class="dim">The model is writing it, then the app checks every rule (about 1-2 minutes)…</span>';
+  try {
+    const prev = (rd.cur && rd.cur.answers) || [];  // "Write it" on an earlier one rewrites that one, keeping its answers
+    const [c, r] = await api("/api/reddit/write", { form: rdForm(), answers: [...prev, ...(answers || [])], id: rd.cur ? rd.cur.id : null });
+    if (c !== 200) { $("rd-msg").textContent = r.error || "Could not write it."; return; }
+    $("rd-msg").textContent = ""; rdFill(r); rd.meta && (rd.meta.items = null);
+    await rdLoad(); rdShow(r);
+  } catch (e) { $("rd-msg").textContent = "The app server did not answer; try again."; }
+  finally { $("rd-go").disabled = false; }
+}
+$("rd-go").onclick = () => rdWrite(null);
+$("rd-new").onclick = () => { rd.cur = null; Object.values(RD_FORM).forEach((id) => ($(id).value = "")); $("rd-out").innerHTML = ""; $("rd-msg").textContent = ""; rdHist((rd.meta && rd.meta.items) || []); };
+async function rdCalendar() {
+  const f = $("rd-file").files[0], msg = $("rd-calmsg");
+  if (!f) { msg.textContent = "Pick the video you recorded."; return; }
+  if (!$("rd-et").value) { msg.textContent = "Pick a time."; return; }
+  $("rd-cal").disabled = true; msg.innerHTML = '<span class="dim">Uploading the video to Postiz…</span>';
+  try {
+    const up = await fetch(`/api/calendar/media?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }), m = await up.json();
+    if (!up.ok) { msg.textContent = m.error || "Upload failed."; return; }
+    msg.innerHTML = '<span class="dim">Adding the draft…</span>';
+    const [c, r] = await api("/api/reddit/calendar", { id: rd.cur.id, title: rd.cur.pack.titles[rd.title].title, et: $("rd-et").value,
+      media: [{ id: m.id, path: m.path, kind: m.kind, name: f.name }] });
+    if (c !== 200) { msg.textContent = r.error || "Could not add it."; return; }
+    await rdLoad(); rdShow(r);
+  } catch (e) { msg.textContent = "The app server did not answer; try again."; }
+  finally { const b = document.getElementById("rd-cal"); if (b) b.disabled = false; }
+}
+
+
+/* Today: what to post today. OWNER 2026-12-09: the owner posts by hand (nothing posts by itself); "Mark posted"
+   is the Timeline's posted mark, so a platform marked posted leaves the list and is never offered twice. */
+let tdData = null;
+const TD_SHARE = {  // the platform's post page, text filled in where it takes it
+  x: (r) => "https://x.com/intent/post?text=" + encodeURIComponent(r.text || ""),
+  linkedin: (r) => "https://www.linkedin.com/feed/?shareActive=true&text=" + encodeURIComponent(r.text || ""),
+  reddit: (r) => "https://www.reddit.com/submit?type=VIDEO&title=" + encodeURIComponent(r.post_title || r.text || ""),
+};
+async function tdLoad() {
+  $("td-status").className = "ca-status"; $("td-status").textContent = "reading…";
+  try {
+    const [c, d] = await api("/api/today");
+    if (c !== 200) { $("td-status").className = "ca-status bad"; $("td-status").textContent = d.error || "error"; return; }
+    tdData = d;
+    const n = d.groups.today.length + d.groups.late.length;
+    $("td-status").className = "ca-status ok"; $("td-status").textContent = `${d.day}: ${n ? n + " to post" : "nothing left to post"}`;
+    // OWNER 2026-12-09 ("it showed 3 videos posted on YouTube"): one count per video per platform, said once at the top
+    const seen = {}, count = {};
+    for (const r of [...d.groups.late, ...d.groups.today, ...d.groups.tomorrow, ...d.groups.done]) {
+      if (seen[r.id]) continue; seen[r.id] = 1;
+      for (const st of r.status || []) { count[st.label] = count[st.label] || 0; if (st.posted) count[st.label]++; }
+    }
+    $("td-sum").innerHTML = Object.keys(count).length ? `Posted so far, of the videos on this page:` + Object.entries(count)
+      .map(([k, v]) => `<span class="chip">${esc(k)} <b>${v}</b> ${v === 1 ? "video" : "videos"}</span>`).join("") : "";
+    tdShow();
+  } catch (e) { $("td-status").className = "ca-status bad"; $("td-status").textContent = "the app server is restarting"; }
+}
+// OWNER 2026-12-09 ("the application shows me that 4 videos posted on yt but only 2"): ONE card per video, its
+// posting status said once, and the platforms it still needs listed inside (no status repeated on every platform row)
+function tdVideo(rows, grp, showStatus = true) {  // the status only where the video first appears on the page
+  const r0 = rows[0];
+  const st = !showStatus ? "" : (r0.status || []).map((s) => `<span class="${s.posted ? "on" : ""}">${esc(s.label)} ${s.posted ? "✓ posted" : "not yet"}${s.platform === "youtube" && s.posted ? tdViews(r0.id) : ""}</span>`).join("");
+  return `<div class="td-post td-vid">
+    <video src="/api/review/video?id=${encodeURIComponent(r0.id)}#t=1" preload="metadata" muted controls></video>
+    <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(r0.title)}</span><span class="chip">${esc(r0.kind_label)}</span></div>
+      ${st ? `<div class="td-st">${st}</div>` : ""}
+      ${showStatus ? tdOneClick(rows, grp) : ""}
+      ${rows.map((r) => tdCard(r, grp)).join("")}</div></div>`;
+}
+// OWNER 2026-12-10 ("i want the button on todays tab as well"): a video in Late / Today / Tomorrow also gets
+// Post on YouTube / Post on Facebook when it isn't there yet (a YouTube / Facebook row of its own has the button already)
+function tdOneClick(rows, grp) {
+  if (grp === "done") return "";
+  const r0 = rows[0], has = (p) => rows.some((r) => r.platform === p);
+  const posted = (p) => (r0.status || []).some((s) => s.platform === p && s.posted);
+  const yt = tdData.youtube || {}, fb = tdData.facebook || {};
+  const b = [];
+  if (!has("youtube") && !posted("youtube"))
+    b.push(yt.connected ? `<button class="small primary" data-vyt="1">Post on YouTube</button>` : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : "");
+  if (!has("facebook") && !posted("facebook") && fb.ready) b.push(`<button class="small primary" data-vfb="1">Post on Facebook</button>`);
+  if (!has("reddit") && !posted("reddit") && (tdData.reddit || {}).ready) b.push(`<button class="small primary" data-vrd="1">Post on Reddit</button>`);
+  if (!has("x") && !posted("x") && (tdData.x || {}).ready) b.push(`<button class="small primary" data-vx="1">Post on X</button>`);
+  return b.join("") ? `<div class="td-one" data-id="${esc(r0.id)}" style="margin:8px 0 4px;display:flex;gap:8px;flex-wrap:wrap">${b.join("")}</div>` : "";
+}
+// OWNER 2026-12-10 ("add the views to the today tab too"): YouTube views next to "YouTube ✓ posted" (live numbers,
+// fetched about hourly; Postiz > Analytics has them all)
+function tdViews(id) {
+  const v = ((tdData.views || {}).by_id || {})[id];
+  if (!v) return "";
+  return ` · <a href="${esc(v.url)}" target="_blank" rel="noopener" title="${esc(`${v.likes} likes · ${v.comments} comments`)}">${Number(v.views).toLocaleString()} ${v.views === 1 ? "view" : "views"}</a>`;
+}
+function tdCard(r, grp) {
+  const done = grp === "done", when = r.when ? `${esc(r.when.et)} · ${esc(r.when.mine)}` : "";
+  const yt = r.platform === "youtube" ? (tdData.youtube || {}) : null;  // OWNER 2026-12-09: YouTube via its API, on a click
+  const ytBtn = !yt ? "" : yt.connected ? `<button class="small primary" data-yt="1">Post on YouTube</button>`
+    : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : "";
+  const fbBtn = r.platform === "facebook" && (tdData.facebook || {}).ready ? `<button class="small primary" data-fb="1">Post on Facebook</button>`
+    : r.platform === "reddit" && (tdData.reddit || {}).ready ? `<button class="small primary" data-rd="1">Post on Reddit</button>`
+    : r.platform === "x" && (tdData.x || {}).ready ? `<button class="small primary" data-x="1">Post on X</button>` : "";
+  const acts = done ? `<div class="td-done">Posted on ${esc(r.label)} ✓${r.posted && r.posted.url ? ` · <a href="${esc(r.posted.url)}" target="_blank" rel="noopener">view</a>` : ""}</div>
+      <button class="small" data-undo="1">Undo, not posted</button>`
+    : ytBtn + fbBtn + `<button class="small" data-open="1">Copy caption &amp; open ${esc(r.label)}</button>
+      <a href="/api/review/video?id=${encodeURIComponent(r.id)}" download="${esc(r.name)}">Download video</a>
+      <button class="small primary" data-mark="1">Mark posted on ${esc(r.label)}</button>`;
+  const cap = r.text_error ? `<div class="td-cap">${esc(r.text_error)}</div>` :
+    (r.post_title ? `<div class="td-cap title" title="${r.platform === "youtube" ? "YouTube title" : "Reddit title"}">${esc(r.post_title)}</div>` : "")
+    + (r.text ? `<div class="td-cap">${esc(r.text)}</div>` : "");
+  return `<div class="td-pl" style="--pc:${CA_COLOR[r.platform] || "#999"}" data-id="${esc(r.id)}" data-p="${esc(r.platform)}">
+    <div style="min-width:0"><div class="hd"><span class="ca-dot" style="background:${CA_COLOR[r.platform]}"></span><b>${esc(r.label)}</b>
+      ${grp === "late" ? `<span class="late">late</span>` : ""}<span class="wh" style="margin:0">${done ? "" : (grp === "late" ? "Was planned " : "Planned ") + when}</span></div>
+      ${done ? "" : cap}</div>
+    <div class="td-acts">${acts}</div></div>`;
+}
+function tdShow() {
+  const g = tdData.groups, byVideo = (rows) => {  // keep the order, one group per video
+    const out = []; for (const r of rows) { const last = out.find((x) => x[0].id === r.id); if (last) last.push(r); else out.push([r]); } return out;
+  };
+  const shown = new Set(), first = (id) => !shown.has(id) && shown.add(id);
+  const sec = (cls, title, rows, grp) => rows.length ? `<div class="td-sec ${cls}">${title}</div>` + byVideo(rows).map((vs) => tdVideo(vs, grp, first(vs[0].id))).join("") : "";
+  // OWNER 2026-12-10 ("add post on youtube for every approved video"; "just a button which I click ... for yt and
+  // facebook"): every approved video not on YouTube or Facebook yet, one button per platform, one video per click
+  const yt = tdData.youtube || {}, fb = tdData.facebook || {}, rd = tdData.reddit || {};
+  const noFbIds = new Set((tdData.not_on_facebook || []).map((v) => v.id)), noRdIds = new Set((tdData.not_on_reddit || []).map((v) => v.id));
+  const noXIds = new Set((tdData.not_on_x || []).map((v) => v.id)), xx = tdData.x || {};
+  const noYtIds = new Set((tdData.not_on_youtube || []).map((v) => v.id));
+  const above = new Set([...g.late, ...g.today, ...g.tomorrow].map((r) => r.id));  // these have the buttons on their card
+  const noYt = [];
+  for (const v of [...(tdData.not_on_youtube || []), ...(tdData.not_on_facebook || []), ...(tdData.not_on_reddit || []), ...(tdData.not_on_x || [])])
+    if (!above.has(v.id) && !noYt.some((x) => x.id === v.id)) noYt.push(v);
+  const ytBtnFor = () => yt.connected ? `<button class="small primary" data-yt="1">Post on YouTube</button>`
+    : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : `<span class="ed-hint">YouTube is not set up</span>`;
+  const fbBtnFor = () => fb.ready ? `<button class="small primary" data-fb="1">Post on Facebook</button>` : `<span class="ed-hint">${esc(fb.why || "Facebook is not set up")}</span>`;
+  const rdBtnFor = () => rd.ready ? `<button class="small primary" data-rd="1">Post on Reddit</button>` : "";
+  const xBtnFor = () => xx.ready ? `<button class="small primary" data-x="1">Post on X</button>` : "";
+  const ytSec = () => !noYt.length ? "" : `<div class="td-sec">Not on YouTube, Facebook, Reddit or X yet: one click each</div>` + noYt.map((v) => {
+    const st = first(v.id) ? (v.status || []).map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("") : "";
+    return `<div class="td-post td-vid td-yt" data-id="${esc(v.id)}">
+      <video src="/api/review/video?id=${encodeURIComponent(v.id)}#t=1" preload="metadata" muted controls></video>
+      <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(v.title)}</span><span class="chip">${esc(v.kind_label)}</span></div>
+        ${st ? `<div class="td-st">${st}</div>` : ""}
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${noYtIds.has(v.id) ? ytBtnFor() : ""}${noFbIds.has(v.id) ? fbBtnFor() : ""}${noRdIds.has(v.id) ? rdBtnFor() : ""}${noXIds.has(v.id) ? xBtnFor() : ""}</div></div></div>`;
+  }).join("");
+  const html = sec("late", "Late: planned earlier, not posted yet", g.late, "late") + sec("", "Today", g.today, "today")
+    + sec("", "Tomorrow", g.tomorrow, "tomorrow") + sec("", "Posted today", g.done, "done") + ytSec();
+  $("td-list").innerHTML = html || `<div class="card"><div class="ed-hint" style="margin:0">Nothing to post today or tomorrow. Approved videos show up here on their calendar day.</div></div>`;
+  const all = [...g.late, ...g.today, ...g.tomorrow, ...g.done];
+  const posted = async (r, yes) => {
+    try {
+      const [c, d] = await api("/api/timeline/posted", { id: r.id, platform: r.platform, posted: yes, at: yes ? tlToday() : null });
+      if (c !== 200) alert(d.error || "Could not save."); else tdLoad();
+    } catch (e) { alert("The app server is restarting; try again."); }
+  };
+  $("td-list").querySelectorAll(".td-pl").forEach((el) => {
+    const r = all.find((x) => x.id === el.dataset.id && x.platform === el.dataset.p);
+    const b = (sel, fn) => { const x = el.querySelector(sel); if (x) x.onclick = fn; };
+    b("[data-open]", async () => {
+      try { await navigator.clipboard.writeText(r.platform === "reddit" ? (r.post_title || "") : (r.text || "")); } catch (e) { /* the page may not have clipboard access */ }
+      window.open((TD_SHARE[r.platform] || (() => r.compose))(r), "_blank", "noopener");
+    });
+    b("[data-mark]", () => posted(r, true));
+    b("[data-undo]", () => posted(r, false));
+    b("[data-yt]", (ev) => tdYouTube(r, ev.target));
+    b("[data-ytcon]", tdYouTubeConnect);
+    b("[data-fb]", (ev) => tdFacebook(r, ev.target));
+    b("[data-rd]", (ev) => tdReddit(r, ev.target));
+    b("[data-x]", (ev) => tdX(r, ev.target));
+  });
+  $("td-list").querySelectorAll(".td-one").forEach((el) => {
+    const r = all.find((x) => x.id === el.dataset.id);
+    const v = r && { id: r.id, title: r.title };
+    const a = el.querySelector("[data-vyt]"); if (a) a.onclick = (ev) => tdYouTube(v, ev.target);
+    const f = el.querySelector("[data-vfb]"); if (f) f.onclick = (ev) => tdFacebook(v, ev.target);
+    const xb = el.querySelector("[data-vx]"); if (xb) xb.onclick = (ev) => tdX(v, ev.target);
+    const rr = el.querySelector("[data-vrd]"); if (rr) rr.onclick = (ev) => tdReddit({ ...v, subreddits: ((tdData.not_on_reddit || []).find((x) => x.id === v.id) || {}).subreddits || [] }, ev.target);
+    const c = el.querySelector("[data-ytcon]"); if (c) c.onclick = tdYouTubeConnect;
+  });
+  $("td-list").querySelectorAll(".td-yt").forEach((el) => {
+    const v = noYt.find((x) => x.id === el.dataset.id);
+    const x = el.querySelector("[data-yt]"); if (x) x.onclick = (ev) => tdYouTube(v, ev.target);
+    const c = el.querySelector("[data-ytcon]"); if (c) c.onclick = tdYouTubeConnect;
+    const f = el.querySelector("[data-fb]"); if (f) f.onclick = (ev) => tdFacebook(v, ev.target);
+    const rr = el.querySelector("[data-rd]"); if (rr) rr.onclick = (ev) => tdReddit(v, ev.target);
+    const xb = el.querySelector("[data-x]"); if (xb) xb.onclick = (ev) => tdX(v, ev.target);
+  });
+}
+async function tdYouTube(r, btn) {
+  if (!confirm(`Upload "${r.title}" to YouTube now?\n\nIt goes on your channel and is marked posted. Until Google reviews your app, YouTube keeps it private: switch it to Public in YouTube Studio.`)) return;
+  btn.disabled = true; btn.textContent = "Uploading… (about a minute)";
+  try {
+    const [c, d] = await api("/api/today/youtube", { id: r.id });
+    if (c !== 200) { alert(d.error || "The upload didn't work."); btn.disabled = false; btn.textContent = "Post on YouTube"; return; }
+    alert(`Uploaded to YouTube ✓\n${d.url}${d.note ? "\n\n" + d.note : ""}`); tdLoad();
+  } catch (e) { alert("The app server is restarting; check YouTube Studio before trying again."); }
+}
+const TD_BROWSER = "[data-fb],[data-vfb],[data-rd],[data-vrd],[data-x],[data-vx]";  // the same Chrome: one at a time
+async function tdFacebook(r, btn) {
+  if (!confirm(`Post "${r.title}" on your Facebook profile now?\n\nA Chrome window opens with your saved Facebook sign-in and posts this ONE video (as a Reel, Public, with the AI label) and its caption, then it is marked posted. Don't touch that window until it closes (a few minutes).\n\nPosting through a controlled browser is against Meta's terms: you chose it knowing the account risk.`)) return;
+  document.querySelectorAll(TD_BROWSER).forEach((b) => { b.disabled = true; });
+  btn.textContent = "Posting on Facebook… (a few minutes)";
+  try {
+    const [c, d] = await api("/api/today/facebook", { id: r.id });
+    if (c !== 200) { alert(d.error || "The post didn't work."); tdLoad(); return; }
+    alert(`Posted on Facebook ✓\n${d.url}${d.note ? "\n\n" + d.note : ""}`); tdLoad();
+  } catch (e) { alert("The app server is restarting; check your Facebook profile before trying again."); tdLoad(); }
+}
+// OWNER 2026-12-10 ("add a button for reddit as well same as facebook"): pick ONE subreddit (or your profile), confirm, post
+async function tdReddit(r, btn) {
+  const subs = r.subreddits || [];
+  let sub = prompt(`Post "${r.title}" on Reddit: which subreddit?\n\n${subs.length ? "Suggested: " + subs.map((x) => "r/" + x).join(", ") + "\n" : ""}Type one name (no r/), or profile for your own Reddit profile.\n\nMany subreddits ban AI-made content or self-promotion: check its rules. It stops (nothing posted) if the rules ban AI content, it needs a flair, or it takes no videos.`, subs[0] || "profile");
+  if (sub === null) return;
+  sub = sub.trim().replace(/^\/?r\//i, "");
+  if (!sub) return;
+  const where = /^profile$/i.test(sub) ? "your Reddit profile" : "r/" + sub;
+  if (!confirm(`Post "${r.title}" in ${where} now?\n\nA Chrome window opens with your saved Reddit sign-in and posts this ONE video with its Reddit title, then it is marked posted on Reddit. Don't touch that window until it closes.\n\nPosting through a controlled browser is against Reddit's terms: you chose it knowing the account risk.`)) return;
+  document.querySelectorAll(TD_BROWSER).forEach((b) => { b.disabled = true; });
+  btn.textContent = "Posting on Reddit… (a few minutes)";
+  try {
+    const [c, d] = await api("/api/today/reddit", { id: r.id, subreddit: sub });
+    if (c !== 200) { alert(d.error || "The post didn't work."); tdLoad(); return; }
+    alert(`Posted in ${d.where} ✓\n${d.url}${d.note ? "\n\n" + d.note : ""}`); tdLoad();
+  } catch (e) { alert("The app server is restarting; check Reddit before trying again."); tdLoad(); }
+}
+// OWNER 2026-12-10 ("can we have a button for twitter/ as well"): one video per click, like Facebook
+async function tdX(r, btn) {
+  if (!confirm(`Post "${r.title}" on X now?\n\nA Chrome window opens with your saved X sign-in and posts this ONE video with its X text, then it is marked posted on X. Don't touch that window until it closes (a few minutes).\n\nPosting through a controlled browser is against X's terms: you chose it knowing the account risk.`)) return;
+  document.querySelectorAll(TD_BROWSER).forEach((b) => { b.disabled = true; });
+  btn.textContent = "Posting on X… (a few minutes)";
+  try {
+    const [c, d] = await api("/api/today/x", { id: r.id });
+    if (c !== 200) { alert(d.error || "The post didn't work."); tdLoad(); return; }
+    alert(`Posted on X ✓\n${d.url}${d.note ? "\n\n" + d.note : ""}`); tdLoad();
+  } catch (e) { alert("The app server is restarting; check X before trying again."); tdLoad(); }
+}
+async function tdYouTubeConnect() {
+  const [c, d] = await api("/api/today/youtube/connect", {});
+  alert(c === 200 ? d.message + ". Sign in with the account that owns your channel, then press Refresh here." : (d.error || "That didn't work."));
+}
+$("td-refresh").onclick = tdLoad;
+
+/* "+ Add content": one draft on the chosen platform, from a Shorts Studio short, an upload or Postiz's Media library */
+const cta = { src: "upload", media: [], lib: null, plat: "" };
+const CTA_VIDEO = ["short", "project", "video"];
+function ctaOpen(on) {
+  $("ct-add").hidden = !on;
+  if (!on || !ctData) return;
+  cta.plat = ctData.platform; ctaTypes(); ctaReset(); $("cta-msg").textContent = "";
+  $("ct-add").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function ctaTypes() {
+  const types = (ctData.types || []).filter((t) => t.add), keep = $("cta-type").value, f = $("ct-type").value;
+  $("cta-type").innerHTML = types.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join("");
+  $("cta-type").value = types.some((t) => t.id === f) ? f : types.some((t) => t.id === keep) ? keep : (types[0] || {}).id;
+  $("cta-plat").textContent = ctData.label;
+}
+const ctaKind = () => CTA_VIDEO.includes($("cta-type").value) ? "video" : $("cta-type").value === "text" ? "none" : "image";
+const ctaSingle = () => ctaKind() === "video" || ($("cta-type").value === "picture" && ["instagram", "reddit"].includes(ctData.platform));
+function ctaShorts() {
+  if (ctaKind() !== "video") return [];
+  const kind = ctData.platform === "linkedin" ? "project" : "podcast";
+  return (ctData.shorts || []).filter((s) => s.kind === kind);
+}
+function ctaReset() {
+  cta.media = [];
+  ["cta-text", "cta-title", "cta-subs", "cta-doctitle", "cta-yttitle"].forEach((id) => ($(id).value = ""));
+  $("cta-et").value = ctData.next.et_input;
+  ctaSrc(ctaShorts().length ? "short" : "upload");
+}
+function ctaSrc(s) {
+  const kind = ctaKind(), shorts = ctaShorts();
+  if (kind === "none") s = "none"; else if (s === "short" && !shorts.length) s = "upload"; else if (s === "none") s = "upload";
+  cta.src = s;
+  $("cta-src-row").hidden = kind === "none";
+  $("cta-src").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.s === s); b.hidden = b.dataset.s === "short" && !shorts.length; });
+  $("cta-short-box").hidden = s !== "short"; $("cta-up-box").hidden = s !== "upload"; $("cta-lib-box").hidden = s !== "library";
+  $("cta-file").accept = kind === "video" ? ".mp4,video/mp4" : ".jpg,.jpeg,.png,.webp,.gif,image/*";
+  $("cta-file").multiple = !ctaSingle();
+  if (s === "short") {
+    const what = ctData.platform === "linkedin" ? "project portfolio short" : "short";
+    $("cta-short").innerHTML = `<option value="">Pick a ${what}…</option>` + shorts.map((x) =>
+      `<option value="${esc(x.id)}" ${x.sent ? "disabled" : ""}>${esc(x.title)}${x.sent ? "  (already on " + esc(ctData.label) + ")" : ""}</option>`).join("");
+  }
+  if (s === "library") ctaLib();
+  ctaFields(); ctaPicked();
+}
+function ctaFields() {
+  const p = ctData.platform, t = $("cta-type").value;
+  $("cta-doc-row").hidden = !(p === "linkedin" && t === "carousel");
+  $("cta-reddit-row").hidden = p !== "reddit";
+  $("cta-yt-row").hidden = p !== "youtube";
+  $("cta-picked-row").hidden = cta.src === "short" || ctaKind() === "none";
+  $("cta-cap-l").textContent = p === "reddit" ? (t === "text" ? "Post text" : "Text (optional)") : p === "youtube" ? "Description" : "Caption";
+  ctaCount(); ctaMine();
+}
+function ctaCount() {
+  const red = ctData.platform === "reddit", n = (red ? $("cta-title").value : $("cta-text").value).length, lim = red ? 300 : ctData.limit;
+  $("cta-count").textContent = `${n} / ${lim} characters${red ? " in the title" : ""}`;
+  $("cta-count").className = "cta-count" + (n > lim ? " over" : "");
+}
+const ctaMine = () => { $("cta-mine").textContent = $("cta-et").value ? "= " + caMine($("cta-et").value) : ""; };
+const ctaThumb = (m) => m.kind === "video" ? `<video src="${esc(m.path)}#t=1" muted preload="metadata"></video>` : `<img src="${esc(m.path)}" alt="" loading="lazy">`;
+function ctaPick(m) {
+  if (m.kind !== ctaKind()) { $("cta-msg").textContent = ctaKind() === "video" ? "This needs a video (MP4)." : "This needs pictures (JPG, PNG, WEBP, GIF)."; return; }
+  if (ctaSingle()) cta.media = [m]; else if (!cta.media.some((x) => x.id === m.id)) cta.media.push(m);
+  $("cta-msg").textContent = ""; ctaPicked(); if (cta.src === "library") ctaLibDraw();
+}
+function ctaPicked() {
+  $("cta-picked").innerHTML = cta.media.length ? cta.media.map((m, i) => `<div class="cta-th">${ctaThumb(m)}<span class="n">${i + 1}</span>
+      <span class="b">${i ? `<button class="small" data-mv="${i}" title="Move left">◀</button>` : ""}<button class="small" data-rm="${i}" title="Remove">✕</button></span></div>`).join("")
+    : `<div class="cta-none">${ctaKind() === "video" ? "No video picked yet." : "No pictures picked yet." + ($("cta-type").value === "carousel" ? " A carousel needs 2 or more, in the order they should appear." : "")}</div>`;
+  $("cta-picked").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { cta.media.splice(Number(b.dataset.rm), 1); ctaPicked(); if (cta.src === "library") ctaLibDraw(); }));
+  $("cta-picked").querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => { const i = Number(b.dataset.mv); [cta.media[i - 1], cta.media[i]] = [cta.media[i], cta.media[i - 1]]; ctaPicked(); }));
+}
+async function ctaLib() {
+  if (!cta.lib) {
+    $("cta-lib").innerHTML = `<div class="cta-none">Reading the Media library…</div>`;
+    try {
+      const [c, d] = await api("/api/content/media");
+      if (c !== 200) { $("cta-lib").innerHTML = `<div class="cta-none">${esc(d.error || "error")}</div>`; return; }
+      cta.lib = d.media;
+    } catch (e) { $("cta-lib").innerHTML = `<div class="cta-none">Could not reach the app server.</div>`; return; }
+  }
+  ctaLibDraw();
+}
+function ctaLibDraw() {
+  const k = ctaKind(), items = (cta.lib || []).filter((m) => m.kind === k);
+  $("cta-lib").innerHTML = items.length ? items.map((m, i) => `<button class="cta-tile ${cta.media.some((x) => x.id === m.id) ? "on" : ""}" data-i="${i}" title="${esc(m.name)}">${ctaThumb(m)}<span>${esc(m.name)}</span></button>`).join("")
+    : `<div class="cta-none">No ${k === "video" ? "videos" : "pictures"} in Postiz's Media library yet. Upload them from this PC instead.</div>`;
+  $("cta-lib").querySelectorAll(".cta-tile").forEach((b) => (b.onclick = () => {
+    const m = items[Number(b.dataset.i)], at = cta.media.findIndex((x) => x.id === m.id);
+    if (at >= 0) { cta.media.splice(at, 1); ctaPicked(); ctaLibDraw(); } else ctaPick(m);
+  }));
+}
+async function ctaUpload(files) {
+  for (const f of [...files].slice(0, ctaSingle() ? 1 : 20)) {
+    $("cta-msg").textContent = `Uploading ${f.name}…`;
+    try {
+      const r = await fetch(`/api/calendar/media?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }), j = await r.json();
+      if (!r.ok) { $("cta-msg").textContent = j.error || "Upload failed."; return; }
+      cta.lib = null; ctaPick(j);
+    } catch (e) { $("cta-msg").textContent = "Could not reach the app server."; return; }
+  }
+}
+$("ct-add-b").onclick = () => ctaOpen($("ct-add").hidden);
+$("cta-close").onclick = () => ctaOpen(false);
+$("cta-type").onchange = () => { cta.media = []; ctaSrc(ctaShorts().length ? "short" : cta.src); };
+$("cta-src").querySelectorAll("button").forEach((b) => (b.onclick = () => ctaSrc(b.dataset.s)));
+$("cta-text").oninput = ctaCount; $("cta-title").oninput = ctaCount; $("cta-et").oninput = ctaMine;
+$("cta-file").onchange = () => { ctaUpload($("cta-file").files); $("cta-file").value = ""; };
+["dragover", "dragenter"].forEach((e) => $("cta-drop").addEventListener(e, (ev) => { ev.preventDefault(); $("cta-drop").classList.add("drag"); }));
+["dragleave", "drop"].forEach((e) => $("cta-drop").addEventListener(e, () => $("cta-drop").classList.remove("drag")));
+$("cta-drop").addEventListener("drop", (ev) => { ev.preventDefault(); ctaUpload(ev.dataTransfer.files); });
+$("cta-short").onchange = async () => {
+  const v = $("cta-short").value;
+  if (!v) return;
+  const [vid, sid] = v.split("|");
+  $("cta-msg").textContent = "Getting its caption and best time (the first time, Claude writes it: up to a minute)…";
+  try {
+    const [c, d] = await api(`/api/calendar/plan?v=${encodeURIComponent(vid)}&s=${encodeURIComponent(sid)}`);
+    if ($("cta-short").value !== v) return;
+    if (c !== 200) { $("cta-msg").textContent = d.error || "error"; return; }
+    const row = d.rows.find((r) => r.id === ctData.platform) || {};
+    if (ctData.platform === "reddit") { $("cta-title").value = row.text || ""; $("cta-subs").value = (d.subreddits || []).join(", "); }
+    else $("cta-text").value = row.text || "";
+    if (ctData.platform === "youtube") $("cta-yttitle").value = row.title || "";
+    if (row.when) $("cta-et").value = row.when.et_input;
+    $("cta-msg").textContent = ""; ctaFields();
+  } catch (e) { $("cta-msg").textContent = "Could not reach the app server."; }
+};
+$("cta-go").onclick = async () => {
+  const body = { platform: ctData.platform, type: $("cta-type").value, text: $("cta-text").value, et: $("cta-et").value,
+    doc_title: $("cta-doctitle").value, title: ctData.platform === "youtube" ? $("cta-yttitle").value : $("cta-title").value, subreddits: $("cta-subs").value.split(/[\s,]+/).map((x) => x.replace(/^r\//, "")).filter(Boolean) };
+  if (cta.src === "short") { if (!$("cta-short").value) { $("cta-msg").textContent = "Pick a short first."; return; } body.short = $("cta-short").value; }
+  else body.media = cta.media;
+  $("cta-go").disabled = true; $("cta-msg").textContent = "Adding…";
+  try {
+    const [c, d] = await api("/api/content/add", body);
+    if (c !== 200) { $("cta-msg").textContent = d.error || "Could not add it."; return; }
+    const w = Object.values(d.added)[0] || {};
+    cta.media = []; ["cta-text", "cta-title", "cta-subs", "cta-doctitle", "cta-yttitle"].forEach((id) => ($(id).value = ""));
+    await ctLoad();
+    ctaSrc(cta.src);
+    $("cta-msg").textContent = `Added to ${ctData.label} as a draft: ${w.et || ""} (${w.mine || ""}).`;
+  } catch (e) { $("cta-msg").textContent = "Could not reach the app server."; }
+  finally { $("cta-go").disabled = false; }
+};
+$("ct-q").oninput = ctShow;
+$("ct-refresh").onclick = ctLoad;
+
+/* ---------- Calendar: shorts -> Postiz drafts, one lane per platform ---------- */
+const CA_COLOR = { instagram: "#e1306c", facebook: "#1877f2", linkedin: "#0a66c2", x: "#d9dce3", reddit: "#ff4500", youtube: "#ff0033" };
+let ca = null;  // the plan of the short being added
+let caOv = null;  // the calendar overview: each platform's lane, limit and next best slot
+
+/* ---------- Calendar: "New post" (the owner's own video / pictures / carousel) ---------- */
+const CP_LABEL = { instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", x: "X", reddit: "Reddit", youtube: "YouTube" };
+const cp = { on: new Set(), media: [], rows: {} };  // rows[platform] = {text, dirty, et, carousel, doc, title, subs}
+function cpPlats() {
+  if (!caOv || !caOv.platforms) return;
+  $("cp-plats").innerHTML = caOv.platforms.map((p) => `<label class="cp-chip${cp.on.has(p.id) ? " on" : ""}" data-p="${p.id}"><input type="checkbox" ${cp.on.has(p.id) ? "checked" : ""}>
+    <span class="ca-dot" style="background:${CA_COLOR[p.id]}"></span>${esc(p.label)}</label>`).join("");
+  document.querySelectorAll(".cp-chip").forEach((ch) => ch.querySelector("input").onchange = (e) => {
+    const p = ch.dataset.p; e.target.checked ? cp.on.add(p) : cp.on.delete(p); ch.classList.toggle("on", e.target.checked); cpRows(); });
+  cpRows();
+}
+function cpRow(p) {
+  const nx = (caOv.platforms.find((x) => x.id === p) || {}).next || {};
+  return cp.rows[p] ||= { text: $("cp-caption").value, dirty: false, et: nx.et_input || "", carousel: false, doc: "", title: "", subs: "" };
+}
+function cpRows() {
+  if (!caOv) return;
+  const imgs = cp.media.filter((m) => m.kind === "image").length;
+  $("cp-rows").innerHTML = [...cp.on].map((p) => { const r = cpRow(p), lim = (caOv.platforms.find((x) => x.id === p) || {}).limit || 3000, isR = p === "reddit";
+    return `<div class="ca-row" data-p="${p}">
+      <div class="ca-head"><b style="display:flex;gap:8px;align-items:center"><span class="ca-dot" style="background:${CA_COLOR[p]}"></span>${CP_LABEL[p]}</b>
+        <span class="ca-when">US Eastern <input type="datetime-local" class="cp-et" value="${esc(r.et)}"><span class="ca-mine">${esc(r.et ? caMine(r.et) : "")}</span></span></div>
+      ${isR ? `<div class="cp-opt"><input type="text" class="cp-title" maxlength="300" placeholder="Reddit title (plain and specific, no hashtags)" value="${esc(r.title)}"></div>` : ""}
+      ${p === "youtube" ? `<div class="cp-opt"><input type="text" class="cp-title" maxlength="100" placeholder="YouTube title (up to 100 characters, no hashtags)" value="${esc(r.title)}"></div>` : ""}
+      <textarea class="cp-text" rows="${p === "x" ? 3 : 5}" placeholder="${isR ? "Text (optional when you add a video or picture)" : p === "youtube" ? "Description" : "Caption"}">${esc(r.text)}</textarea>
+      <div class="ca-meta"><span>${r.dirty ? "changed for this platform" : "same as the caption above"}</span><span class="ca-n" data-lim="${isR ? 40000 : lim}"></span></div>
+      ${p === "linkedin" ? `<div class="cp-opt"><label><input type="checkbox" class="cp-car" ${r.carousel ? "checked" : ""} ${imgs < 2 ? "disabled" : ""}> Post the pictures as a document carousel</label>
+        <input type="text" class="cp-doc" maxlength="100" placeholder="Document title, e.g. 5 steps to …" value="${esc(r.doc)}" ${r.carousel && imgs >= 2 ? "" : "hidden"}>
+        ${imgs < 2 ? '<span class="dim">(needs 2 or more pictures)</span>' : ""}</div>` : ""}
+      ${isR ? `<div class="cp-opt"><input type="text" class="cp-subs" placeholder="subreddits, comma separated (no r/)" value="${esc(r.subs)}"></div>` : ""}
+    </div>`; }).join("");
+  document.querySelectorAll("#cp-rows .ca-row").forEach((row) => {
+    const p = row.dataset.p, r = cp.rows[p], ta = row.querySelector(".cp-text"), n = row.querySelector(".ca-n");
+    const count = () => { const lim = +n.dataset.lim; n.textContent = `${ta.value.length} / ${lim}`; n.classList.toggle("over", ta.value.length > lim); };
+    ta.oninput = () => { r.text = ta.value; r.dirty = true; row.querySelector(".ca-meta span").textContent = "changed for this platform"; count(); }; count();
+    row.querySelector(".cp-et").oninput = (e) => { r.et = e.target.value; row.querySelector(".ca-mine").textContent = caMine(e.target.value); };
+    const car = row.querySelector(".cp-car"); if (car) car.onchange = (e) => { r.carousel = e.target.checked; row.querySelector(".cp-doc").hidden = !e.target.checked; };
+    const doc = row.querySelector(".cp-doc"); if (doc) doc.oninput = (e) => { r.doc = e.target.value; };
+    const ti = row.querySelector(".cp-title"); if (ti) ti.oninput = (e) => { r.title = e.target.value; };
+    const su = row.querySelector(".cp-subs"); if (su) su.oninput = (e) => { r.subs = e.target.value; };
+  });
+  const n = cp.on.size; $("cp-count").textContent = n ? `${n} draft${n > 1 ? "s" : ""}` : "tick a platform";
+}
+$("cp-caption").oninput = () => { cp.on.forEach((p) => { const r = cpRow(p); if (!r.dirty) r.text = $("cp-caption").value; });
+  document.querySelectorAll("#cp-rows .ca-row").forEach((row) => { const r = cp.rows[row.dataset.p]; if (!r.dirty) { const ta = row.querySelector(".cp-text"); ta.value = r.text; ta.dispatchEvent(new Event("input")); r.dirty = false;
+    row.querySelector(".ca-meta span").textContent = "same as the caption above"; } }); };
+function cpMedia() {
+  $("cp-media").innerHTML = cp.media.map((m, i) => `<div class="cp-m" data-i="${i}">${m.kind === "image" ? `<img src="${m.url}" alt="">` : `<video src="${m.url}" muted></video>`}
+    <span class="n">${i + 1}</span><span class="acts">${i ? '<button class="tiny cp-up" title="Move earlier">◀</button>' : ""}<button class="tiny cp-x" title="Remove">✕</button></span>
+    <span class="st${m.error ? " bad" : ""}">${esc(m.error || (m.id ? "ready" : "uploading…"))}</span></div>`).join("");
+  document.querySelectorAll(".cp-m").forEach((el) => { const i = +el.dataset.i;
+    el.querySelector(".cp-x").onclick = () => { cp.media.splice(i, 1); cpMedia(); cpRows(); };
+    const up = el.querySelector(".cp-up"); if (up) up.onclick = () => { [cp.media[i - 1], cp.media[i]] = [cp.media[i], cp.media[i - 1]]; cpMedia(); }; });
+}
+async function cpAdd(files) {
+  for (const f of files) {
+    const m = { name: f.name, kind: /\.mp4$/i.test(f.name) ? "video" : "image", url: URL.createObjectURL(f) };
+    cp.media.push(m); cpMedia(); cpRows();
+    try {
+      const r = await fetch(`/api/calendar/media?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }), j = await r.json();
+      if (!r.ok) throw new Error(j.error || "upload failed");
+      Object.assign(m, { id: j.id, path: j.path, kind: j.kind });
+    } catch (e) { m.error = String(e.message || e).slice(0, 120); }
+    cpMedia(); cpRows();
+  }
+}
+$("cp-files").onchange = (e) => { cpAdd([...e.target.files]); e.target.value = ""; };
+$("cp-drop").ondragover = (e) => { e.preventDefault(); };
+$("cp-drop").ondrop = (e) => { e.preventDefault(); cpAdd([...e.dataTransfer.files]); };
+$("cp-clear").onclick = () => { cp.on.clear(); cp.media = []; cp.rows = {}; $("cp-caption").value = ""; $("cp-msg").textContent = ""; cpPlats(); cpMedia(); };
+$("cp-send").onclick = async () => {
+  $("cp-msg").textContent = "";
+  if (!cp.on.size) { $("cp-msg").textContent = "Tick at least one platform."; return; }
+  if (cp.media.some((m) => !m.id && !m.error)) { $("cp-msg").textContent = "Wait until the files are uploaded."; return; }
+  if (cp.media.some((m) => m.error)) { $("cp-msg").textContent = "Remove the files that failed to upload first."; return; }
+  const posts = [...cp.on].map((p) => { const r = cp.rows[p]; return { platform: p, text: r.text, et: r.et, carousel: p === "linkedin" && r.carousel, doc_title: r.doc,
+    title: r.title, subreddits: r.subs.split(",").map((s) => s.trim()).filter(Boolean) }; });
+  $("cp-send").disabled = true; $("cp-msg").innerHTML = '<span class="dim">Adding the drafts…</span>';
+  const [code, d] = await api("/api/calendar/compose", { posts, media: cp.media.map((m) => ({ id: m.id, path: m.path, kind: m.kind, name: m.name })) });
+  $("cp-send").disabled = false;
+  if (code !== 200) { $("cp-msg").textContent = d.error || "Could not add the post."; return; }
+  $("cp-msg").innerHTML = `<span class="okmsg">Added as drafts: ${esc(Object.entries(d.added).map(([p, w]) => `${CP_LABEL[p]} ${w.et}`).join(" · "))}. Nothing is posted.</span>`;
+  cp.on.clear(); cp.media = []; cp.rows = {}; $("cp-caption").value = ""; cpMedia(); caLoad();
+};
+const caNth = (y, m, n) => { const d = new Date(Date.UTC(y, m, 1)); d.setUTCDate(1 + (7 - d.getUTCDay()) % 7 + 7 * (n - 1)); return d; };
+function caEtToDate(s) {  // "YYYY-MM-DDTHH:MM" US Eastern wall clock -> Date (same DST rule as pipeline/social.py)
+  const [d, t] = s.split("T"), [y, mo, da] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number);
+  const wall = Date.UTC(y, mo - 1, da, h, mi), st = caNth(y, 2, 2).getTime() + 2 * 3600e3, en = caNth(y, 10, 1).getTime() + 2 * 3600e3;
+  return new Date(wall + ((wall >= st && wall < en) ? 4 : 5) * 3600e3);
+}
+const caMine = (s) => { try { return caEtToDate(s).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " your time"; } catch (e) { return ""; } };
+async function caLoad() {
+  $("ca-status").className = "ca-status"; $("ca-status").textContent = "checking Postiz…";
+  const [code, d] = await api("/api/calendar");
+  if (code !== 200) { $("ca-status").className = "ca-status bad"; $("ca-status").textContent = d.error || "error"; return; }
+  const o = d.overview, ok = o.status === "ok", n = (o.platforms || []).filter((p) => p.channel).length;
+  caOv = o; cpPlats(); caAgent(); $("ca-auto").checked = !!d.auto;
+  $("ca-status").className = "ca-status " + (ok && n === (o.platforms || []).length ? "ok" : "bad");
+  $("ca-status").textContent = ok ? (n === (o.platforms || []).length ? `Postiz connected · ${n} platform lanes` : `Postiz connected · ${n} of ${(o.platforms || []).length} platform lanes set up`) : o.status;
+  $("ca-open").href = (o.postiz || "http://localhost:4007").replace(/\/$/, "") + "/launches";
+  const keep = $("ca-pick").value, group = (k) => d.shorts.filter((s) => s.kind === k);
+  const opt = (s) => `<option value="${esc(s.video + "|" + s.short)}">${esc(s.title)} · ${esc(s.short)}${s.sent.length ? "  ✓ " + esc(s.sent.join(", ")) : ""}</option>`;
+  $("ca-pick").innerHTML = `<option value="">Pick a finished short…</option>` +
+    `<optgroup label="Podcast shorts">${group("podcast").map(opt).join("")}</optgroup><optgroup label="LinkedIn project shorts">${group("project").map(opt).join("")}</optgroup>`;
+  $("ca-pick").value = keep;
+  $("ca-plats").innerHTML = (o.platforms || []).map((p) => `<div class="card ca-plat"><h3><span class="ca-dot" style="background:${CA_COLOR[p.id]}"></span>${esc(p.label)}
+      ${p.channel ? "" : '<span class="ca-badge warn">lane not set up</span>'}</h3>
+      ${p.posts.length ? "<ul>" + p.posts.map((x) => `<li style="border-color:${CA_COLOR[p.id]}"><b>${esc(x.et)}</b><span>${esc(x.mine)}</span><div>${esc(x.text)}</div></li>`).join("") + "</ul>"
+        : '<div class="empty">Nothing planned in the next 3 weeks.</div>'}</div>`).join("");
+}
+$("ca-refresh").onclick = caLoad;
+function caAgentShow(a) {  // which model answers the Postiz Agent, and can it answer right now?
+  const word = { ready: "ready", "can-load": "free to start", busy: "waiting for room", off: a.engine === "qwen" ? "LM Studio is off" : "not available" }[a.status] || a.status;
+  const sel = $("ca-engine"), opts = (a.choices || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  if (document.activeElement !== sel) { if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; } sel.value = a.engine; }
+  $("ca-agent-state").className = a.status; $("ca-agent-state").textContent = word; $("ca-agent").textContent = a.message;
+}
+async function caAgent() {
+  try { const [, a] = await api("/api/calendar/agent"); caAgentShow(a); }
+  catch (e) { $("ca-agent").textContent = ""; }
+}
+$("ca-auto").onchange = async () => {
+  try { const [, a] = await api("/api/calendar/auto", { on: $("ca-auto").checked }); $("ca-auto").checked = !!a.auto; } catch (e) { /* server restarting */ }
+};
+$("ca-engine").onchange = async () => {
+  $("ca-agent").textContent = "Switching…";
+  try { const [c, a] = await api("/api/calendar/agent", { engine: $("ca-engine").value }); if (c === 200) caAgentShow(a); else $("ca-agent").textContent = a.error || "Could not switch."; }
+  catch (e) { $("ca-agent").textContent = "Could not reach the app server."; }
+};
+setInterval(() => { if (!$("tab-calendar").hidden) caAgent(); }, 20000);
+$("ca-pick").onchange = () => { ca = null; $("ca-rows").innerHTML = ""; $("ca-go").hidden = true; $("ca-msg").textContent = ""; };
+$("ca-load").onclick = async () => {
+  const pick = $("ca-pick").value; if (!pick) { $("ca-msg").textContent = "Pick a short first."; return; }
+  const [vid, sid] = pick.split("|");
+  $("ca-load").disabled = true; $("ca-msg").innerHTML = '<span class="dim">Claude is writing the post for each platform (about 30 s the first time)…</span>';
+  const [code, d] = await api(`/api/calendar/plan?v=${encodeURIComponent(vid)}&s=${encodeURIComponent(sid)}`);
+  $("ca-load").disabled = false;
+  if (code !== 200) { $("ca-msg").textContent = d.error || "Could not write the posts."; return; }
+  ca = d; $("ca-msg").textContent = d.status === "ok" ? "" : d.status; caRows();
+};
+function caRows() {
+  $("ca-rows").innerHTML = ca.rows.map((r) => {
+    const on = r.default && !r.sent, isR = r.id === "reddit";
+    return `<div class="ca-row${on ? "" : " off"}" data-p="${r.id}">
+      <div class="ca-head"><label><input type="checkbox" class="ca-on" ${on ? "checked" : ""} ${r.sent ? "disabled" : ""}><span class="ca-dot" style="background:${CA_COLOR[r.id]}"></span>${esc(r.label)}</label>
+        ${r.sent ? `<span class="ca-badge">in the calendar · ${esc(r.sent.when.et)}</span>` : ""}${r.channel ? "" : '<span class="ca-badge warn">lane not set up</span>'}
+        <span class="ca-when">US Eastern <input type="datetime-local" class="ca-et" value="${esc(r.when.et_input)}"><span class="ca-mine">${esc(caMine(r.when.et_input))}</span></span></div>
+      ${r.id === "youtube" ? `<input class="ca-yt" maxlength="100" value="${esc(r.title || "")}" placeholder="YouTube title (up to 100 characters)">` : ""}
+      <textarea class="ca-text" rows="${isR ? 2 : r.id === "x" ? 3 : 6}" ${isR ? 'placeholder="Reddit title"' : r.id === "youtube" ? 'placeholder="Description"' : ""}>${esc(r.text)}</textarea>
+      <div class="ca-meta"><span>${isR ? "Title (the video is the post)" : ""}</span><span class="ca-n"></span></div>
+      ${isR ? `<input class="ca-subs" value="${esc(ca.subreddits.join(", "))}" placeholder="subreddits, comma separated (no r/)">` : ""}
+    </div>`; }).join("") + (ca.problems.length ? `<div class="ed-hint" style="margin:8px 0 0;color:var(--accent2)">Check: ${esc(ca.problems.join(" · "))}</div>` : "");
+  document.querySelectorAll(".ca-row").forEach((row) => {
+    const r = ca.rows.find((x) => x.id === row.dataset.p), ta = row.querySelector(".ca-text"), n = row.querySelector(".ca-n");
+    const count = () => { n.textContent = `${ta.value.length} / ${r.limit}`; n.classList.toggle("over", ta.value.length > r.limit); };
+    ta.oninput = count; count();
+    row.querySelector(".ca-et").oninput = (e) => { row.querySelector(".ca-mine").textContent = caMine(e.target.value); };
+    row.querySelector(".ca-on").onchange = (e) => { row.classList.toggle("off", !e.target.checked); caCount(); };
+  });
+  $("ca-go").hidden = false; caCount();
+}
+function caCount() { const n = document.querySelectorAll(".ca-on:checked").length; $("ca-count").textContent = n ? `${n} draft${n > 1 ? "s" : ""}` : "nothing ticked"; $("ca-send").disabled = !n; }
+$("ca-send").onclick = async () => {
+  if (!ca) return;
+  const items = [...document.querySelectorAll(".ca-row")].filter((row) => row.querySelector(".ca-on").checked).map((row) => ({
+    platform: row.dataset.p, text: row.querySelector(".ca-text").value, et: row.querySelector(".ca-et").value,
+    subreddits: row.querySelector(".ca-subs") ? row.querySelector(".ca-subs").value.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
+    title: row.querySelector(".ca-yt") ? row.querySelector(".ca-yt").value : undefined }));
+  const texts = {}; document.querySelectorAll(".ca-row").forEach((row) => { const p = row.dataset.p, t = row.querySelector(".ca-text").value;
+    texts[p === "reddit" ? "reddit_title" : p] = t; if (row.querySelector(".ca-yt")) texts.youtube_title = row.querySelector(".ca-yt").value; if (row.querySelector(".ca-subs")) texts.subreddits = row.querySelector(".ca-subs").value.split(",").map((s) => s.trim()).filter(Boolean); });
+  $("ca-send").disabled = true; $("ca-msg").innerHTML = '<span class="dim">Uploading the video to Postiz and adding the drafts…</span>';
+  await api("/api/calendar/texts", { video: ca.video, short: ca.short, texts });
+  const [code, d] = await api("/api/calendar/send", { video: ca.video, short: ca.short, items });
+  $("ca-send").disabled = false;
+  if (code !== 200) { $("ca-msg").textContent = d.error || "Could not add the drafts."; return; }
+  $("ca-msg").innerHTML = `<span class="okmsg">Added as drafts: ${esc(Object.keys(d.sent).join(", "))}. Nothing is posted.</span>`;
+  const [vid, sid] = [ca.video, ca.short]; await caLoad(); $("ca-pick").value = vid + "|" + sid; $("ca-load").click();
+};
 
 /* ---------- Models: which model does each part ---------- */
 function moRender(v) {
@@ -780,17 +2247,17 @@ function moRender(v) {
     : cx.signed_in ? `<div><span class="ok">● Codex is signed in</span> · ${(cx.models || []).length} models: ${(cx.models || []).slice(0, 4).map((m) => esc(m.name)).join(", ")}${(cx.models || []).length > 4 ? "…" : ""}</div>`
     : `<div><span class="bad">● Codex is installed but not signed in</span>: open the ChatGPT panel in VS Code and sign in.</div>`) + (!lm.running ? `<span class="bad">● LM Studio is not answering at ${esc(lm.url)}</span>: only Claude can be used until it runs.`
     : `<span class="ok">● LM Studio is running</span> · ${lm.models.length} chat model${lm.models.length === 1 ? "" : "s"}: `
-      + lm.models.map((m) => `<b>${esc(m.id)}</b> <span class="${m.loaded ? "ok" : "dim"}">${m.loaded ? "loaded" : "not loaded"}</span>`).join(" · "));
+      + lm.models.map((m) => `<b>${esc(m.id)}</b> <span class="${m.loaded ? "ok" : "dim"}">${m.loaded ? "on" : "off, turns on when needed"}</span>`).join(" · "));
   const modelOpts = (vision) => [["claude", "Claude (Opus)"], ["codex", "Codex: its default model"]]
     .concat((v.codex.models || []).filter((m) => !vision || m.vision).map((m) => ["codex:" + m.id, "Codex: " + m.name]))
-    .concat(lm.models.filter((m) => !vision || m.vision).map((m) => ["local:" + m.id, "LM Studio: " + m.id + (m.loaded ? "" : "  (not loaded)")]));
+    .concat(lm.models.filter((m) => !vision || m.vision).map((m) => ["local:" + m.id, "LM Studio: " + m.id + (m.loaded ? "  (on)" : "  (off: turned on when needed)")]));
   const drawn = v.pictures_by && v.pictures_by !== "qwen";
   const picRow = `<div class="mo-row pics"><div><b>Pictures made by</b><div class="dim">The scene and object pictures. Qwen-Image paints them on GPU 1; a model draws them as clean vector illustrations (no GPU). Full-screen pictures are always painted by Qwen.</div></div>
       <div><select id="mo-pics"><option value="qwen">Qwen-Image: painted (GPU 1)</option>${modelOpts(false).map(([val, name]) => `<option value="${esc(val)}">Drawn by ${esc(name)}</option>`).join("")}</select></div></div>`;
   $("mo-rows").innerHTML = picRow + v.parts.map((pt) => {
     const opts = [`<option value="claude">Claude (Opus)</option>`, `<option value="codex">Codex: its default model${v.codex.signed_in ? "" : " (not signed in)"}</option>`]
       .concat((v.codex.models || []).filter((m) => !pt.vision || m.vision).map((m) => `<option value="codex:${esc(m.id)}" title="${esc(m.about)}">Codex: ${esc(m.name)}</option>`)).concat(lm.models.filter((m) => !pt.vision || m.vision).map((m) =>
-      `<option value="local:${esc(m.id)}">LM Studio: ${esc(m.id)}${m.loaded ? "" : "  (not loaded)"}</option>`));
+      `<option value="local:${esc(m.id)}">LM Studio: ${esc(m.id)}${m.loaded ? "  (on)" : "  (off: turned on when needed)"}</option>`));
     const cur = pt.engine === "local" ? "local:" : pt.engine;
     if (!["claude", "codex", ...(v.codex.models || []).map((m) => "codex:" + m.id), ...lm.models.map((m) => "local:" + m.id)].includes(cur)) opts.push(`<option value="${esc(cur)}">${esc(cur)} (not in LM Studio now)</option>`);
     const mdl = lm.models.find((m) => "local:" + m.id === cur);

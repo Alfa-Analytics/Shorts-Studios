@@ -35,9 +35,9 @@ Choose every field for THIS short; the `why` says in one sentence what in the su
 
 - STRUCTURE (the skeleton of the short; it must differ from the recent shorts as much as the colours do):
   `align` center, left (editorial, ragged right) or right; `anchor` top, middle or bottom (where the content sits in its
-  area); `caption_position` top, low (~68% height) or bottom (a `panorama` background needs `low`); `chrome` none,
-  progress (a thin bar filling across the top for the whole short), header (a top strip with the title and a scene
-  counter) or frame (an inset page border with corner marks).
+  area); `caption_position` top, low (~68% height) or bottom (a `panorama` background needs `low`); `chrome` none
+  or frame (an inset page border with corner marks). Never progress or header: the owner doesn't want a progress bar,
+  page numbers or a title strip in the videos.
 
 Recent shorts on this channel. Yours must clearly differ: change the palette, art style and motion, AND the structure
 (another align/anchor/caption_position/chrome, another opening device, another order of devices):

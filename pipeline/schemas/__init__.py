@@ -4,7 +4,7 @@ from pipeline.schemas.analysis import Analysis, AnalysisLLMOutput, DroppedMoment
 from pipeline.schemas.assets import Assets, ShortAssets, TimedSentence, TimedWord, WordTimings
 from pipeline.schemas.common import Strict
 from pipeline.schemas.compose import Compose, Composition
-from pipeline.schemas.ingest import Chapter, IngestRequest, Meta
+from pipeline.schemas.ingest import Chapter, IngestRequest, Meta, ProjectInfo
 from pipeline.schemas.publish import Manifest, ManifestEntry
 from pipeline.schemas.render import Render, RenderedShort
 from pipeline.schemas.run import RunResult, StageRecord

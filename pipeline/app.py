@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import types
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -33,6 +34,9 @@ from pipeline import ROOT
 
 APP_RUNS = "runs_app"
 SHORTS_DIR = Path.home() / "Downloads" / "Shorts"
+APPROVED_DIR = Path.home() / "Desktop" / "Finalized Shorts"  # OWNER 2026-11-28: every new short goes here too
+PROJECTS_DIR = Path.home() / "Desktop" / "LinkedIn Project Shorts"  # OWNER 2026-11-30: LinkedIn project shorts go here instead
+LESSONS_DIR = Path.home() / "Desktop" / "Educational Shorts"  # OWNER 2026-12-04: the "Explain a topic" tab's shorts
 UI_FILE = Path(__file__).with_name("app_ui.html")
 EDGE = [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"), Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe")]
 
@@ -119,6 +123,7 @@ PARTS = [  # (part, name in the app, what it does, needs a model that sees image
     ("drawing", "Drawings", "Draws the icons, maps and diagrams (SVG)", False),
     ("picture", "Picture descriptions", "Describes each picture that Qwen-Image then paints", False),
     ("photo", "Guest photo pick", "Looks at video frames and picks the guest's photo", True),
+    ("reddit", "Reddit posts", "Alfa Studio's Reddit screen: turns your engineering notes into a screen-recording script + Reddit post, under the Reddit rules, and picks the Latest news topics", False),
 ]
 
 
@@ -131,7 +136,7 @@ def app_settings() -> dict:
 
 
 def models_view() -> dict:
-    """The Models tab: which model does each part, and what LM Studio offers (never loads anything)."""
+    """The Models tab: which model does each part, and what LM Studio offers (looking never loads anything)."""
     from pipeline import llm
     from pipeline.config import load_config
 
@@ -187,12 +192,43 @@ def save_models(engines: dict, thinking: bool | None = None, pictures_by: str | 
     return models_view()
 
 
+def agent_view(job_running: bool = False) -> dict:
+    """The Calendar tab's Agent line: which model answers Postiz's Agent, can it answer now, and the other choices."""
+    from pipeline import agent_llm, qwen_gate
+    from pipeline.config import load_config
+
+    cfg = load_config(app_config())
+    view = qwen_gate.check(cfg, job_running=job_running)
+    cx = codex_view(cfg)
+    choices = [{"id": "qwen", "name": "Qwen 3.8 (LM Studio, on this PC)"}, {"id": "claude", "name": "Claude Opus"},
+               {"id": "claude:sonnet", "name": "Claude Sonnet"},
+               {"id": "codex", "name": "Codex (its default model)" + ("" if cx.get("signed_in") else ": not signed in")}]  # fmt: skip
+    choices += [{"id": "codex:" + m["id"], "name": "Codex: " + m["name"]} for m in cx.get("models", [])]
+    eng = cfg.social.agent_engine
+    if eng not in {c["id"] for c in choices}:
+        choices.append({"id": eng, "name": agent_llm.label(eng)})
+    return {**view, "engine": eng, "label": agent_llm.label(eng), "choices": choices}
+
+
+def save_agent_engine(engine: str, job_running: bool = False) -> dict:
+    """The owner's pick for the Agent's model (checked by the config loader before it is kept)."""
+    from pipeline.config import SocialCfg
+
+    SocialCfg(agent_engine=str(engine))  # raises on a bad value
+    st = app_settings()
+    st["agent_engine"] = str(engine).strip()
+    f = ROOT / APP_RUNS / SETTINGS
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    return agent_view(job_running)
+
+
 JOB_PARTS = {"analyze": ["analyze"], "script": ["script"], "video": ["design", "drawing", "picture", "photo"],
-             "all": ["script", "design", "drawing", "picture", "photo"]}
+             "all": ["script", "design", "drawing", "picture", "photo"], "reddit": ["reddit"]}
 
 
 def local_model_problem(step: str) -> str | None:
-    """Before a job: every LM Studio model it will use must be loaded (the pipeline never loads one itself)."""
+    """Before a job: every LM Studio model it will use must be in LM Studio (it is loaded when the job needs it)."""
     from pipeline import llm
     from pipeline.config import load_config
     from pipeline.errors import PipelineError
@@ -214,9 +250,17 @@ def local_model_problem(step: str) -> str | None:
     models = {m["id"]: m.get("state") for m in llm.lmstudio_models(cfg.llm.local.base_url)}
     if not models:
         return "LM Studio is not answering at " + cfg.llm.local.base_url + ". Start it (or switch those parts to Claude in the Models tab)."
+    missing = sorted(m for m in wanted if m not in models)
+    if missing:
+        return f"LM Studio has no model {', '.join(missing)} any more. Pick another model in the Models tab."
     off = sorted(m for m in wanted if models.get(m) != "loaded")
-    if off:
-        return f"Load {', '.join(off)} in LM Studio first (the app never loads or unloads models), or pick another model in the Models tab."
+    if off and not cfg.llm.local.auto_load:
+        return f"Load {', '.join(off)} in LM Studio first (auto-load is off), or pick another model in the Models tab."
+    if off:  # OWNER 2026-12-07: picking it turns it on: the job loads it when it needs it (pipeline/lmturn.py)
+        from pipeline import lmturn
+
+        if not lmturn.lms_exe():
+            return "LM Studio's `lms` command is missing, so the app can't turn the model on: load it in LM Studio by hand."
     return None
 
 
@@ -232,6 +276,8 @@ def app_config() -> Path:
     data["select"]["extra_moments"] = []
     st = app_settings()
     data.setdefault("llm", {}).update({f"{p}_engine": e for p, e in st.get("engines", {}).items()})
+    if st.get("agent_engine"):  # the Postiz Agent's model, picked in the Calendar tab or with @claude / @codex / @qwen
+        data.setdefault("social", {})["agent_engine"] = st["agent_engine"]
     by = st.get("pictures_by", "qwen")  # "qwen" = Qwen-Image paints them; a model id = that model draws them (no GPU)
     if by != "qwen":
         data.setdefault("house", {})["pictures"] = "claude"
@@ -275,8 +321,146 @@ def short_file_name(root: str, vid: str, sid: str) -> str:
     """Downloads/Shorts file name of one short: '<short title> - s02 (<video id>).mp4' (the main pipeline's: 's02.mp4')."""
     if root != APP_RUNS:
         return f"{sid}.mp4"
-    t = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ,.'()&-]+", " ", short_title(ROOT / root / vid, sid) or "")).strip()[:60].strip(" .")
+    t = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ,.'()&%-]+", " ", short_title(ROOT / root / vid, sid) or "")).strip()[:60].strip(" .")
     return f"{t + ' - ' if t else ''}{sid} ({vid}).mp4"
+
+
+def final_dir(root: str, vid: str) -> Path:
+    """The Desktop folder a finished short goes to: LinkedIn project shorts have their own, every other short Finalized Shorts."""
+    from pipeline import project
+
+    d = ROOT / root / vid
+    return LESSONS_DIR if project.is_lesson(d) else PROJECTS_DIR if (d / "project.json").exists() else APPROVED_DIR
+
+
+PENDING = "pending_final.json"  # OWNER 2026-12-07: made videos waiting for the owner's Keep / Discard
+
+
+def _pending_file() -> Path:
+    return ROOT / APP_RUNS / PENDING
+
+
+def pending() -> dict:
+    """{file name: {"final", "video", "sids", "at", "calendar"}}: videos made but not yet kept or discarded."""
+    try:
+        return json.loads(_pending_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_pending(d: dict) -> None:
+    f = _pending_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+
+
+_PENDING_LOCK = threading.Lock()
+
+
+def hold(name: str, final: Path, video: str = "", sids: list[str] | None = None, calendar: bool = False) -> None:
+    with _PENDING_LOCK:
+        d = pending()
+        d[name] = {"final": str(final), "video": video, "sids": sids or [], "at": time.time(), "calendar": calendar}
+        _save_pending(d)
+
+
+def keep_video(name: str) -> dict:
+    """"Keep": the made video goes into its Desktop folder (Finalized / Educational / LinkedIn Project Shorts), where the
+    content calendar's Videos screen (review, approval, calendar) picks it up."""
+    with _PENDING_LOCK:
+        d = pending()
+        e = d.get(name)
+        if not e:
+            raise ValueError("that video is not waiting for your OK (already kept or discarded?)")
+        src = SHORTS_DIR / name
+        if not src.exists():
+            raise ValueError(f"{name} is not in Downloads\\Shorts any more")
+        final = Path(e["final"])
+        final.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, final / name)
+        del d[name]
+        _save_pending(d)
+    msg = f"Saved to {final.name}"
+    if e.get("calendar") and auto_calendar_on():  # a LinkedIn project short with "add every new one" switched on
+        job = types.SimpleNamespace(video_id=e["video"], calendar="")
+        threading.Thread(target=to_calendar, args=(job, e["sids"]), daemon=True).start()
+        msg += "; adding it to the calendar"
+    return {"kept": name, "folder": str(final), "message": msg}
+
+
+def discard_video(name: str) -> dict:
+    """"Discard": the made video is thrown away (its Downloads\\Shorts copy); it never reaches the Desktop folder or the
+    calendar. The run's own files stay, so the short can still be edited or made again."""
+    with _PENDING_LOCK:
+        d = pending()
+        if name not in d:
+            raise ValueError("that video is not waiting for your OK (already kept or discarded?)")
+        del d[name]
+        _save_pending(d)
+        (SHORTS_DIR / name).unlink(missing_ok=True)
+    lf = ROOT / APP_RUNS / LAST_OUTPUTS
+    if lf.exists():
+        try:
+            last = json.loads(lf.read_text(encoding="utf-8"))
+            last["names"] = [n for n in last.get("names", []) if n != name]
+            lf.write_text(json.dumps(last), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+    return {"discarded": name}
+
+
+def deliver(mp4: Path, name: str, final: Path | None = None, *, ask: bool = False, video: str = "", sids: list[str] | None = None,
+            calendar: bool = False) -> Path:  # fmt: skip
+    """Copy a finished short to Downloads/Shorts (the app's library) and to its Desktop folder (`final`, default
+    Finalized Shorts). The Desktop copy is best effort: a locked or missing Desktop never fails a finished job.
+    ask (OWNER 2026-12-07, "it should ask us before saving it as a finalized product"): the Desktop copy waits for the
+    owner's Keep (`keep_video`) or Discard (`discard_video`) in the app."""
+    SHORTS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = SHORTS_DIR / name
+    shutil.copy2(mp4, dest)
+    if ask:
+        hold(name, final or APPROVED_DIR, video, sids, calendar)
+        return dest
+    try:
+        final = final or APPROVED_DIR
+        final.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(mp4, final / name)
+    except OSError:
+        pass
+    return dest
+
+
+def auto_calendar_on() -> bool:
+    """Calendar tab switch "Add every new LinkedIn project short to the calendar". OWNER 2026-12-04: every short goes in
+    only after the supervisor approves it (pipeline/approvals.py, the gallery), so this is OFF unless switched on."""
+    st = app_settings()
+    return bool(st.get("auto_calendar", False))
+
+
+def to_calendar(job, sids: list[str], send=None) -> None:
+    """OWNER 2026-12-02: a newly made short goes into the Postiz calendar by itself (texts written by Claude, a DRAFT
+    per default platform at its best US time). Runs after the job is done; never fails it. Result in job.calendar."""
+    from pipeline import social
+    from pipeline.config import load_config
+    from pipeline.errors import PipelineError
+
+    try:
+        if not auto_calendar_on():
+            job.calendar = "Not added to the calendar yet (automatic adding is off): it goes in when it is approved in Alfa Studio > Videos"
+            return
+        cfg = load_config(app_config())
+    except (PipelineError, OSError, ValueError) as e:
+        job.calendar = f"Not added to the calendar: {str(e)[:200]}"
+        return
+    lines = []
+    for sid in sids:
+        job.calendar = f"Writing the posts and adding {sid} to the calendar…"
+        try:
+            lines.append((send or social.auto_send)(cfg, job.video_id, sid, root=ROOT))
+        except (social.CalendarError, PipelineError, OSError, ValueError) as e:
+            job.calendar = f"Not added to the calendar: {str(e)[:300]}. Approve it in Alfa Studio > Videos to add it."
+            return
+    job.calendar = "In the calendar as drafts: " + "; ".join(lines)
 
 
 def safe_name(title: str, vid: str) -> str:
@@ -342,7 +526,12 @@ class Job:
     n_shorts: int = 1  # a "new" job makes the shorts the owner ticked
     only: list | None = None  # ... these short ids
     kind: str = "new"  # analyze (01-04, then the owner decides) | new (05-09) | edit | colours
+    calendar: str = ""  # OWNER 2026-12-02: what happened when the new short was added to the Postiz calendar
     mp4: Path | None = None  # where the finished video appears (default: <run>/out/<short>.mp4)
+    names: dict = field(default_factory=dict)  # step id -> the name shown for it (a LinkedIn project reads files, not a video)
+    target: dict | None = None  # vedit / vremake (the supervisor's edit in Postiz > Videos): video_edit.target() of the video
+    by: str = ""  # ... who asked for it
+    what: str = ""  # ... and what it was, in words
 
     def feed(self, line: str) -> None:
         """Update the job from one pipeline.log line."""
@@ -356,7 +545,7 @@ class Job:
             elif state == "running":
                 self.stages[sid] = {"state": "running", "t0": time.time()}
                 self.current = sid
-                self.detail = dict(STAGES).get(sid, sid)
+                self.detail = self.names.get(sid) or dict(STAGES).get(sid, sid)
             elif state == "cached":
                 self.stages[sid] = {"state": "cached", "seconds": 0}
             else:
@@ -398,9 +587,9 @@ class Job:
         done_s = sum(s.get("seconds", 0) for s in self.stages.values())
         steps = [{"id": sid, "name": name, **{k: v for k, v in self.stages.get(sid, {"state": "waiting"}).items() if k != "t0"},
                   **({"running_s": round(in_stage)} if sid == self.current and cur.get("state") == "running" else {})}
-                 for sid, name in STAGES if not self.stage_ids or sid in self.stage_ids]  # fmt: skip
+                 for sid, name in ((i, self.names.get(i, n)) for i, n in STAGES) if not self.stage_ids or sid in self.stage_ids]  # fmt: skip
         return {"kind": self.kind, "short_id": self.short_id, "url": self.url, "video_id": self.video_id, "title": self.title, "status": self.status, "current": self.current,
-                "detail": self.detail, "pictures": self.pictures, "elapsed_s": round(elapsed), "eta_s": round(left),
+                "detail": self.detail, "calendar": self.calendar, "pictures": self.pictures, "elapsed_s": round(elapsed), "eta_s": round(left),
                 "progress": round(100 * (elapsed / (elapsed + left)) if self.status == "running" and elapsed + left > 0 else (100 if self.status == "done" else 0), 1),
                 "steps": steps, "finished": self.finished, "output": self.output, "error": self.error, "log": list(self.log), "stage_seconds": round(done_s)}  # fmt: skip
 
@@ -456,13 +645,52 @@ class Studio:
                 f.unlink(missing_ok=True)
             cfg = app_config()
             url = json.loads((d / "request.json").read_text(encoding="utf-8")).get("url", vid)
-            job = Job(url=url, video_id=vid, kind="analyze", stage_ids=["03", "04"], detail="Claude is re-reading the transcript with your notes")
+            from pipeline import project
+
+            lesson = project.is_lesson(d)  # a lesson: the notes change the teaching notes too (stage 01)
+            first = "01" if lesson else "03"
+            job = Job(url=url, video_id=vid, kind="analyze", stage_ids=ANALYZE_STAGES if lesson else ["03", "04"],
+                      detail="Claude is rewriting the lesson with your notes" if lesson else "Claude is re-reading the transcript with your notes",
+                      names=step_names(vid))  # fmt: skip
             job._read_meta()
             log_path = d / "pipeline.log"
             offset = log_path.stat().st_size if log_path.exists() else 0
             out = ROOT / APP_RUNS / f"{vid}.reanalyze.console.txt"
             env = {**os.environ, "COLUMNS": "200", "PYTHONIOENCODING": "utf-8"}
-            job.proc = subprocess.Popen([PY, "-m", "pipeline", "run", "--video", vid, "--from-stage", "03", "--until", "04", "--config", str(cfg)],
+            job.proc = subprocess.Popen([PY, "-m", "pipeline", "run", "--video", vid, "--from-stage", first, "--until", "04", "--config", str(cfg)],
+                                        cwd=str(ROOT), env=env, stdout=out.open("w", encoding="utf-8"), stderr=subprocess.STDOUT,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # fmt: skip
+            self.job = job
+        threading.Thread(target=self._follow, args=(job, log_path, offset), daemon=True).start()
+        return 200, job.view()
+
+    def start_project(self, pid: str) -> tuple[int, dict]:
+        """A LinkedIn project short, step 1: read the owner's files, Claude writes the project brief and picks the angle
+        (stages 01-04 of runs_app/<pid>, made by /api/project/create + uploads). Then the same brief and Make flow as a video."""
+        from pipeline import project
+
+        d = ROOT / APP_RUNS / pid
+        if not re.fullmatch(r"pj[0-9a-f]{9}", pid or "") or not project.is_project_dir(d):
+            return 400, {"error": "Create the project first."}
+        with self.lock:
+            if self.job and self.job.status == "running":
+                return 409, {"error": "Something is already being made. Wait for it, or press Stop."}
+            if other_pipeline_running():
+                return 409, {"error": "Another pipeline run is going right now (started outside the app). Try again when it has finished."}
+            if problem := local_model_problem("analyze"):
+                return 409, {"error": problem}
+            cfg = app_config()
+            info = project.load_info(d)
+            lesson = info.kind == "lesson"
+            job = Job(url=f"project:{pid}", video_id=pid, kind="analyze", stage_ids=ANALYZE_STAGES,
+                      detail="Reading the news articles" if info.news else "Writing the lesson notes" if lesson else "Reading your files",
+                      names=NEWS_STEPS if info.news else LESSON_STEPS if lesson else PROJECT_STEPS,
+                      title=info.name)  # fmt: skip
+            log_path = d / "pipeline.log"
+            offset = log_path.stat().st_size if log_path.exists() else 0
+            out = ROOT / APP_RUNS / f"{pid}.console.txt"
+            env = {**os.environ, "COLUMNS": "200", "PYTHONIOENCODING": "utf-8"}
+            job.proc = subprocess.Popen([PY, "-m", "pipeline", "run", "--video", pid, "--until", ANALYZE_STAGES[-1], "--config", str(cfg)],
                                         cwd=str(ROOT), env=env, stdout=out.open("w", encoding="utf-8"), stderr=subprocess.STDOUT,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # fmt: skip
             self.job = job
@@ -496,7 +724,7 @@ class Studio:
             url = json.loads((ROOT / APP_RUNS / vid / "request.json").read_text(encoding="utf-8")).get("url", vid)
             job = Job(url=url, video_id=vid, kind="script" if step == "script" else "new", stage_ids=stage_ids,
                       detail="Writing the scripts" if step != "video" else "Voicing your scripts")  # fmt: skip
-            job.n_shorts, job.only = len(wanted), wanted
+            job.n_shorts, job.only, job.names = len(wanted), wanted, step_names(vid)
             write_design_choice(vid, wanted, design)
             job._read_meta()
             log_path = ROOT / APP_RUNS / vid / "pipeline.log"
@@ -580,6 +808,81 @@ class Studio:
         threading.Thread(target=self._follow, args=(job, log_path, offset), daemon=True).start()
         return 200, job.view()
 
+    def busy(self) -> str | None:
+        """Why nothing new can start now (None = free)."""
+        if self.job and self.job.status == "running":
+            return f"Shorts Studio is busy ({self.job.detail or self.job.kind}); try again when it has finished"
+        if other_pipeline_running():
+            return "another pipeline run is using this PC right now; try again when it has finished"
+        return None
+
+    def start_vedit(self, t: dict, *, remake: bool = False, by: str = "", what: str = "") -> tuple[int, dict]:
+        """OWNER 2026-12-04: the supervisor's edit from Postiz > Videos (pipeline/video_edit.py). remake=False: the saved
+        design + edits re-rendered (`pipeline video-edit`, ~1-2 min, no GPU); remake=True: the spoken words changed, so
+        stages 06-09 run for this short (new voice + scenes, same look). Either way the result replaces the file in its
+        Desktop folder and goes into the video's calendar drafts (approvals.swap_video)."""
+        root = t["run"].parent.name
+        vid, sid = t["video"], t["sid"]
+        with self.lock:
+            why = self.busy()
+            if why:
+                return 409, {"error": f"Your edits are saved, but {why}."}
+            cfg = app_config() if root == APP_RUNS else ROOT / "config.yaml"
+            stages = ["06", "07", "08", "09"] if remake else ["08"]
+            job = Job(url=f"video edit {sid}", video_id=vid, run_root=root, short_id=sid, stage_ids=stages, kind="vremake" if remake else "vedit",
+                      detail="Remaking with the new words" if remake else "Rendering your edits", target=t, by=by, what=what,
+                      mp4=t["run"] / "out" / f"{sid}.mp4" if remake else t["hd"] / "edited.mp4")  # fmt: skip
+            job._read_meta()
+            if not remake:
+                job.stages["08"], job.current = {"state": "running", "t0": time.time()}, "08"
+            log_path = ROOT / root / vid / "pipeline.log"
+            offset = log_path.stat().st_size if log_path.exists() else 0
+            out = ROOT / APP_RUNS / f"{vid}-{sid}.{job.kind}.console.txt"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            env = {**os.environ, "COLUMNS": "200", "PYTHONIOENCODING": "utf-8"}
+            cmd = ([PY, "-m", "pipeline", "run", "--video", vid, "--from-stage", "06", "--only", sid, "--config", str(cfg)] if remake
+                   else [PY, "-m", "pipeline", "video-edit", "--video", vid, "--short", sid, "--config", str(cfg)])  # fmt: skip
+            job.proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=out.open("w", encoding="utf-8"), stderr=subprocess.STDOUT,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # fmt: skip
+            self.job = job
+        threading.Thread(target=self._follow, args=(job, log_path, offset), daemon=True).start()
+        return 200, job.view()
+
+    def _finish_vedit(self, job: Job) -> None:
+        from pipeline import approvals, video_edit
+        from pipeline.config import load_config
+
+        t = job.target
+        ok = job.proc.returncode == 0 and job.mp4 and job.mp4.exists() and job.mp4.stat().st_mtime >= job.started - 2
+        if not ok:
+            job.status, job.detail = "failed", "Failed"
+            job.error = job.error or f"the edit could not be rendered (code {job.proc.returncode}); see the console file in {APP_RUNS}/"
+            video_edit.log_edit(t["id"], job.what, job.by, "failed")
+            return
+        if job.kind == "vedit":
+            job.stages["08"] = {"state": "done", "seconds": round(time.time() - job.started, 1)}
+        try:
+            video_edit.deliver(t, job.mp4)
+        except OSError as e:
+            job.status, job.detail, job.error = "failed", "Failed", f"the video could not be replaced in its folder: {e}"
+            video_edit.log_edit(t["id"], job.what, job.by, "failed")
+            return
+        job.output, job.status, job.detail = t["name"], "done", "Done: the edited video is in its folder"
+        video_edit.log_edit(t["id"], job.what, job.by, "done")
+        try:  # OWNER 2026-12-08: a video fixed after "Needs changes" / "Rejected" goes back to "Under review"
+            approvals.reopen(load_config(app_config()), t["id"], job.what or "edited", job.by or "Shorts Studio")
+        except Exception as e:  # noqa: BLE001  (the fixed video is in its folder either way: say why it stayed)
+            video_edit.log_edit(t["id"], "could not move back to Under review", job.by, "failed", note=str(e)[:300])
+        job.calendar = "Swapping the video in its calendar drafts…"
+
+        def swap() -> None:
+            try:
+                job.calendar = approvals.swap_video(load_config(app_config()), t["id"])["message"]
+            except Exception as e:  # noqa: BLE001  (the video is in its folder either way)
+                job.calendar = f"The calendar drafts still have the old video: {str(e)[:200]}"
+
+        threading.Thread(target=swap, daemon=True).start()
+
     def _follow(self, job: Job, log_path: Path, offset: int) -> None:
         buf = ""
         while True:
@@ -598,6 +901,9 @@ class Studio:
             time.sleep(0.5)
         job.finished = time.time()
         if job.status == "stopped":
+            return
+        if job.kind in ("vedit", "vremake"):
+            self._finish_vedit(job)
             return
         if job.kind == "analyze":
             ok = job.proc.returncode == 0 and (ROOT / job.run_root / job.video_id / "selection.json").exists()
@@ -619,25 +925,30 @@ class Studio:
             made = [sid for sid in sids if (not job.only or sid in job.only) and (d / "out" / f"{sid}.mp4").exists()]
             if made:
                 job._read_meta()
-                SHORTS_DIR.mkdir(parents=True, exist_ok=True)
-                names = []
-                for sid in made:
-                    dest = SHORTS_DIR / short_file_name(job.run_root, job.video_id, sid)
-                    shutil.copy2(d / "out" / f"{sid}.mp4", dest)
-                    names.append(dest.name)
+                final = final_dir(job.run_root, job.video_id)
+                # OWNER 2026-11-30: one video per short, nothing else (a project's LinkedIn post stays in the app, out/<sid>.linkedin.txt)
+                # OWNER 2026-12-07: nothing reaches the Desktop folder (and so the calendar) until the owner presses Keep
+                ask = job.run_root == APP_RUNS
+                names = [deliver(d / "out" / f"{sid}.mp4", short_file_name(job.run_root, job.video_id, sid), final, ask=ask,
+                                 video=job.video_id, sids=[sid], calendar=final == PROJECTS_DIR).name for sid in made]  # fmt: skip
                 job.output, job.status = names[0], "done"
                 remember_new(names)
                 job.detail = "Done" if len(names) == 1 else f"Done: {len(names)} shorts in Downloads\\Shorts"
+                if ask:
+                    job.calendar = f"Watch it, then Keep it (saved to {final.name}, then reviewed and put in the calendar) or Discard it"
                 return
         mp4 = job.mp4 or ROOT / job.run_root / job.video_id / "out" / f"{job.short_id}.mp4"
         if job.kind == "colours" and job.proc.returncode == 0:
             job.stages["08"] = {"state": "done", "seconds": round(time.time() - job.started, 1)}
         if job.proc.returncode == 0 and mp4.exists():
             job._read_meta()
-            SHORTS_DIR.mkdir(parents=True, exist_ok=True)
-            dest = SHORTS_DIR / (job.dest or short_file_name(job.run_root, job.video_id, job.short_id))
-            shutil.copy2(mp4, dest)
+            final = final_dir(job.run_root, job.video_id)
+            ask = job.run_root == APP_RUNS  # OWNER 2026-12-07: a re-made / re-coloured short waits for Keep too
+            dest = deliver(mp4, job.dest or short_file_name(job.run_root, job.video_id, job.short_id), final, ask=ask,
+                           video=job.video_id, sids=[job.short_id])  # fmt: skip
             job.output, job.status, job.detail = dest.name, "done", "Done"
+            if ask:
+                job.calendar = f"Watch it, then Keep it (saved to {final.name}) or Discard it"
             remember_new([dest.name])
         else:
             job.status = "failed"
@@ -664,6 +975,18 @@ class Studio:
 
 
 ANALYZE_STAGES, MAKE_STAGES = ["01", "02", "03", "04"], ["05", "06", "07", "08", "09"]
+PROJECT_STEPS = {"01": "Read your files", "02": "Number the paragraphs", "03": "Project brief", "04": "Pick the angle",
+                 "08": "Render 9:16 + 4:5"}  # fmt: skip  (a LinkedIn project short's step names)
+LESSON_STEPS = {"01": "Write the lesson notes", "02": "Number the paragraphs", "03": "Lesson brief", "04": "Pick the angle",
+                "07": "Design + doodles", "08": "Render 9:16"}  # fmt: skip  (an educational short's step names)
+NEWS_STEPS = {**LESSON_STEPS, "01": "Read the news articles", "03": "News brief", "07": "Design + pictures"}  # a news short (OWNER 2026-12-07)
+
+
+def step_names(vid: str) -> dict:
+    from pipeline import project
+
+    d = ROOT / APP_RUNS / vid
+    return NEWS_STEPS if project.is_news(d) else LESSON_STEPS if project.is_lesson(d) else PROJECT_STEPS if project.is_project_dir(d) else {}
 
 
 def ensure_topics(job) -> None:
@@ -838,7 +1161,8 @@ def _lint(vid: str, script: dict) -> dict:
 
     sel = json.loads((ROOT / APP_RUNS / vid / "selection.json").read_text(encoding="utf-8"))
     ctx = next((s.get("context_text", "") for s in sel.get("shorts", []) if s["short_id"] == script["short_id"]), "")
-    lint = lint_script(Script.model_validate(script), load_config(app_config()), ctx)
+    is_doc = sel.get("source", {}).get("url", "").startswith("project:")
+    lint = lint_script(Script.model_validate(script), load_config(app_config()), ctx, is_doc)
     return {"words": lint.word_count, "seconds": lint.seconds_est, "errors": lint.errors, "warnings": lint.warnings}
 
 
@@ -854,12 +1178,13 @@ def script_view(vid: str) -> dict:
         mp4 = ROOT / APP_RUNS / vid / "out" / f"{sid}.mp4"
         pending = not mp4.exists() or rec[sid].get("at", 0) > mp4.stat().st_mtime  # written or edited after its last video
         out.append({"short_id": sid, "pending": pending, "title": s["title"], "hook": s["hook"], "hook_options": hooks, "body": s["body"], "payoff": s["payoff"],
+                    "caption": s.get("caption", ""), "hashtags": s.get("hashtags", []),
                     "cta": s.get("cta") or "", "edited": {k: s.get(k) for k in EDITABLE} != {k: claude.get(k) for k in EDITABLE},
                     "lint": _lint(vid, s)})  # fmt: skip
     return {"scripts": sorted(out, key=lambda x: x["short_id"])}
 
 
-EDITABLE = ("title", "hook", "body", "payoff", "cta")
+EDITABLE = ("title", "hook", "body", "payoff", "cta", "caption", "hashtags")  # caption + hashtags: the LinkedIn post
 
 
 def save_script(vid: str, sid: str, fields: dict) -> dict:
@@ -881,6 +1206,11 @@ def save_script(vid: str, sid: str, fields: dict) -> dict:
         if s["short_id"] == sid:
             new = {**s, "title": clean(fields["title"]), "hook": clean(fields["hook"]), "body": body, "payoff": clean(fields["payoff"]),
                    "cta": clean(fields.get("cta")) or None}  # fmt: skip
+            if "caption" in fields:  # the LinkedIn post of a project short (line breaks kept)
+                new["caption"] = str(fields.get("caption") or "").replace("\r\n", "\n").strip()[:3000]
+            if isinstance(fields.get("hashtags"), list):
+                new["hashtags"] = [t if t.startswith("#") else "#" + t for t in (re.sub(r"[^\w#]", "", str(x)) for x in fields["hashtags"]) if t.strip("#")][:8]
+            spoken_changed = any(new[k] != s[k] for k in ("title", "hook", "body", "payoff", "cta"))
             Script.model_validate(new)
             data["scripts"][i] = new
             lint = _lint(vid, new)
@@ -891,8 +1221,14 @@ def save_script(vid: str, sid: str, fields: dict) -> dict:
             tmp.replace(p)
             f = ROOT / APP_RUNS / vid / SCRIPT_CHECK
             rec = json.loads(f.read_text(encoding="utf-8"))
-            rec[sid]["at"] = time.time()  # edited after its last video: the page ticks it to be made again
+            if spoken_changed:  # only the post edited: the video stays as it is
+                rec[sid]["at"] = time.time()  # edited after its last video: the page ticks it to be made again
             f.write_text(json.dumps(rec, indent=1, ensure_ascii=False), encoding="utf-8")
+            post = ROOT / APP_RUNS / vid / "out" / f"{sid}.linkedin.txt"
+            if post.exists():  # the post next to a made video follows the edit at once (stage 09 writes it the same way)
+                from pipeline.stages.publish import linkedin_post
+
+                post.write_text(linkedin_post(Script.model_validate(new)), encoding="utf-8")
             return lint
     raise ValueError("no such short")
 
@@ -906,10 +1242,13 @@ def revert_script(vid: str, sid: str) -> dict:
 
 
 def analysed_videos() -> list[dict]:
-    """Every video analysed in the app, newest first (to open its brief again)."""
+    """Every video analysed in the app, newest first (to open its brief again). LinkedIn projects are listed on their
+    own tab (projects_list)."""
     out = []
     for f in (ROOT / APP_RUNS).glob("*/analysis.json"):
         d = f.parent
+        if (d / "project.json").exists():
+            continue
         try:
             meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -917,6 +1256,84 @@ def analysed_videos() -> list[dict]:
         out.append({"video_id": d.name, "title": meta.get("title") or d.name, "channel": meta.get("channel"), "mtime": f.stat().st_mtime,
                     "analysed": time.strftime("%d %b %H:%M", time.localtime(f.stat().st_mtime))})  # fmt: skip
     return sorted(out, key=lambda x: -x["mtime"])
+
+
+# ---------------------------------------------------------------- LinkedIn project shorts (pipeline/project.py)
+
+PROJECT_UPLOAD_MB = 60
+
+
+def create_project(data: dict) -> dict:
+    """/api/project/create: the project's name, who tells it, the audience, links, pasted text and the owner's notes.
+    Files come after it, one /api/project/upload each; then /api/project/analyse."""
+    from pipeline import project
+
+    links = data.get("links") or []
+    if isinstance(links, str):
+        links = re.split(r"[\s,]+", links)
+    pid = project.create(ROOT / APP_RUNS, str(data.get("name", "")), perspective=str(data.get("perspective", "we")),
+                         audience=str(data.get("audience", "")), links=[str(x) for x in links], text=str(data.get("text", ""))[:200_000],
+                         kind="lesson" if data.get("kind") == "lesson" else "project", level=str(data.get("level", "beginner")),
+                         news=bool(data.get("news")), art_style=str(data.get("art_style") or "auto"))  # fmt: skip
+    notes = str(data.get("notes", "")).strip()[:3000]
+    if notes:
+        (ROOT / APP_RUNS / pid / "owner_notes.txt").write_text(notes, encoding="utf-8")
+    return {"project": pid}
+
+
+def save_project_upload(pid: str, name: str, raw: bytes) -> dict:
+    from pipeline import project
+
+    d = ROOT / APP_RUNS / pid
+    if not re.fullmatch(r"pj[0-9a-f]{9}", pid or "") or not project.is_project_dir(d):
+        raise ValueError("unknown project")
+    fname = project.safe_name(name)
+    if Path(fname).suffix.lower() not in project.DOC_EXT | project.IMAGE_EXT:
+        raise ValueError(f"{name}: use PDF, Word (.docx), Markdown, text, HTML or a PNG/JPG/WEBP picture")
+    if len(raw) > PROJECT_UPLOAD_MB * 1_000_000:
+        raise ValueError(f"{name} is larger than {PROJECT_UPLOAD_MB} MB")
+    (d / project.SOURCES / fname).write_bytes(raw)
+    return {"file": fname}
+
+
+def projects_list(kind: str = "project") -> list[dict]:
+    """Every LinkedIn project (kind "project") or educational lesson (kind "lesson") made in the app, newest first, with
+    how far it got."""
+    from pipeline import project
+
+    out = []
+    for f in (ROOT / APP_RUNS).glob("pj*/project.json"):
+        d = f.parent
+        try:
+            info = project.load_info(d)
+        except (OSError, ValueError):
+            continue
+        if info.kind != kind:
+            continue
+        made = sorted(x.name for x in (d / "out").glob("s*.mp4") if "." not in x.stem) if (d / "out").exists() else []
+        state = "made" if made else "analysed" if (d / "analysis.json").exists() else "new"
+        out.append({"project": d.name, "name": info.name, "created": info.created, "state": state, "mtime": f.stat().st_mtime, "level": "news" if info.news else info.level,
+                    "sources": len([x for x in (d / project.SOURCES).iterdir()]) if (d / project.SOURCES).exists() else 0})  # fmt: skip
+    return sorted(out, key=lambda x: -x["mtime"])
+
+
+def project_view(d: Path) -> dict | None:
+    """The brief's project part: who tells it, the sources Claude read, the pictures, and any file it could not read."""
+    from pipeline import project
+
+    if not project.is_project_dir(d):
+        return None
+    info = project.load_info(d)
+    doc = json.loads((d / project.DOCUMENT).read_text(encoding="utf-8")) if (d / project.DOCUMENT).exists() else {}
+    paras = doc.get("paragraphs", [])
+    sources: dict[str, int] = {}
+    for it in paras:
+        sources[it["source"]] = sources.get(it["source"], 0) + len(it["text"].split())
+    out_d = d / "out"
+    posts = {f.name.split(".")[0]: f.read_text(encoding="utf-8") for f in out_d.glob("s*.linkedin.txt")} if out_d.exists() else {}
+    return {"name": info.name, "kind": info.kind, "level": info.level, "perspective": info.perspective, "audience": info.audience, "links": info.links,
+            "sources": [{"name": k, "words": v} for k, v in sources.items()], "paragraphs": len(paras),
+            "pictures": [f.name for f in project.images(d)], "problems": doc.get("problems", []), "posts": posts}  # fmt: skip
 
 
 def brief(vid: str) -> dict:
@@ -946,11 +1363,14 @@ def brief(vid: str) -> dict:
     chosen = sh["moment"]["id"] if sh else None
 
     def mom(m: dict) -> dict:
-        return {"id": m["id"], "topic": m["topic"], "claim": m["claim"], "at": _fmt_ts(m["start"]), "hook": m["hook_potential"],
+        return {"id": m["id"], "topic": m["topic"], "claim": m["claim"], "at": ts(m["start"]), "hook": m["hook_potential"],
                 "chosen": m["id"] == chosen, "picked": m["id"] in picked, "made": made_by_moment.get(m["id"], [])}  # fmt: skip
 
+    proj = project_view(d)
+    # a LinkedIn project: places are paragraph numbers of its documents (¶12), not times in an episode
+    ts = (lambda x: f"¶{x:.0f}") if proj else _fmt_ts  # noqa: E731
     groups = topics_mod.group(topics_mod.saved(d, analysis), analysis["moments"])
-    topic_view = [{"name": g["name"], "about": g["about"], "at": f"{_fmt_ts(g['start'])}-{_fmt_ts(g['end'])}" if g["end"] else "",
+    topic_view = [{"name": g["name"], "about": g["about"], "at": f"{ts(g['start'])}-{ts(g['end'])}" if g["end"] else "",
                    "moments": [mom(m) for m in g["moments"]]} for g in groups]  # fmt: skip
     style, exp = template(), expected()
     try:
@@ -970,21 +1390,22 @@ def brief(vid: str) -> dict:
         done = next((x for x in made if x["moment"] == m["id"] and x["files"]), None)
         plan.append({"short_id": s["short_id"], "look": (design_picks.get(s["short_id"]) or {}).get("look_from"),
                      "format": (design_picks.get(s["short_id"]) or {}).get("format"), "topic": topic_of(m), "idea": m["topic"], "claim": m["claim"], "why": m["why_it_matters"], "pitch": pitches.get(m["id"], ""),
-                     "angle": s["angle"], "at": f"{_fmt_ts(m['start'])}-{_fmt_ts(m['end'])}", "made": done["files"][0] if done else None})  # fmt: skip
+                     "angle": s["angle"], "at": f"{ts(m['start'])}-{ts(m['end'])}", "made": done["files"][0] if done else None})  # fmt: skip
     n = max(1, len(plan))
     per = lambda k: exp[k] * n  # noqa: E731
     steps = [(f"Write the script{'s' if n > 1 else ''} (Claude)", exp["05"]), (f"Voice ({voice}, GPU 1)", per("06")),
              ("Design + drawings (Claude) + pictures (Qwen)" if style == "house" else "Design + pictures (Claude + Qwen-Image)", per("07")),
              ("Render (HyperFrames)", per("08")), ("Finish", exp["09"])]  # fmt: skip
     return {
-        "video_id": vid, "title": meta.get("title"), "channel": meta.get("channel"), "duration": _fmt_ts(meta.get("duration_s") or 0),
+        "video_id": vid, "title": meta.get("title"), "channel": meta.get("channel"), "duration": ts(meta.get("duration_s") or 0),
         "transcript": {"engine": ("Whisper large-v3" + (" with speakers" if speakers else "")) if tr["engine"] == "whisperx" else "YouTube captions", "words": words,
                        "speakers": len(speakers), "language": tr.get("language")},
         "summary": analysis.get("summary"),
+        "project": proj,
         "short": None if not sh else {
             "topic": sh["moment"]["topic"], "claim": sh["moment"]["claim"], "why": sh["moment"]["why_it_matters"],
             "quote": sh["moment"]["quote_verbatim"], "speaker": sh["moment"]["speaker"], "angle": sh["angle"], "reason": sh["reason"],
-            "at": f"{_fmt_ts(sh['moment']['start'])}-{_fmt_ts(sh['moment']['end'])}", "standalone": sh["moment"]["standalone"]},
+            "at": f"{ts(sh['moment']['start'])}-{ts(sh['moment']['end'])}", "standalone": sh["moment"]["standalone"]},
         "topics": topic_view,
         "plan": plan,
         "grouped": len(groups) > 1 or bool(groups and groups[0]["end"]),
@@ -1072,7 +1493,9 @@ def list_videos() -> dict:
     files = sorted(SHORTS_DIR.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
     lf = ROOT / APP_RUNS / LAST_OUTPUTS
     latest = set(json.loads(lf.read_text(encoding="utf-8")).get("names", [])) if lf.exists() else set()
-    item = lambda p: {"name": p.name, "mb": round(p.stat().st_size / 1e6, 1), "modified": time.strftime("%d %b %H:%M", time.localtime(p.stat().st_mtime))}  # noqa: E731
+    waiting = pending()
+    item = lambda p: {"name": p.name, "mb": round(p.stat().st_size / 1e6, 1), "modified": time.strftime("%d %b %H:%M", time.localtime(p.stat().st_mtime)),  # noqa: E731
+                      **({"pending": Path(waiting[p.name]["final"]).name} if p.name in waiting else {})}  # fmt: skip
     new = [item(p) for p in files if p.name in latest]
     groups: dict[str, dict] = {}
     main_vids = [d.name for d in (ROOT / "runs").glob("*") if d.is_dir() and re.fullmatch(r"[A-Za-z0-9_-]{11}", d.name)]
@@ -1090,6 +1513,24 @@ def list_videos() -> dict:
     return {"new": new, "groups": ordered}
 
 
+def calendar_view() -> dict:
+    """The Calendar tab: each platform's section (from Postiz) + the finished shorts that can go in."""
+    from pipeline import social
+    from pipeline.config import load_config
+
+    return {"overview": social.overview(load_config(app_config())), "shorts": social.finished_shorts(ROOT), "auto": auto_calendar_on()}
+
+
+def calendar_plan(video: str, sid: str) -> dict:
+    """One short: the text per platform (one Claude call the first time, then cached) + the next best US times."""
+    from pipeline import social
+    from pipeline.config import load_config
+    from pipeline.runner import get_logger
+
+    d = social.run_dir_for(video, ROOT)
+    return social.plan(load_config(app_config()), video, sid, root=ROOT, log=get_logger(d))
+
+
 def make_handler(studio: Studio):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a) -> None:  # quiet console
@@ -1104,12 +1545,187 @@ def make_handler(studio: Studio):
             self.end_headers()
             self.wfile.write(body)
 
+        def _calendar_api(self, method: str, u, body: bytes = b"") -> None:
+            """OWNER 2026-12-03: the Content Calendar's own inbound API (/calendar/v1/*, pipeline/calendar_api.py)."""
+            from pipeline import calendar_api
+            from pipeline.config import load_config
+
+            code, out = calendar_api.handle(load_config(app_config()), method, u.path, parse_qs(u.query), self.headers, body, root=ROOT)
+            self._json(code, out)
+
+        def _review_get(self, u) -> None:
+            """OWNER 2026-12-04: the supervisor's Review screen and the owner's Timeline (pipeline/approvals.py)."""
+            from pipeline import approvals, social
+            from pipeline.config import load_config
+
+            if u.path == "/review":
+                body = (Path(__file__).with_name("review_board.html")).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path == "/api/review/video":
+                try:
+                    self._mp4(approvals.video_path(parse_qs(u.query).get("id", [""])[0], ROOT))
+                except approvals.ReviewError as e:
+                    self._json(404, {"error": str(e)})
+            else:  # /api/review/items
+                views = approvals.items(load_config(app_config()), ROOT)
+                self._json(200, {"items": views, "summary": approvals.summary(views),
+                                 "platforms": {k: v["label"] for k, v in social.PLATFORMS.items()},
+                                 "folders": [f for f, _ in approvals.FOLDERS.values()]})  # fmt: skip
+
+        def _review_post(self, path: str, data: dict) -> None:
+            from pipeline import approvals
+            from pipeline.config import load_config
+
+            cfg = load_config(app_config())
+            iid = str(data.get("id", ""))
+            try:
+                if path == "/api/review/verdict":
+                    out = approvals.review(cfg, iid, str(data.get("verdict", "")), str(data.get("comment", "")), str(data.get("by", "")), root=ROOT)
+                    if out["status"] == "approved" or out["calendar"]["state"] in ("added", "failed"):
+                        if out["status"] == "approved":
+                            out["calendar"] = {"state": "adding", "message": "Writing the captions and adding the drafts…"}
+                        threading.Thread(target=approvals.after_review, args=(cfg, iid, out["status"]), kwargs={"root": ROOT}, daemon=True).start()
+                elif path == "/api/review/calendar":  # try again after a failure
+                    threading.Thread(target=approvals.add_to_calendar, args=(cfg, iid), kwargs={"root": ROOT}, daemon=True).start()
+                    out = {"ok": True}
+                else:  # /api/timeline/posted
+                    out = approvals.set_posted(cfg, iid, str(data.get("platform", "")), bool(data.get("posted")), data.get("at") or None, root=ROOT)
+                self._json(200, out)
+            except approvals.ReviewError as e:
+                self._json(400, {"error": str(e)})
+
+        # The Today tab (pipeline/publish.py): what to post today. OWNER 2026-12-09: the owner posts by hand, nothing
+        # posts by itself; "Mark posted" goes through /api/timeline/posted.
+        def _today_get(self, u) -> None:
+            from pipeline import publish
+            from pipeline.config import load_config
+
+            from pipeline import analytics
+
+            out = publish.today(load_config(app_config()), root=ROOT)
+            # OWNER 2026-12-10 ("add the views to the today tab too"): an old copy of the YouTube numbers is fetched again
+            out["refreshing_views"] = analytics.refresh_later(lambda: load_config(app_config()), root=ROOT) or analytics.busy()
+            self._json(200, out)
+
+        # OWNER 2026-12-09: the one exception to posting by hand: YouTube through its official API, on the owner's click.
+        # Only from this app's own page on this PC (JSON + our Origin): no other website can make this PC post.
+        def _today_post(self, path: str, body: bytes) -> None:
+            from pipeline import approvals, publish, youtube
+            from pipeline.config import load_config
+
+            if not publish.allowed(self.headers.get("Content-Type", ""), self.headers.get("Origin", ""), self.headers.get("Host", "")):
+                self._json(403, {"error": "this only works from Shorts Studio's own Today page on this PC"})
+                return
+            try:
+                data = json.loads(body or b"{}")
+            except ValueError:
+                data = {}
+            try:
+                if path == "/api/today/youtube":
+                    self._json(200, publish.post_youtube(load_config(app_config()), str(data.get("id", "")), root=ROOT))
+                elif path == "/api/today/facebook":  # OWNER 2026-12-10: one video per click, Chrome with the saved sign-in
+                    self._json(200, publish.post_facebook(load_config(app_config()), str(data.get("id", "")), root=ROOT))
+                elif path == "/api/today/reddit":  # OWNER 2026-12-10: one video per click, to the subreddit the owner picked
+                    self._json(200, publish.post_reddit(load_config(app_config()), str(data.get("id", "")), str(data.get("subreddit", "")),
+                                                        root=ROOT, dry=bool(data.get("check"))))
+                elif path == "/api/today/x":  # OWNER 2026-12-10: one video per click, Chrome with the saved sign-in
+                    self._json(200, publish.post_x(load_config(app_config()), str(data.get("id", "")), root=ROOT, dry=bool(data.get("check"))))
+                elif path == "/api/today/youtube/connect":
+                    youtube.client()  # says what is missing in .env
+                    youtube.connect_later(ROOT)
+                    self._json(200, {"ok": True, "message": "Google's sign-in page is opening in your browser on this PC"})
+                else:
+                    self._json(404, {"error": "not found"})
+            except (publish.PublishError, youtube.YouTubeError, approvals.ReviewError, OSError) as e:
+                self._json(400, {"error": str(e)})
+
+        # OWNER 2026-12-07: the Reddit tab (pipeline/reddit.py): engineering notes -> screen-recording script + Reddit
+        # post under the owner's Reddit rules. POSTs only from this app's own page (they spend model time).
+        def _reddit(self, method: str, u, body: bytes = b"") -> None:
+            from pipeline import news, publish, reddit, social
+            from pipeline.config import load_config
+
+            cfg = load_config(app_config())
+            try:
+                if method == "GET":
+                    if u.path == "/api/news":  # OWNER 2026-12-07: "Latest news" inside the Reddit tab (pipeline/news.py)
+                        rec = news.load(ROOT)
+                        self._json(200, {**rec, "stale": news.stale(rec, cfg), "busy": news.busy(), "engine": cfg.llm.engine_for("reddit")})
+                        return
+                    if u.path == "/api/reddit/item":
+                        self._json(200, reddit.load(parse_qs(u.query).get("id", [""])[0], ROOT))
+                        return
+                    try:
+                        nxt = social.labels(social.next_slot(cfg, "reddit", []))
+                    except social.CalendarError:
+                        nxt = None
+                    eng = cfg.llm.engine_for("reddit")
+                    self._json(200, {"items": reddit.items(ROOT), "domains": reddit.DOMAINS, "rules": reddit.rules_text(),
+                                     "engine": eng, "beats": reddit.BEAT_LABEL, "next": nxt})  # fmt: skip
+                    return
+                if not publish.allowed(self.headers.get("Content-Type", ""), self.headers.get("Origin", ""), self.headers.get("Host", "")):
+                    self._json(403, {"error": "this only works from Shorts Studio's own page on this PC"})
+                    return
+                data = json.loads(body or b"{}")
+                if u.path == "/api/news/refresh":
+                    prob = local_model_problem("reddit")
+                    if prob:
+                        self._json(400, {"error": prob})
+                        return
+                    self._json(200, news.refresh(cfg, root=ROOT))
+                elif u.path == "/api/news/make":  # "Make the video": the topic -> a news short project (then /api/project/analyse)
+                    pid = news.make_project(ROOT / APP_RUNS, int(data.get("index", -1)), str(data.get("prompt") or ""),
+                                            str(data.get("art_style") or "auto"), root=ROOT)  # fmt: skip
+                    self._json(200, {"project": pid})
+                elif u.path == "/api/reddit/write":
+                    prob = local_model_problem("reddit")
+                    if prob:
+                        self._json(400, {"error": prob})
+                        return
+                    rec = reddit.write(cfg, data.get("form") or {}, answers=data.get("answers") or [], rid=data.get("id") or None, root=ROOT)
+                    self._json(200, rec)
+                elif u.path == "/api/reddit/calendar":
+                    self._json(200, reddit.to_calendar(cfg, str(data.get("id", "")), str(data.get("title", "")), data.get("media") or [],
+                                                       str(data.get("et", "")), root=ROOT))  # fmt: skip
+                else:
+                    self._json(404, {"error": "not found"})
+            except (reddit.RedditError, news.NewsError, social.CalendarError, ValueError) as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001  (a model that failed: say so, keep the server up)
+                self._json(500, {"error": f"the model did not answer: {str(e)[:300]}"})
+
         def do_GET(self) -> None:  # noqa: N802
             u = urlparse(self.path)
+            if u.path in ("/api/reddit", "/api/reddit/item", "/api/news"):
+                self._reddit("GET", u)
+                return
+            if u.path == "/api/today":
+                self._today_get(u)
+                return
+            if u.path in ("/review", "/api/review/items", "/api/review/video"):
+                self._review_get(u)
+                return
+            if u.path == "/calendar/v1" or u.path.startswith("/calendar/v1/"):
+                self._calendar_api("GET", u)
+                return
             if u.path in ("/", "/index.html"):
                 body = UI_FILE.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path in ("/postiz-nav.js", "/agent-picker"):  # Postiz's left menu > Content, and the Agent's model picker
+                js = u.path.endswith(".js")
+                body = (Path(__file__).with_name("postiz_nav.js" if js else "agent_picker.html")).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8" if js else "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -1121,6 +1737,10 @@ def make_handler(studio: Studio):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif u.path == "/api/customers":  # OWNER 2026-12-09: the customer site at a glance (this PC only: 8765 is never published)
+                from pipeline import customer_app
+
+                self._json(200, customer_app.overview())
             elif u.path == "/api/status":
                 self._json(200, {"job": studio.job.view() if studio.job else None, "gpus": gpu_stats()})
             elif u.path == "/api/videos":
@@ -1148,6 +1768,42 @@ def make_handler(studio: Studio):
                 self.wfile.write(body)
             elif u.path == "/api/analysed":
                 self._json(200, analysed_videos())
+            elif u.path in ("/api/calendar/agent", "/qwen-gate/v1/models"):  # can Qwen 3.8 answer the Postiz Agent now?
+                from pipeline import qwen_gate
+                from pipeline.config import load_config
+
+                if u.path.endswith("/models"):
+                    self._json(200, qwen_gate.models_list(load_config(app_config())))
+                else:
+                    self._json(200, agent_view(bool(studio.job and studio.job.status == "running")))
+            elif u.path == "/api/content/media":  # Postiz's Media library, to pick from in "Add content"
+                from pipeline import social
+                from pipeline.config import load_config
+
+                try:
+                    self._json(200, {"media": social.media_library(social.client(load_config(app_config())))})
+                except social.CalendarError as e:
+                    self._json(400, {"error": str(e)[:400]})
+            elif u.path == "/api/content":  # the Content tab: every post of one platform, with caption, media and fields
+                from pipeline import social
+                from pipeline.config import load_config
+
+                try:
+                    self._json(200, social.content(load_config(app_config()), parse_qs(u.query).get("platform", ["linkedin"])[0]))
+                except social.CalendarError as e:
+                    self._json(400, {"error": str(e)[:400]})
+            elif u.path in ("/api/calendar", "/api/calendar/plan"):
+                from pipeline.errors import PipelineError
+                from pipeline.social import CalendarError
+
+                q = parse_qs(u.query)
+                try:
+                    self._json(200, calendar_view() if u.path == "/api/calendar" else
+                               calendar_plan(q.get("v", [""])[0], q.get("s", [""])[0]))  # fmt: skip
+                except (CalendarError, PipelineError, ValueError, OSError, KeyError) as e:
+                    self._json(400, {"error": str(e)[:400]})
+            elif u.path == "/api/projects":  # ?kind=lesson: the "Explain a topic" tab's lessons
+                self._json(200, projects_list("lesson" if parse_qs(u.query).get("kind", [""])[0] == "lesson" else "project"))
             elif u.path == "/api/brief":
                 try:
                     self._json(200, brief(parse_qs(u.query).get("v", [""])[0]))
@@ -1259,18 +1915,98 @@ def make_handler(studio: Studio):
         def do_POST(self) -> None:  # noqa: N802
             u = urlparse(self.path)
             n = int(self.headers.get("Content-Length") or 0)
+            if u.path.startswith("/calendar/v1/"):
+                self._calendar_api("POST", u, self.rfile.read(n) if n else b"")
+                return
+            if u.path.startswith("/api/today/"):
+                self._today_post(u.path, self.rfile.read(n) if n else b"")
+                return
+            if u.path.startswith("/api/reddit/") or u.path in ("/api/news/refresh", "/api/news/make"):
+                self._reddit("POST", u, self.rfile.read(n) if n else b"")
+                return
             if u.path.startswith("/api/edit/"):
                 self._edit_post(u.path[len("/api/edit/"):], parse_qs(u.query), self.rfile.read(n) if n else b"")
                 return
             if u.path.startswith("/api/colours/"):
                 self._colours_post(u.path[len("/api/colours/"):], self.rfile.read(n) if n else b"")
                 return
+            if u.path.startswith("/qwen-gate/v1/"):  # Postiz's Agent -> local Qwen 3.8 (only when there is room)
+                from pipeline import qwen_gate
+                from pipeline.config import load_config
+
+                from pipeline import agent_llm
+
+                raw = self.rfile.read(n) if n else b""
+                busy = bool(studio.job and studio.job.status == "running")
+                path = u.path[len("/qwen-gate/v1"):]
+                try:  # kept for debugging (local only); "@claude ..." in the chat switches the Agent's model
+                    body = json.loads(raw or b"{}")
+                    keep = agent_llm.last_request_file()
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    keep.write_text(json.dumps({"path": path, "body": body}, indent=1), encoding="utf-8")
+                    pick = agent_llm.switch_in_chat(path, body)
+                    if pick and pick != load_config(app_config()).social.agent_engine:
+                        save_agent_engine(pick, busy)
+                except (ValueError, OSError, AttributeError):
+                    pass
+                code, headers, chunks = qwen_gate.handle(load_config(app_config()), path, raw, job_running=busy)
+                self.send_response(code)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    for c in chunks:
+                        self.wfile.write(c)
+                        self.wfile.flush()
+                except OSError:
+                    pass  # Postiz closed the stream
+                self.close_connection = True
+                return
+            if u.path == "/api/calendar/media":  # raw file bytes, ?name=<file name> -> straight into Postiz's media library
+                from pipeline import social
+                from pipeline.config import load_config
+
+                try:
+                    pz = social.client(load_config(app_config()))
+                    self._json(200, social.upload_media(pz, parse_qs(u.query).get("name", ["file"])[0], self.rfile.read(n) if n else b""))
+                except (social.CalendarError, ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:400]})
+                return
+            if u.path == "/api/project/upload":  # raw file bytes, ?p=<project>&name=<file name>
+                q = parse_qs(u.query)
+                try:
+                    self._json(200, save_project_upload(q.get("p", [""])[0], q.get("name", ["file"])[0], self.rfile.read(n) if n else b""))
+                except (ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:300]})
+                return
             try:
                 data = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 data = {}
+            if self.path in ("/api/review/verdict", "/api/review/calendar", "/api/timeline/posted"):  # OWNER 2026-12-04
+                self._review_post(self.path, data if isinstance(data, dict) else {})
+                return
             if self.path == "/api/generate":  # step 1: download, transcribe, analyse (then the owner reads the brief)
                 self._json(*studio.start(str(data.get("url", ""))))
+            elif self.path == "/api/project/create":  # a LinkedIn project short: name, voice, links, text (files follow)
+                try:
+                    self._json(200, create_project(data))
+                except (ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:300]})
+            elif self.path == "/api/project/analyse":  # read the files, Claude's project brief (then the same brief page)
+                self._json(*studio.start_project(str(data.get("project", ""))))
+            elif self.path in ("/api/final/keep", "/api/final/discard"):  # OWNER 2026-12-07: a made video, Keep or Discard
+                from pipeline import publish
+
+                if not publish.allowed(self.headers.get("Content-Type", ""), self.headers.get("Origin", ""), self.headers.get("Host", "")):
+                    self._json(403, {"error": "this only works from Shorts Studio's own page on this PC"})
+                    return
+                try:
+                    name = Path(str(data.get("name", ""))).name
+                    self._json(200, keep_video(name) if self.path.endswith("keep") else discard_video(name))
+                except (ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:300]})
             elif self.path == "/api/reanalyze":  # the owner's notes -> Claude reads the transcript again, picks again
                 self._json(*studio.reanalyze(str(data.get("video", "")), str(data.get("notes", ""))))
             elif self.path == "/api/make":  # step 2: write the scripts (step "script"), then make the video (step "video")
@@ -1289,6 +2025,50 @@ def make_handler(studio: Studio):
                     self._json(200, {"lint": lint})
                 except (ValueError, KeyError, OSError) as e:
                     self._json(400, {"error": str(e)[:300]})
+            elif self.path == "/api/content/add":  # the Content tab: one draft (a short, pictures, a carousel ...)
+                from pipeline import social
+                from pipeline.config import load_config
+                from pipeline.errors import PipelineError
+
+                try:
+                    self._json(200, {"added": social.add_content(load_config(app_config()), data, root=ROOT)})
+                except (social.CalendarError, PipelineError, ValueError, OSError, KeyError) as e:
+                    self._json(400, {"error": str(e)[:600]})
+            elif self.path == "/api/calendar/auto":  # the owner's switch: new shorts go into the calendar by themselves
+                st = app_settings()
+                st["auto_calendar"] = bool(data.get("on"))
+                f = ROOT / APP_RUNS / SETTINGS
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(st, indent=1), encoding="utf-8")
+                self._json(200, {"auto": auto_calendar_on()})
+            elif self.path == "/api/calendar/agent":  # the owner picks the Postiz Agent's model
+                try:
+                    self._json(200, save_agent_engine(str(data.get("engine", "")), bool(studio.job and studio.job.status == "running")))
+                except ValueError as e:
+                    self._json(400, {"error": str(e)[:300]})
+            elif self.path == "/api/calendar/compose":  # the owner's own post: drafts on the ticked platforms
+                from pipeline import social
+                from pipeline.config import load_config
+
+                try:
+                    posts = [x for x in data.get("posts") or [] if isinstance(x, dict)]
+                    self._json(200, {"added": social.compose(load_config(app_config()), posts, data.get("media") or [], root=ROOT)})
+                except (social.CalendarError, ValueError, OSError, KeyError) as e:
+                    self._json(400, {"error": str(e)[:600]})
+            elif self.path in ("/api/calendar/texts", "/api/calendar/send"):  # drafts only: Postiz never publishes them
+                from pipeline import social
+                from pipeline.config import load_config
+
+                try:
+                    vid, sid = str(data.get("video", "")), str(data.get("short", ""))
+                    if self.path.endswith("texts"):
+                        social.save_texts(vid, sid, data.get("texts") or {}, ROOT)
+                        self._json(200, {"ok": True})
+                    else:
+                        items = [x for x in data.get("items") or [] if isinstance(x, dict)]
+                        self._json(200, {"sent": social.send(load_config(app_config()), vid, sid, items, root=ROOT)})
+                except (social.CalendarError, ValueError, OSError, KeyError) as e:
+                    self._json(400, {"error": str(e)[:400]})
             elif self.path == "/api/stop":
                 self._json(200, studio.stop())
             else:
@@ -1299,6 +2079,9 @@ def make_handler(studio: Studio):
             if not name or Path(name).name != name or p.suffix.lower() != ".mp4" or not p.is_file():
                 self._json(404, {"error": "no such video"})
                 return
+            self._mp4(p)
+
+        def _mp4(self, p: Path) -> None:
             size = p.stat().st_size
             rng = parse_range(self.headers.get("Range"), size)
             start, end = rng if rng else (0, size - 1)
@@ -1349,6 +2132,17 @@ def serve(port: int = 8765) -> None:
     hide_child_consoles()
     studio = Studio()
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(studio))
+    if port == 8765:  # the read-only shorts gallery for the tailnet runs next to the real app server (pipeline/gallery.py)
+        from pipeline import gallery
+
+        gallery.start(studio=studio)
+        # OWNER 2026-12-09: the customer site (logins, Free + Premium, its own queue), 127.0.0.1:customers.port
+        from pipeline import customer_app
+
+        try:
+            customer_app.start(studio=studio)
+        except Exception as e:  # noqa: BLE001 - the owner's app must start even if the customer site can't
+            print(f"customer site not started: {e!r}", flush=True)
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} Shorts Studio server on http://127.0.0.1:{port}/", flush=True)
     try:
         srv.serve_forever()

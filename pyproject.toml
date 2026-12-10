@@ -6,7 +6,9 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.162.0",
     "httpx==0.28.1",
+    "pg8000==1.31.6",
     "pydantic==2.14.1",
+    "pypdf==6.21.3",
     "pyyaml==6.0.3",
     "rich==15.0.0",
     "typer==0.27.3",

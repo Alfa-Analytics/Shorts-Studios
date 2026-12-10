@@ -37,7 +37,7 @@ class SourceInfo(Strict):
 
 class Transcript(Strict):
     source: SourceInfo
-    engine: Literal["whisperx", "youtube"]
+    engine: Literal["whisperx", "youtube", "document"]  # document: a project's files, one segment per paragraph (start = its number)
     language: str
     speaker_roles: dict[str, str] = {}  # raw diarization label -> HOST/GUEST
     segments: list[Segment]

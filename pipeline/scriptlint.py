@@ -53,7 +53,9 @@ class Lint:
     warnings: list[str] = field(default_factory=list)
 
 
-def lint_script(s: Script, cfg: Config, source_text: str) -> Lint:
+def lint_script(s: Script, cfg: Config, source_text: str, project: bool = False) -> Lint:
+    """project: a LinkedIn project short told from the owner's own documents. Reusing their wording is fine there (no
+    originality limit), but every number spoken must be in the documents."""
     sc, sel = cfg.script, cfg.select
     text = spoken_text(s)
     wc = len(words(text))
@@ -94,7 +96,12 @@ def lint_script(s: Script, cfg: Config, source_text: str) -> Lint:
             lint.errors.append(f"verbatim quote is not really in the transcript: {q!r}")
     elif quoted:
         lint.warnings.append("script quotes someone but verbatim_quote is empty")
-    if lint.overlap > sc.max_overlap:
+    if project:
+        known = set(_numbers(source_text))
+        invented = [n for n in dict.fromkeys(_numbers(text)) if n and n not in known]
+        if invented:
+            lint.errors.append(f"number(s) not in the project's documents: {', '.join(invented)}; use only the documents' numbers")
+    elif lint.overlap > sc.max_overlap:
         lint.errors.append(f"{lint.overlap:.0%} of 5-word runs are copied from the transcript (max {sc.max_overlap:.0%}); rewrite in our own words")
     no_contractions = not re.search(r"\b\w+'(s|re|ve|ll|d|t|m)\b", text.replace("’", "'"))
     if no_contractions and wc > 40:

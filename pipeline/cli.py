@@ -347,6 +347,48 @@ def app_cmd(
         raise typer.Exit(2)
 
 
+@app.command("review-app")
+def review_app_cmd() -> None:
+    """Review Shorts: the supervisor's screen (approve / needs changes / reject the finished shorts) in its own window."""
+    from pipeline.calendar_app import review_app
+
+    load_dotenv()
+    if not review_app():
+        console.print("[red]Microsoft Edge was not found; open http://127.0.0.1:8765/review in a browser instead.[/]")
+        raise typer.Exit(2)
+
+
+@app.command("calendar-app")
+def calendar_app_cmd() -> None:
+    """Content Calendar: the owner's Postiz calendar in its own window (starts Docker Desktop + Postiz if needed).
+    Shorts go in as drafts from Shorts Studio's Calendar tab; nothing is ever published."""
+    from pipeline.calendar_app import launch
+    from pipeline.config import load_config
+
+    cfg = load_config()
+    did = launch(cfg)
+    if did == "no-docker":
+        console.print("[red]Docker Desktop is not installed where expected; Postiz can't start.[/]")
+        raise typer.Exit(2)
+
+
+@app.command("video-edit")
+def video_edit_cmd(
+    video: str = typer.Option(..., help="Existing run's video id"),
+    short: str = typer.Option("s01", help="Short id"),
+    config: Optional[Path] = typer.Option(None),
+) -> None:
+    """The supervisor's edits (Postiz > Videos, pipeline/video_edit.py): saved design + edits -> render -> cut ->
+    house/<short>/edited.mp4. No GPU; Claude only for a picture asked to be drawn again."""
+    from pipeline import video_edit
+    from pipeline.runner import check_video_id, get_logger
+
+    cfg = _setup(config)
+    check_video_id(video)
+    run_dir = cfg.runs_path / video
+    console.print(f"edited: {video_edit.render(cfg, run_dir, short, get_logger(run_dir))}")
+
+
 @app.command("house")
 def house_cmd(
     video: str = typer.Option(..., help="Existing run's video id"),
@@ -369,3 +411,95 @@ def house_cmd(
     info = make(cfg, run_dir, short, get_logger(run_dir), render=not no_render, bias=style, redesign=redesign, pictures=pictures or cfg.house.pictures, text_like=text_like, keep=keep_design)
     for k, v in info.items():
         console.print(f"{k}: {v}")
+
+
+# OWNER 2026-12-09: the customer site's accounts (pipeline/customer_app.py): list, give Premium, reset a password, pause
+customers_app = typer.Typer(no_args_is_help=True, help="Customer accounts on the Alfa Studio customer site")
+app.add_typer(customers_app, name="customers")
+
+
+def _customer(email: str):
+    from pipeline.accounts import Store
+
+    store = Store()
+    user = store.user_by_email(email)
+    if not user:
+        console.print(f"[red]no customer with the email {email}[/]")
+        raise typer.Exit(1)
+    return store, user
+
+
+@customers_app.command("list")
+def customers_list() -> None:
+    """Every customer: plan, videos this month, Claude cost so far; then the queue."""
+    import datetime as dt
+
+    from pipeline.customer_app import overview
+
+    ov = overview()
+    from pipeline.accounts import Store
+
+    table = Table(title=f"{ov['users']} customers {ov['by_plan']}")
+    for col in ("id", "email", "plan", "this month", "cost", "since", "off"):
+        table.add_column(col)
+    for u in Store().users():
+        table.add_row(str(u["id"]), u["email"], u["plan"], str(u["used"]), f"${u['cost_usd']:.2f}",
+                      dt.datetime.fromtimestamp(u["created"]).strftime("%Y-%m-%d"), "yes" if u["disabled"] else "")
+    console.print(table)
+    console.print(f"queue: {len(ov['queue'])} waiting; paused: {ov['paused']}; total Claude cost ${ov['cost_usd']}")
+    console.print(f"accounts in: {Store().describe()}")
+
+
+@customers_app.command("set-plan")
+def customers_set_plan(email: str, plan: str = typer.Argument(..., help="free or premium")) -> None:
+    """Give a customer Premium (or put them back on Free)."""
+    cfg = _setup(None)
+    if plan not in cfg.customers.plans:
+        console.print(f"[red]unknown plan {plan}; plans: {', '.join(cfg.customers.plans)}[/]")
+        raise typer.Exit(1)
+    store, user = _customer(email)
+    store.set_plan(user["id"], plan)
+    console.print(f"{user['email']}: {plan}")
+
+
+@customers_app.command("reset-password")
+def customers_reset_password(email: str) -> None:
+    """A customer forgot their password: sets a new random one (shown once) and signs them out everywhere."""
+    import secrets
+
+    store, user = _customer(email)
+    pw = secrets.token_urlsafe(12)
+    store.set_password(user["id"], pw)
+    console.print(f"new password for {user['email']}: {pw}  (give it to them privately; they can change it under Account)")
+
+
+@customers_app.command("disable")
+def customers_disable(email: str) -> None:
+    """Block a customer (signed out; can't log in) without deleting anything."""
+    store, user = _customer(email)
+    store.set_disabled(user["id"], True)
+    console.print(f"{user['email']}: disabled")
+
+
+@customers_app.command("enable")
+def customers_enable(email: str) -> None:
+    store, user = _customer(email)
+    store.set_disabled(user["id"], False)
+    console.print(f"{user['email']}: enabled")
+
+
+@customers_app.command("pause")
+def customers_pause() -> None:
+    """Stop starting new customer videos (the one being made finishes). Videos can still be queued."""
+    from pipeline.accounts import Store
+
+    Store().put("paused", "1")
+    console.print("customer videos paused")
+
+
+@customers_app.command("resume")
+def customers_resume() -> None:
+    from pipeline.accounts import Store
+
+    Store().put("paused", "0")
+    console.print("customer videos resumed")

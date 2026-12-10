@@ -42,7 +42,22 @@ def free_vram_gb(index: int) -> float | None:
     return int(out.stdout.strip().splitlines()[0]) / 1024
 
 
+PICTURE_WORKERS = {"qwen": "Qwen-Image", "image": "FLUX"}
+
+
+def _local_cfg():
+    try:
+        from pipeline.config import LocalCfg
+
+        return LocalCfg()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def require_vram(index: int, need_gb: float, *, stage: str, log: logging.Logger) -> None:
+    from pipeline import lmturn
+
+    lmturn.make_room(_local_cfg(), stage, log)  # OWNER 2026-12-07: a local model the app loaded makes room first
     free = free_vram_gb(index)
     if free is None:
         raise PipelineError(ErrorCode.GPU_UNAVAILABLE, "nvidia-smi failed or is missing", stage=stage)
@@ -56,7 +71,18 @@ def require_vram(index: int, need_gb: float, *, stage: str, log: logging.Logger)
         )
 
 
-def run_worker(
+def run_worker(worker: str, script: str, args: list[str], *, gpu: int, stage: str, log: logging.Logger, timeout_s: int,
+               extra_env: dict[str, str] | None = None) -> list[str]:  # fmt: skip
+    """OWNER 2026-12-07: never at the same time as a local LM Studio model (pipeline/lmturn.py): the worker waits until
+    the model's work is done, the model the app loaded is unloaded, and no model call runs or loads while it works."""
+    from pipeline import lmturn
+
+    # the picture workers (Qwen-Image, FLUX) never start while ANY LM Studio model is loaded: an error instead
+    with lmturn.gpu_turn(_local_cfg(), f"{PICTURE_WORKERS.get(worker, worker)} ({stage})", log, strict=worker in PICTURE_WORKERS):
+        return _run_worker(worker, script, args, gpu=gpu, stage=stage, log=log, timeout_s=timeout_s, extra_env=extra_env)
+
+
+def _run_worker(
     worker: str,
     script: str,
     args: list[str],

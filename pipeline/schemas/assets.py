@@ -42,6 +42,7 @@ class ShortAssets(Strict):
     speed_factor: float = 1.0  # global speed-up applied to fit select.max_seconds
     match_ratio: float
     misheard: list[str] = []  # script words the transcriber did not hear
+    said_wrong: list[str] = []  # words the voice still did not say right after the retries (pipeline/pronounce.py): listen to them
     music: str | None = None
     broll: list[str] = []
 

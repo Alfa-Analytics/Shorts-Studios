@@ -118,7 +118,12 @@ def build_house(ctx: StageContext, a: ShortAssets) -> Composition:
     from pipeline import house
 
     try:
-        info = house.make(ctx.config, ctx.run_dir, a.short_id, ctx.log, render=False, pictures=ctx.config.house.pictures, check=False)
+        from pipeline import project
+
+        pictures = ctx.config.house.pictures
+        if project.is_project_dir(ctx.run_dir) and project.load_info(ctx.run_dir).pictures:  # one project's own choice (e.g. Claude only)
+            pictures = project.load_info(ctx.run_dir).pictures
+        info = house.make(ctx.config, ctx.run_dir, a.short_id, ctx.log, render=False, pictures=pictures, check=False)
     except RuntimeError as e:
         raise PipelineError(ErrorCode.STAGE_FAILED, str(e), stage=ctx.stage.label, record=a.short_id) from e
     proj = Path(info["project"])
@@ -126,8 +131,10 @@ def build_house(ctx: StageContext, a: ShortAssets) -> Composition:
     ctx.log.log(30 if errors else 20, "%s: motion explainer %s; %s; %s; check %s%s", a.short_id, info["look"], info["pictures"], info["timing"],
                 "OK" if ok else "FAILED", (": " + "; ".join(errors[:5])) if errors else "")  # fmt: skip
     plan = json.loads((house.house_dir(ctx.run_dir, a.short_id) / "plan.json").read_text(encoding="utf-8"))
+    p45 = Path(info["project_4x5"]) if info.get("project_4x5") else None
     return Composition(
         short_id=a.short_id, path=proj.relative_to(ctx.run_dir).as_posix(), duration_s=info["duration"], fps=house.FPS,
+        path_4x5=p45.relative_to(ctx.run_dir).as_posix() if p45 else None,
         templates=["house"] + sorted({s["device"] for s in plan["scenes"]}), beats=len(plan["scenes"]), theme=plan["look"]["name"],
         scenes=[{"scene": s["scene"], "template": s["device"], "transition": plan["look"]["transition"], "start": s["start"],
                  "duration": round(s["end"] - s["start"], 3)} for s in plan["scenes"]],

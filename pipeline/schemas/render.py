@@ -20,6 +20,7 @@ class RenderedShort(Strict):
     render_s: float
     problems: list[str] = []  # failed ffprobe checks (empty = good)
     review: dict | None = None  # studio S5: mean score per round, weak scenes left, cost
+    mp4_4x5: str | None = None  # LinkedIn project shorts: the 1080x1350 version (relative to the run dir)
 
 
 class Render(Strict):

@@ -28,17 +28,28 @@ def run(ctx: StageContext) -> Manifest:
         wt = read_model(ctx.run_dir / "audio" / f"{r.short_id}.words.json", WordTimings, stage=ctx.stage.label)
         (out / f"{r.short_id}.srt").write_text(to_srt(wt.words), encoding="utf-8")
         m = sh.moment
+        doc = sel.source.url.startswith("project:")  # a LinkedIn project short: the post goes next to the video
+        if doc and not (ctx.run_dir / "lesson_notes.json").exists():  # a lesson's post is written per platform by the Calendar
+            (out / f"{r.short_id}.linkedin.txt").write_text(linkedin_post(sc), encoding="utf-8")
         entries.append(
             ManifestEntry(
                 short_id=r.short_id, file=f"{r.short_id}.mp4", srt=f"{r.short_id}.srt", title=sc.title, caption=sc.caption,
-                hashtags=sc.hashtags, duration_s=r.duration_s, source_timestamp=f"{fmt_ts(m.start)}-{fmt_ts(m.end)}",
-                source_url=youtube_at(sel.source.url, m.start), script_text=spoken_text(sc),
+                hashtags=sc.hashtags, duration_s=r.duration_s,
+                source_timestamp=f"paragraphs {m.start:.0f}-{m.end:.0f}" if doc else f"{fmt_ts(m.start)}-{fmt_ts(m.end)}",
+                source_url="" if doc else youtube_at(sel.source.url, m.start), script_text=spoken_text(sc),
+                file_4x5=f"{r.short_id}.4x5.mp4" if (out / f"{r.short_id}.4x5.mp4").exists() else None,
             )  # fmt: skip
         )
     manifest = Manifest(video_id=sel.source.video_id, title=sel.source.title, shorts=entries)
     (out / "README.md").write_text(readme(manifest, sel), encoding="utf-8")
     ctx.log.info("wrote out/manifest.json, out/README.md and %d .srt files", len(entries))
     return manifest
+
+
+def linkedin_post(sc) -> str:
+    """The text to paste into LinkedIn with the video: Claude's post (caption) and its hashtags on the last line."""
+    post = sc.caption.replace("\\n", "\n").strip()  # Claude sometimes writes the line breaks as the two characters \n
+    return f"{post}\n\n{' '.join(sc.hashtags)}\n"
 
 
 def youtube_at(url: str, seconds: float) -> str:

@@ -30,7 +30,7 @@ def words_for(text: str, start: float = 0.2, step: float = 0.32) -> list[dict]:
 def full_plan() -> tuple[dict, list[dict], float]:
     """A plan that uses all 14 devices, with words spoken at known times."""
     words = words_for(" ".join(f"word{k}" for k in range(200)))
-    devs = list(house.DEVICES)
+    devs = [d for d in house.DEVICES if d not in house.PROJECT_DEVICES]  # stack/build/flow: LinkedIn project shorts only
     scenes = []
     for k, dev in enumerate(devs):
         s0, s1 = k * 3.0, (k + 1) * 3.0
@@ -192,6 +192,108 @@ def test_every_device_builds_in_every_look(tmp_path, variant):
     assert caps.count('class="clip cap"') > 10
 
 
+def test_a_4x5_copy_scales_the_916_layout_into_the_feed_frame(tmp_path):
+    # LinkedIn project shorts: the same plan, pictures and sound, built again at 1080x1350 into project_4x5/
+    plan, words, duration = full_plan()
+    plan["art"] = [a for a in plan["art"] if a["kind"] != "panorama"]
+    plan = house.normalise(plan, duration)
+    plan["look"]["background"] = "dots"
+    audio = tmp_path / "mix.wav"
+    audio.write_bytes(b"RIFF0000WAVE")
+    run_dir = tmp_path / "run"
+    p916 = house.build_project(run_dir, "s01", plan, ART, words, audio, duration)
+    tok = house._FRAME.set("4x5")
+    try:
+        p45 = house.build_project(run_dir, "s01", plan, ART, words, audio, duration)
+    finally:
+        house._FRAME.reset(tok)
+    assert house.frame_h() == 1920 and p916.name == "project" and p45.name == "project_4x5"
+    i916, i45 = (p / "index.html" for p in (p916, p45))
+    assert 'data-height="1920"' in i916.read_text(encoding="utf-8") and 'data-resolution="portrait"' in i916.read_text(encoding="utf-8")
+    idx = i45.read_text(encoding="utf-8")
+    assert 'data-height="1920"' not in idx and idx.count('data-height="1350"') >= len(plan["scenes"]) + 3 and "height: 1350px" in idx
+    pos = house.structure(plan["look"])["caption_position"]
+    k, fx, fy = house.fit_4x5(pos)
+    g, f = house.GEOMETRY[pos], house.FIT_4X5[pos]
+    assert abs(g["top"] * k + fy - f["top"]) < 0.01 and abs(g["height"] * k - f["height"]) < 0.01 and abs(fx * 2 + 1080 * k - 1080) < 0.01
+    assert f"scale({k:.4f})" in idx and f"top: {f['cap']}px" in idx  # captions in 4:5 pixels
+    scene = (p45 / "compositions" / "s01.html").read_text(encoding="utf-8")
+    assert '<div class="fit"><div class="cam"' in scene and 'data-height="1350"' in scene
+    assert 'class="fit"' not in (p916 / "compositions" / "s01.html").read_text(encoding="utf-8")
+    for pos2, f2 in house.FIT_4X5.items():  # every 4:5 content box and caption line sits inside the frame
+        assert 0 < f2["top"] and f2["top"] + f2["height"] <= 1350 and 60 < f2["cap"] < 1290
+
+
+def project_plan() -> tuple[dict, list[dict], float]:
+    """A LinkedIn build walkthrough: headline, stack, flow, three build steps (one with a screenshot), list, endcard."""
+    plan, words, duration = full_plan()
+    s = lambda k: (k * 3.0, (k + 1) * 3.0)  # noqa: E731
+    it = lambda label, k, note=None, art=None: {"label": label, "note": note, "art": art, "value": None, "at": s(k)[0] + 0.5}  # noqa: E731
+    scenes = [
+        {"device": "headline", "text": "NOBODY TYPES INVOICES", "label": "THE PROBLEM"},
+        {"device": "stack", "variant": "rows", "label": "Built with", "items": [it("n8n", 1, "runs the workflow"), it("Claude", 1, "reads each invoice"),
+                                                                               it("Supabase", 1, "stores everything")]},
+        {"device": "flow", "label": "invoice", "items": [it("Inbox", 2), it("AI reads it", 2, "14 details"), it("Accounts", 2)]},
+        {"device": "build", "value": 1, "total": 3, "text": "Add an email trigger", "label": "n8n"},
+        {"device": "build", "value": 2, "total": 3, "text": "Send each file to the AI", "label": "Claude", "art": "shot1"},
+        {"device": "build", "value": 3, "total": 3, "text": "Save it and flag the unclear ones", "accent": "flag"},
+        {"device": "list", "variant": "rows", "items": [it("A workflow tool", 6), it("An AI model", 6)]},
+        {"device": "endcard", "lines": ["Inbox to accounts", "untouched"]},
+    ]
+    plan["scenes"] = [{"scene": k + 1, "start": s(k)[0], "end": s(k)[1], "captions": [], "sfx": [], **sc} for k, sc in enumerate(scenes)]
+    duration = s(len(scenes))[0]
+    return plan, words, duration
+
+
+def test_a_linkedin_build_walkthrough_uses_its_own_devices_and_no_charts(tmp_path):
+    plan, words, duration = project_plan()
+    plan = house.normalise(plan, duration)
+    kinds = {"shot1": "photo"}
+    fatal, _ = house.plan_problems(plan, words, duration, extra_kinds=kinds, project=True)
+    assert not [f for f in fatal if "stack" in f or "build" in f or "never uses" in f or "only for LinkedIn" in f], fatal
+    podcast = json.loads(json.dumps(plan))
+    podcast["scenes"][0]["device"], podcast["scenes"][0]["gauge_from"] = "gauge", 0.1
+    assert any("never uses gauge" in f for f in house.plan_problems(podcast, words, duration, extra_kinds=kinds, project=True)[0])
+    assert any("only for LinkedIn project shorts" in f for f in house.plan_problems(plan, words, duration, extra_kinds=kinds)[0])
+    no_steps = json.loads(json.dumps(plan))
+    no_steps["scenes"] = [sc for sc in no_steps["scenes"] if sc["device"] != "build"]
+    assert any("`build` scene" in f for f in house.plan_problems(no_steps, words, duration, extra_kinds=kinds, project=True)[0])
+    # the walkthrough builds: tool cards with their jobs, a moving packet, numbered steps
+    audio = tmp_path / "mix.wav"
+    audio.write_bytes(b"RIFF0000WAVE")
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(PNG_1x1 if "PNG_1x1" in globals() else b"\x89PNG\r\n\x1a\n")
+    plan["look"]["walkthrough"] = True  # set by make() for project shorts
+    flow = next(sc for sc in plan["scenes"] if sc["device"] == "flow")
+    flow["variant"] = "horizontal"
+    flow["items"].append({**flow["items"][-1], "label": "Review"})  # 4 boxes: too many side by side -> stacked
+    proj = house.build_project(tmp_path / "run", "s01", plan, ART, words, audio, duration, {"shot1": shot})
+    comps = {p.stem: p.read_text(encoding="utf-8") for p in (proj / "compositions").glob("s*.html")}
+    assert not any("slot('#" in b for b in comps.values())  # items pop in whole: no empty placeholder cards
+    assert 'class="flw"' in comps["s03"] and 'class="flw h"' not in comps["s03"]
+    assert "fitWide('#s02-st')" in comps["s02"] and "document.fonts.forEach" in comps["s02"]  # text measured after the fonts load
+    assert "runs the workflow" in comps["s02"] and 'class="stk"' in comps["s02"] and "Built with" in comps["s02"]
+    assert 'class="pkt"' in comps["s03"] and "tl.to('#s03-pk',{y:" in comps["s03"]
+    # OWNER 2026-12-07 ("the pagination is still shown" in LinkedIn shorts): "Step 2", never "/ 3" or progress bars
+    assert "Step 2<" in comps["s05"] and " / 03" not in comps["s05"] and 'class="bdots"' not in comps["s05"] and "with <b>Claude</b>" in comps["s05"] and "assets/pics/shot1.png" in comps["s05"]
+    for body in comps.values():
+        assert not re.search(r"#[0-9A-Fa-f]{6}\b", body)  # colours only through the theme's CSS variables
+
+
+def test_a_project_short_offers_the_owners_pictures_not_a_guest_photo(tmp_path):
+    from pipeline import project
+
+    run_dir = tmp_path / "pj0123456789"
+    (run_dir / "sources").mkdir(parents=True)
+    assert house.project_shots(run_dir) == {}  # no project.json: a video run
+    (run_dir / "project.json").write_text(json.dumps({"name": "X"}), encoding="utf-8")
+    for n in ("crm-dashboard_v2.png", "notes.md", "flow.jpg"):
+        (run_dir / "sources" / n).write_bytes(b"x")
+    shots = house.project_shots(run_dir)
+    assert list(shots) == ["shot1", "shot2"] and shots["shot1"].name == "crm-dashboard_v2.png"
+    assert house.shot_about(shots["shot1"]) == "crm dashboard v2" and project.is_project_dir(run_dir)
+
+
 def test_design_is_cached_and_repaired(tmp_path, monkeypatch):
     plan, words, duration = full_plan()
     run_dir = tmp_path / "a1b2c3d4e5f"
@@ -290,7 +392,7 @@ def test_rendered_pictures_carry_claudes_colours_and_the_analogy_rule():
     plan = house.normalise(plan, duration)
     fatal, _ = house.plan_problems(plan, words, duration, "qwen")
     assert any("picture_style is missing" in f for f in fatal) and any("need `colors`" in f for f in fatal)
-    plan["look"]["picture_style"] = "clay"
+    plan["look"]["picture_style"] = "papercut"
     for a in plan["art"]:
         if a["kind"] in house.PHOTO_KINDS:
             a["colors"] = [{"part": "the body", "color": "ink"}, {"part": "the top", "color": "accent"}]
@@ -309,7 +411,37 @@ def test_rendered_pictures_carry_claudes_colours_and_the_analogy_rule():
     prompt = house.photo_prompt(Cfg, plan["art"][2], plan["look"])
     pal = plan["look"]["palette"]
     assert pal["ink"].upper() in prompt and pal["accent"].upper() in prompt and pal["card"].upper() in prompt
-    assert "clay" in prompt.lower() and prompt.endswith("Sharp focus.")
+    assert "paper-collage" in prompt.lower() and "Sharp focus." in prompt and prompt.endswith(house.FLAT_END)
+
+
+def test_pictures_are_never_3d():
+    # OWNER 2026-11-28: no 3D pictures. Claude cannot pick 3d or clay, and an old or missing style paints instead
+    plan, _, duration = full_plan()
+    for style in ("3d", "clay"):
+        with pytest.raises(Exception):
+            HousePlan.model_validate({**plan, "look": {**plan["look"], "picture_style": style}})
+
+    class Cfg:
+        class studio:  # noqa: N801
+            lightning, lightning_guardrails = False, ""
+
+        class house:  # noqa: N801
+            qwen_style = "free"
+
+    plan = house.normalise(plan, duration)
+    piece = next(a for a in plan["art"] if a["kind"] in house.PHOTO_KINDS)
+    for style in (None, "3d", "clay"):
+        look = {**plan["look"], "picture_style": style}
+        for prompt in (house.photo_prompt(Cfg, piece, look), house.tall_prompt(Cfg, piece, look)):
+            assert "3D" not in prompt and "clay" not in prompt.lower() and "gouache" in prompt.lower()
+            assert "flat 2D" in prompt and prompt.endswith(house.FLAT_END) and "cinematic" not in prompt
+    assert house.flat_subject("A gleaming dark blue sedan on a polished, shiny floor") == "A dark blue sedan on a floor"
+    assert "soft shadows" not in house.PICTURE_STYLES["papercut"] and "laid flat" in house.PICTURE_STYLES["papercut"]
+    assert "3d" not in house.PHOTO_NOTE.lower().replace("never 3d", "")
+    from pipeline.config import load_config
+    from pipeline import library
+
+    assert load_config().studio.picture_style == "2d" and "3D render" in library.photo_negatives("a car", "2d")
 
 
 def test_text_like_copies_another_shorts_text_style_and_keeps_it(tmp_path):
@@ -373,7 +505,10 @@ def test_every_structure_and_variant_builds(tmp_path, struct):
     index = (proj / "index.html").read_text(encoding="utf-8")
     assert f"text-align: {struct['align']}" in index and f"top: {house.GEOMETRY[struct['caption_position']]['cap']}px" in index
     bg = (proj / "compositions" / "bg.html").read_text(encoding="utf-8")
-    assert {"header": "A test title", "frame": "chrome-frame", "progress": "chrome-prog"}[struct["chrome"]] in bg
+    if struct["chrome"] == "frame":
+        assert "chrome-frame" in bg
+    else:  # OWNER 2026-12-07: no title strip / page counter and no progress bar, even when a plan asks for them
+        assert "chrome-hdr" not in bg and "A test title" not in bg and "chrome-prog" not in bg and "/ 0" not in bg
     comps = {c.name: c.read_text(encoding="utf-8") for c in (proj / "compositions").glob("s*.html")}
     allhtml = " ".join(comps.values())
     for bit in ('class="ring"', "circwrap", 'class="pair stacked"', 'class="hline"', 'class="card tile row"'):

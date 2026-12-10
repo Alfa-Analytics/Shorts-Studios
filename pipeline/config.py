@@ -31,8 +31,14 @@ class CodexCfg(_Section):
 
 
 class LocalCfg(_Section):
-    """A local model behind an OpenAI-compatible API (LM Studio). The pipeline never loads or unloads it."""
+    """A local model behind an OpenAI-compatible API (LM Studio). OWNER 2026-12-07: picking a model turns it on: it is
+    loaded when a job needs it and unloaded (only if the app loaded it) before any GPU worker runs (pipeline/lmturn.py)."""
     base_url: str = "http://127.0.0.1:1234/v1"
+    auto_load: bool = True  # false: the old rule (the owner loads the model in LM Studio by hand)
+    context_length: int = 65536  # qwen4-35b-a3b: ~37.6 GB at 64K (both cards), ~36.6 GB at 32K (lms --estimate-only)
+    load_ttl_s: int = 900  # LM Studio unloads it after this long unused (a killed job leaves nothing behind)
+    load_timeout_s: int = 600
+    idle_grace_s: float = 20.0  # a GPU worker starts only when the local model has been idle this long (its work is done)
     model: str = "qwen/qwen3.8-27b"
     timeout_s: int = 3600
     max_tokens: int = 32768  # reasoning models spend most of this thinking before the answer
@@ -42,7 +48,7 @@ class LocalCfg(_Section):
     thinking_off_for: list[str] = []  # prompt files that run with thinking off even when thinking is on (e.g. image_prompts.md)
 
 
-ENGINE_PARTS = ("analyze", "script", "design", "drawing", "picture", "photo")
+ENGINE_PARTS = ("analyze", "script", "design", "drawing", "picture", "photo", "reddit")
 
 
 class LLMCfg(_Section):
@@ -55,12 +61,13 @@ class LLMCfg(_Section):
     drawing_engine: str = ""  # SVG drawings
     picture_engine: str = ""  # the descriptions Qwen-Image paints from
     photo_engine: str = ""  # picking the guest's frame (needs a model that sees images)
+    reddit_engine: str = ""  # OWNER 2026-12-07: the Reddit section (scripts + posts under the owner's Reddit rules)
     fallback: bool = False
     claude: ClaudeCfg = ClaudeCfg()
     local: LocalCfg = LocalCfg()
     codex: CodexCfg = CodexCfg()
 
-    @field_validator("analyze_engine", "script_engine", "design_engine", "drawing_engine", "picture_engine", "photo_engine")
+    @field_validator("analyze_engine", "script_engine", "design_engine", "drawing_engine", "picture_engine", "photo_engine", "reddit_engine")
     @classmethod
     def _engine(cls, v: str) -> str:
         v = (v or "").strip()
@@ -161,6 +168,10 @@ class VoiceCfg(_Section):
     max_speedup: float = 1.08  # if a voiceover runs past select.max_seconds, speed it up at most this much
     min_free_vram_gb: float = 6.0
     timeout_s: int = 1800
+    # OWNER 2026-12-08 (the supervisor: "n8n pronunciation incorrect", "Fivetran pronunciation incorrect", "what is 50 kilo
+    # dollars"): how the VOICE says a word (whole word, any case). Only the spoken audio changes: captions and the screen
+    # keep the script's own spelling. Money like $50K / $4.2M is always said "50 thousand dollars" (pipeline/tts.py).
+    say_as: dict[str, str] = {"n8n": "N eight N", "Fivetran": "Five-tran"}
 
 
 class VideoCfg(_Section):
@@ -281,6 +292,126 @@ class StorageCfg(_Section):
     keep_source_audio_days: int = 7
 
 
+SocialPlatform = Literal["instagram", "facebook", "linkedin", "x", "reddit", "youtube"]
+
+
+class SocialCfg(_Section):
+    """OWNER 2026-12-02: the content calendar. Shorts go into the owner's self-hosted Postiz (C:\\postiz) as DRAFTS
+    only, never published. Times are US Eastern (the audience); slots are "Mon-Fri 09:00" / "Tue,Thu 12:30"."""
+
+    postiz_url: str = "http://localhost:4007"  # the API is <postiz_url>/api/public/v1; key = POSTIZ_API_KEY in .env
+    # OWNER 2026-12-04/05: where browsers open Postiz (now public: tailscale funnel 443, see CLAUDE.md), so its links and
+    # the Content Calendar window use this; Python keeps calling the API at postiz_url (127.0.0.1, fast). "" = postiz_url
+    postiz_web_url: str = ""
+    postiz_dir: str = "C:/postiz"  # its docker-compose.yaml; the Content Calendar desktop app starts it from here
+    # OWNER 2026-12-02: Postiz's Agent runs on the local Qwen 3.8 (LM Studio) through the gate (pipeline/qwen_gate.py),
+    # only when it is loaded already or there is room to load it; otherwise the agent says what is busy
+    # OWNER 2026-12-02 (2): which model is the Agent's brain: qwen (the LM Studio model below, room-checked) |
+    # claude[:opus|sonnet|haiku] | codex[:<model>] (the owner's own sign-ins, pipeline/agent_llm.py). The Calendar tab
+    # sets it (runs_app/app_settings.json "agent_engine"), or an Agent message that starts with @claude / @codex / @qwen.
+    agent_engine: str = "qwen"
+    agent_model: str = "qwen/qwen3.8-27b"
+    agent_lmstudio: str = "http://127.0.0.1:1234"
+    agent_vram_gb: float = 22  # free GPU memory (VRAM, both cards together) needed to load it: Q4_K_M ~17 GB + context
+    agent_ram_gb: float = 8  # free system RAM needed while it loads
+    lead_hours: float = 2  # never suggest a slot sooner than this
+    per_day: int = 1  # posts per platform per US day
+    horizon_days: int = 60
+    slots: dict[SocialPlatform, list[str]] = {
+        "instagram": ["Mon-Fri 09:00", "Mon-Fri 18:00"],
+        "facebook": ["Mon-Fri 09:00", "Mon-Fri 12:00"],
+        "linkedin": ["Tue-Thu 09:00", "Wed,Fri 15:30"],
+        "x": ["Tue-Thu 12:00", "Tue-Thu 15:00", "Mon,Fri 12:00"],
+        "reddit": ["Mon-Fri 08:00"],
+        "youtube": ["Mon-Fri 15:00", "Sat,Sun 11:00"],
+    }
+    defaults: dict[Literal["podcast", "project", "lesson"], list[SocialPlatform]] = {
+        "podcast": ["instagram", "facebook", "x", "reddit"],  # OWNER 2026-12-02: podcast shorts not on LinkedIn
+        "project": ["linkedin"],
+        "lesson": ["linkedin", "youtube", "x"],  # OWNER 2026-12-04: educational shorts go on LinkedIn, YouTube and X
+    }
+
+    @field_validator("agent_engine")
+    @classmethod
+    def _agent_engine(cls, v: str) -> str:
+        eng, sep, model = v.strip().partition(":")
+        if eng not in ("qwen", "claude", "codex") or (sep and not model) or (eng == "qwen" and sep):
+            raise ValueError("social.agent_engine must be qwen, claude, claude:<model>, codex or codex:<model>")
+        return v.strip()
+
+
+class NewsCfg(_Section):
+    """OWNER 2026-12-07: "Latest news" in the Reddit tab (pipeline/news.py). Free public feeds only (no key, no paid
+    service); a feed URL may contain {since} (unix time `days` ago). The model (llm.reddit_engine) picks the topics."""
+
+    days: int = Field(7, ge=1, le=30)  # only stories from the last N days
+    per_feed: int = Field(20, ge=1, le=100)  # newest N stories per feed
+    max_stories: int = Field(160, ge=20, le=400)  # what the model reads at most
+    topics: int = Field(6, ge=3, le=12)
+    refresh_hours: float = Field(12, ge=0, le=168)  # opening the Reddit tab fetches again when the news is older (0 = only by hand)
+    feeds: dict[str, str] = {
+        "Hacker News": "https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E100,created_at_i%3E{since}&hitsPerPage=100",
+        "arXiv (AI, databases, retrieval)": "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL+OR+cat:cs.DB+OR+cat:cs.IR&sortBy=submittedDate&sortOrder=descending&max_results=30",
+        "Hugging Face": "https://huggingface.co/blog/feed.xml",
+        "Simon Willison": "https://simonwillison.net/atom/everything/",
+        "OpenAI": "https://openai.com/news/rss.xml",
+        "Google AI": "https://blog.google/technology/ai/rss/",
+        "Databricks": "https://www.databricks.com/feed",
+        "dbt Labs": "https://www.getdbt.com/blog/rss.xml",
+        "DuckDB": "https://duckdb.org/feed.xml",
+        "AWS Big Data": "https://aws.amazon.com/blogs/big-data/feed/",
+        "AWS Cloud Financial Management": "https://aws.amazon.com/blogs/aws-cloud-financial-management/feed/",
+        "Microsoft Azure": "https://azure.microsoft.com/en-us/blog/feed/",
+        "GitHub": "https://github.blog/feed/",
+        "InfoQ AI, ML & Data": "https://feed.infoq.com/ai-ml-data-eng/",
+        "The New Stack": "https://thenewstack.io/feed/",
+    }  # fmt: skip
+
+
+CustomerKind = Literal["topic", "news", "podcast", "project"]
+
+
+class PlanCfg(_Section):
+    """One customer plan (OWNER 2026-12-09: a Free and a Premium plan; Premium is shown but can't be bought yet)."""
+
+    label: str
+    videos_per_month: int = Field(ge=0, le=1000)
+    kinds: list[CustomerKind]
+    quality: Literal["720p", "1080p"] = "1080p"
+    watermark: bool = False  # "Made with Alfa Studio" in the corner
+    gpu_pictures: bool = False  # Qwen-Image paints the big pictures (else Claude draws them: no GPU)
+    priority: int = Field(1, ge=0, le=9)  # lower goes first in the queue
+    keep_days: int = Field(30, ge=1, le=3650)  # finished videos are deleted after this
+
+
+class CustomersCfg(_Section):
+    """OWNER 2026-12-09 ("set up the different logins ... a free plan and a premium plan"): the customer site
+    (pipeline/customer_app.py, 127.0.0.1:8767): email + password accounts, a video queue on this PC, nothing shared with
+    the owner's app, review or calendar."""
+
+    enabled: bool = True
+    port: int = Field(8767, ge=1024, le=65535)
+    public_url: str = ""  # what the site is reached at from outside (shown in messages); "" = not published
+    signups_open: bool = True
+    max_users: int = Field(1000, ge=1)
+    require_api_key: bool = True  # customer videos need CUSTOMER_ANTHROPIC_API_KEY in .env (a Claude subscription is personal use only)
+    job_timeout_min: int = Field(60, ge=10, le=240)
+    keep_runs_days: int = Field(7, ge=0, le=90)  # a finished job's working files (~190 MB) are deleted after this
+    max_upload_mb: int = Field(20, ge=1, le=100)  # per file (project kind), at most 5 files
+    plans: dict[str, PlanCfg] = {
+        "free": PlanCfg(label="Free", videos_per_month=3, kinds=["topic", "news"], quality="720p", watermark=True,
+                        gpu_pictures=False, priority=1, keep_days=30),
+        "premium": PlanCfg(label="Premium", videos_per_month=40, kinds=["topic", "news", "podcast", "project"],
+                           quality="1080p", watermark=False, gpu_pictures=True, priority=1, keep_days=365),  # OWNER 2026-12-10: no queue priority
+    }  # fmt: skip
+
+    @model_validator(mode="after")
+    def _two_plans(self):
+        if not {"free", "premium"} <= set(self.plans):
+            raise ValueError("customers.plans needs a 'free' and a 'premium' plan")
+        return self
+
+
 class Config(_Section):
     mode: Literal["original", "clip"] = "original"
     llm: LLMCfg = LLMCfg()
@@ -296,6 +427,9 @@ class Config(_Section):
     assets: AssetsCfg = AssetsCfg()
     gpus: GpusCfg = GpusCfg()
     storage: StorageCfg = StorageCfg()
+    social: SocialCfg = SocialCfg()
+    news: NewsCfg = NewsCfg()
+    customers: CustomersCfg = CustomersCfg()
     runs_dir: str = "runs"
 
     @model_validator(mode="after")

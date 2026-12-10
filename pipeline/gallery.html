@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Videos · Alfa Studio</title>
+<link rel="icon" href="/favicon.ico">
+<script>if (/[?&]embed=1\b/.test(location.search)) document.documentElement.classList.add("embed");</script>
+<style>
+  :root { --bg: #f4f2ee; --card: #fff; --ink: #1d2128; --soft: #6b6f78; --line: #e3e0da; --acc: #5b3df5; --acc2: #ece8ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15171b; --card: #1e2127; --ink: #eceef2; --soft: #9aa0ab; --line: #2c3038; --acc: #8f7bff; --acc2: #2a2550; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px);
+           border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1280px; margin: 0 auto; padding: 14px 20px 0; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -0.01em; } h1 span { color: var(--acc); }
+  .search { margin-left: auto; flex: 0 1 280px; }
+  .search input { width: 100%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+  nav { max-width: 1280px; margin: 0 auto; padding: 10px 20px 0; display: flex; gap: 4px; overflow-x: auto; }
+  nav button { border: 0; background: none; color: var(--soft); font: inherit; font-weight: 600; padding: 9px 14px 11px; cursor: pointer;
+               border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav button.on { color: var(--ink); border-bottom-color: var(--acc); }
+  nav button i { font-style: normal; font-weight: 500; font-size: 12px; background: var(--acc2); color: var(--acc); border-radius: 99px; padding: 1px 8px; margin-left: 6px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 20px 60px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; cursor: pointer; transition: transform .12s, box-shadow .12s; }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+  .thumb { position: relative; aspect-ratio: 9 / 16; background: var(--line) center / cover no-repeat; }
+  .thumb.r45 { aspect-ratio: 4 / 5; }
+  .thumb .tim { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .dur { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.72); color: #fff; font-size: 12px; padding: 2px 7px; border-radius: 6px; }
+  .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .12s; }
+  .card:hover .play { opacity: 1; }
+  .play b { width: 54px; height: 54px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+  .play b::after { content: ""; border-left: 18px solid #fff; border-top: 11px solid transparent; border-bottom: 11px solid transparent; margin-left: 5px; }
+  .meta { padding: 10px 12px 12px; }
+  .meta .t { font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta .s { color: var(--soft); font-size: 12.5px; margin-top: 4px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--acc); background: var(--acc2); border-radius: 6px; padding: 1px 6px; margin-top: 6px; }
+  .empty { color: var(--soft); padding: 60px 0; text-align: center; }
+  dialog { border: 0; padding: 0; background: var(--card); color: var(--ink); border-radius: 16px; width: min(980px, 96vw); max-height: 94vh; }
+  dialog::backdrop { background: rgba(10,12,16,.7); }
+  .pl { display: grid; grid-template-columns: minmax(0, auto) minmax(260px, 1fr); max-height: 94vh; }
+  .pl video { display: block; max-height: 94vh; max-width: min(56vw, 540px); width: 100%; background: #000; }
+  .side { padding: 20px 20px 18px; overflow: auto; max-height: 94vh; display: flex; flex-direction: column; gap: 12px; }
+  .side h2 { font-size: 18px; margin: 0 28px 0 0; line-height: 1.3; }
+  .side .s { color: var(--soft); font-size: 13px; }
+  .txt { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; max-height: 42vh; overflow: auto; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 13px; font: inherit; font-weight: 600;
+         font-size: 13.5px; cursor: pointer; text-decoration: none; }
+  .btn.p { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .x { position: absolute; top: 10px; right: 12px; border: 0; background: none; color: var(--soft); font-size: 26px; cursor: pointer; line-height: 1; }
+  .filter select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+  .st { position: absolute; left: 8px; top: 8px; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.66); color: #fff; }
+  .st.waiting { background: #2563eb; } .st.fixed { background: #7c3aed; } .st.approved { background: #1f9d55; } .st.changes { background: #d97706; } .st.rejected { background: #c53030; }
+  .rv { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .rv .listen { margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 12.5px; }
+  .rv h3 { margin: 0; font-size: 14px; } .rv .now { font-weight: 700; } .rv .now.approved { color: #1f9d55; } .rv .now.fixed { color: #7c3aed; } .rv .now.changes { color: #d97706; } .rv .now.rejected { color: #c53030; }
+  .rv input, .rv textarea { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; }
+  .rv textarea { min-height: 64px; resize: vertical; }
+  .btn.ok { background: #1f9d55; border-color: #1f9d55; color: #fff; } .btn.warn { color: #d97706; } .btn.bad { color: #c53030; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .cal { background: var(--acc2); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .cal ul { margin: 6px 0 0; padding-left: 18px; } .err { color: #c53030; font-size: 13px; }
+  .hist { font-size: 12.5px; color: var(--soft); } .hist div { margin-top: 4px; } .hist b { color: var(--ink); }
+  .caps { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .caps h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .cap { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .cap .hd { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .cap .hd b { font-size: 13.5px; }
+  .cap .where { color: var(--soft); font-size: 12px; text-align: right; } .cap .where.in { color: #1f9d55; }
+  .cap input, .cap textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
+  .cap textarea { min-height: 110px; resize: vertical; }
+  .cap .ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--soft); }
+  .cap .ft .over { color: #c53030; font-weight: 700; } .cap .msg { font-size: 12.5px; } .cap .msg.ok { color: #1f9d55; } .cap .msg.bad { color: #c53030; }
+  /* the three-dot menu on the player (Edit video and more) */
+  .vwrap { position: relative; min-width: 0; }
+  .kebab { position: absolute; top: 10px; right: 10px; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+           background: rgba(0,0,0,.62); color: #fff; font-size: 24px; font-weight: 700; line-height: 40px; padding: 0; }
+  .kebab:hover, .kebab[aria-expanded=true] { background: var(--acc); }
+  .vmenu { position: absolute; top: 56px; right: 10px; z-index: 3; min-width: 180px; padding: 5px; display: flex; flex-direction: column;
+           background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .vmenu[hidden] { display: none; }
+  .vmenu button { border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 9px 12px;
+                  border-radius: 8px; cursor: pointer; }
+  .vmenu button:hover { background: var(--acc2); color: var(--acc); }
+  /* ?embed=1: inside Postiz's "Videos" menu item (pipeline/postiz_nav.js): Postiz's dark look, no site title */
+  html.embed { --bg: #101114; --card: #1a1c22; --ink: #eceef2; --soft: #9aa0ab; --line: #2c3038; --acc: #8f7bff; --acc2: #2a2550; color-scheme: dark; }
+  html.embed h1 { font-size: 16px; } html.embed h1 b { display: none; } html.embed .bar { padding-top: 12px; }
+  /* the video editor (Edit video) */
+  #ed { width: min(1240px, 98vw); height: 94vh; }
+  .ed { display: flex; flex-direction: column; height: 94vh; padding: 16px 18px; gap: 8px; }
+  .ehd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .ehd h2 { margin: 0; font-size: 17px; } .ehd .s { color: var(--soft); font-size: 13px; }
+  .ejob { background: var(--acc2); border-radius: 10px; padding: 9px 12px; font-size: 13px; } .ejob.done { background: color-mix(in srgb, #1f9d55 22%, var(--card)); }
+  .ejob.failed { background: color-mix(in srgb, #c53030 22%, var(--card)); }
+  .ebody { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; min-height: 0; flex: 1; }
+  .ebody video { width: 100%; max-height: 100%; background: #000; border-radius: 10px; align-self: start; }
+  .emain { display: flex; flex-direction: column; min-height: 0; } .emain section { overflow: auto; padding: 10px 2px 30px; display: flex; flex-direction: column; gap: 10px; }
+  .emain section[hidden] { display: none; }
+  .etabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; max-width: none; margin: 0; padding: 0; }
+  .etabs button { border: 0; background: none; color: var(--soft); font: inherit; font-weight: 600; font-size: 13.5px; padding: 8px 12px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .etabs button.on { color: var(--ink); border-bottom-color: var(--acc); }
+  .emain textarea, .emain input:not([type=checkbox]):not([type=color]) { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
+  .emain textarea { min-height: 70px; resize: vertical; } .emain label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--soft); }
+  .emain .chg { border-color: var(--acc) !important; box-shadow: 0 0 0 1px var(--acc); }
+  .esc, .epc { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .esc img, .epc img { width: 96px; border-radius: 6px; background: var(--line); align-self: start; } .epc img { background: #fff; }
+  .ef { display: flex; flex-direction: column; gap: 6px; } .eh { font-size: 13px; } .said { color: var(--soft); font-size: 12.5px; font-style: italic; }
+  .ef details summary { cursor: pointer; font-size: 12.5px; color: var(--soft); } .ef details input { margin-top: 5px; }
+  .trim { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; } .trim label { width: 160px; }
+  .ecs { display: grid !important; grid-template-columns: 20px 64px minmax(0, 1fr); gap: 10px; align-items: center; flex-direction: row !important; color: var(--ink) !important;
+         border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 13px !important; cursor: pointer; }
+  .ecs img { width: 64px; border-radius: 5px; } .ecs:has(input:checked) { opacity: .55; text-decoration: line-through; }
+  .ecl { flex-direction: row !important; align-items: center; gap: 12px !important; color: var(--ink) !important; font-size: 13.5px !important; }
+  .ecl input[type=color] { width: 54px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 2px; }
+  .ecl .btn { margin-left: auto; padding: 4px 10px; font-size: 12px; }
+  @media (max-width: 720px) {
+    /* OWNER 2026-12-07 ("i can't see the tabs like Finalized Shorts"): on a phone the tab row ran off the screen */
+    nav { flex-wrap: wrap; overflow-x: visible; gap: 2px 0; padding-top: 6px; }
+    nav button { padding: 8px 10px 9px; font-size: 14px; }
+    .ebody { grid-template-columns: 1fr; } .ebody video { max-height: 30vh; }
+    .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; } .bar { padding-top: 10px; } .search { flex-basis: 100%; }
+    .pl { grid-template-columns: 1fr; overflow: auto; } .pl video { max-width: 100%; max-height: 70vh; margin: 0 auto; } .side { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar"><h1><b>Alfa Studio </b><span>Videos</span></h1><div class="filter"><select id="f"><option value="">All videos</option><option value="waiting">Under review</option><option value="fixed">Fixed, check again</option>
+    <option value="approved">Approved</option><option value="changes">Needs changes</option><option value="rejected">Rejected</option></select></div>
+    <div class="search"><input id="q" type="search" placeholder="Search videos"></div></div>
+  <nav id="tabs"></nav>
+</header>
+<main><div class="grid" id="grid"></div><div class="empty" id="empty" hidden></div></main>
+<dialog id="dlg"><div class="pl"><div class="vwrap"><video id="vid" controls playsinline preload="metadata"></video>
+  <button class="kebab" id="vmore" aria-label="More options" aria-haspopup="menu" title="Edit video and more">&#8942;</button>
+  <div class="vmenu" id="vmenu" role="menu" hidden><button role="menuitem" data-a="edbtn">&#9998;&ensp;Edit video</button><button role="menuitem" data-a="dl">&#8615;&ensp;Download</button><button role="menuitem" data-a="cplink">&#128279;&ensp;Copy link</button><button role="menuitem" data-a="cptxt">&#128203;&ensp;Copy post text</button></div></div>
+  <div class="side"><button class="x" id="close" aria-label="Close">&times;</button><h2 id="vt"></h2><div class="s" id="vs"></div>
+    <div class="btns"><a class="btn p" id="dl" href="#">Download</a><button class="btn" id="cplink">Copy link</button><button class="btn" id="cptxt">Copy post text</button><button class="btn" id="edbtn">Edit video</button></div>
+    <div class="txt" id="vtxt"></div>
+    <div class="rv"><h3>Review <span class="now" id="rnow"></span></h3><div class="listen" id="rlisten" hidden></div>
+      <div id="rcal"></div>
+      <input id="rby" placeholder="Your name">
+      <textarea id="rc" placeholder="Comment (needed for Needs changes or Reject)"></textarea>
+      <div class="btns"><button class="btn ok" data-v="approved">Approve</button><button class="btn warn" data-v="changes">Needs changes</button>
+        <button class="btn bad" data-v="rejected">Reject</button><button class="btn" data-v="waiting" title="Not decided yet: back to Under review (an approved video leaves the calendar)">Under review</button></div>
+      <div class="err" id="rerr"></div><div class="hist" id="rhist"></div></div>
+    <div class="caps"><h3>Captions <button class="btn" id="capbtn">Edit captions</button></h3>
+      <div class="hist" id="capnote">Change the caption for any platform. If the video is already in the calendar, its draft is updated too.</div>
+      <div id="caplist"></div></div></div></div></dialog>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const enc = encodeURIComponent;
+  let data = {sections: []}, tab = localStorage.getItem("gtab") || "educational", open = null;
+  const mmss = (s) => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "";
+  const day = (iso) => new Date(iso).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
+  // a new version of a file = a new URL; ?w=1 = the light copy for watching (the public tunnel is slow; Download stays the original)
+  const url = (kind, v) => `/${kind}/${enc(v.section)}/${enc(v.name)}?m=${enc(v.added)}-${v.size_mb}${kind === "video" && v.web ? "&w=1" : ""}`;
+
+  function tabs() {
+    $("#tabs").innerHTML = data.sections.map((s) => `<button data-t="${s.id}" class="${s.id === tab ? "on" : ""}">${esc(s.label)}<i>${s.videos.length}</i></button>`).join("");
+    document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.t; localStorage.setItem("gtab", tab); draw(); });
+  }
+  function draw() {
+    tabs();
+    const sec = data.sections.find((s) => s.id === tab) || data.sections[0];
+    if (!sec) return;
+    const q = $("#q").value.trim().toLowerCase();
+    const f = $("#f").value;
+    const vids = sec.videos.filter((v) => (!q || (v.title + " " + v.version + " " + v.text).toLowerCase().includes(q)) && (!f || st(v) === f));
+    $("#grid").innerHTML = vids.map((v, k) => `<div class="card" data-k="${k}">
+        <div class="thumb${sec.frame === "4:5" ? " r45" : ""}"><img class="tim" loading="lazy" decoding="async" alt="" src="${url("thumb", v)}"><span class="st ${st(v)}">${esc(v.review?.status_label || "Under review")}</span><div class="play"><b></b></div>${v.duration ? `<span class="dur">${mmss(v.duration)}</span>` : ""}</div>
+        <div class="meta"><div class="t">${esc(v.title)}</div><div class="s">${day(v.added)} · ${v.size_mb} MB</div>${v.version ? `<span class="tag">${esc(v.version)}</span>` : ""}</div></div>`).join("");
+    document.querySelectorAll(".card").forEach((c) => c.onclick = () => play(vids[+c.dataset.k]));
+    $("#empty").hidden = vids.length > 0;
+    $("#empty").textContent = q || f ? "No video matches." : "No videos here yet.";
+  }
+  function st(v) { return v.review?.status || "waiting"; }
+  function when(w) { return w && w.et ? w.et : ""; }  // US Eastern, the posting time
+  function review(v) {
+    const r = v.review || {}, cal = r.calendar || {};
+    $("#rnow").className = "now " + st(v);
+    $("#rnow").textContent = "· " + (r.status_label || "Under review");
+    const ls = r.listen || [];  // OWNER 2026-12-09: words the voice check could not get said right
+    $("#rlisten").hidden = !ls.length;
+    $("#rlisten").textContent = ls.length ? "Voice check, please listen to " + ls.join(" and ") : "";
+    const plats = (r.platforms || []).filter((p) => p.when || p.note);
+    $("#rcal").innerHTML = cal.state && cal.state !== "none" ? `<div class="cal"><b>Calendar:</b> ${esc(cal.message || cal.state)}
+        ${plats.length ? `<ul>${plats.map((p) => `<li>${esc(p.label)}: ${esc(when(p.when) || p.note || "")}${p.posted ? " · posted" : ""}</li>`).join("")}</ul>` : ""}
+        ${cal.state === "failed" && st(v) === "approved" ? `<div style="margin-top:8px"><button class="btn" id="rretry">Try again</button></div>` : ""}</div>`
+      : (st(v) === "approved" ? "" : `<div class="hist">Approving puts it into the calendar as drafts.</div>`);
+    const again = $("#rretry");
+    if (again) again.onclick = () => send("/api/review/calendar", {id: v.id});
+    $("#rhist").innerHTML = (r.reviews || []).slice().reverse().map((x) => `<div><b>${esc(x.by)}</b> · ${esc({approved: "Approved", changes: "Needs changes", rejected: "Rejected", waiting: "Under review", fixed: "Fixed, check again"}[x.verdict] || x.verdict)} · ${new Date(x.at).toLocaleString()}${x.comment ? `<br>${esc(x.comment)}` : ""}</div>`).join("");
+    $("#rerr").textContent = "";
+    clearTimeout(review.t);
+    if (cal.state === "adding") review.t = setTimeout(() => load(false), 4000);  // until the drafts are in
+  }
+  async function send(path, body) {
+    document.querySelectorAll(".rv .btn").forEach((b) => b.disabled = true);
+    try {
+      const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      const j = await r.json();
+      if (!r.ok) { $("#rerr").textContent = j.error || "That did not work."; return; }
+      $("#rc").value = "";
+      await load(false);
+    } catch { $("#rerr").textContent = "The site could not be reached."; }
+    finally { document.querySelectorAll(".rv .btn").forEach((b) => b.disabled = false); }
+  }
+  document.querySelectorAll(".rv [data-v]").forEach((b) => b.onclick = () => {
+    if (!open) return;
+    const by = $("#rby").value.trim();
+    if (by) localStorage.setItem("gby", by);
+    if (b.dataset.v === "waiting" && st(open) === "approved" && !confirm("Put this approved video back under review? Its calendar drafts are removed (posted ones stay).")) return;
+    send("/api/review", {id: open.id, verdict: b.dataset.v, comment: $("#rc").value, by});
+  });
+  function play(v) {
+    open = v;
+    $("#vid").poster = url("thumb", v);
+    $("#vid").src = url("video", v);
+    $("#vt").textContent = v.title;
+    $("#vs").textContent = [day(v.added), mmss(v.duration), v.width && `${v.width}×${v.height}`, `${v.size_mb} MB`, v.version].filter(Boolean).join(" · ");
+    $("#dl").href = url("download", v);
+    $("#vtxt").textContent = v.text || "No post text for this video.";
+    $("#cptxt").hidden = !v.text;
+    $("#rby").value = localStorage.getItem("gby") || data.me || "";
+    review(v);
+    $("#caplist").innerHTML = "";
+    $("#capbtn").hidden = false;
+    history.replaceState(null, "", `#v=${enc(v.section)}/${enc(v.name)}`);
+    $("#dlg").showModal();
+    $("#vid").play().catch(() => {});
+  }
+  // the three-dot menu on the player: each item does what its button in the side panel does
+  const menu = (on) => { $("#vmenu").hidden = !on; $("#vmore").setAttribute("aria-expanded", on ? "true" : "false"); };
+  $("#vmore").onclick = (e) => { e.stopPropagation(); $("#vmenu").querySelector('[data-a="cptxt"]').hidden = $("#cptxt").hidden; menu($("#vmenu").hidden); };
+  $("#vmenu").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; menu(false); $("#" + b.dataset.a).click(); };
+  document.addEventListener("click", (e) => { if (!e.target.closest("#vmenu, #vmore")) menu(false); });
+  function shut() { menu(false); $("#vid").pause(); $("#vid").removeAttribute("src"); $("#vid").load(); history.replaceState(null, "", location.pathname); open = null; }
+  $("#dlg").addEventListener("close", shut);
+  $("#close").onclick = () => $("#dlg").close();
+  $("#dlg").addEventListener("click", (e) => { if (e.target === $("#dlg")) $("#dlg").close(); });
+  const copy = (text, btn) => navigator.clipboard.writeText(text).then(() => { const o = btn.textContent; btn.textContent = "Copied"; setTimeout(() => btn.textContent = o, 1200); });
+  // a shared link opens the video in the content calendar (Postiz > Videos), where the review lives since 2026-12-04
+  $("#cplink").onclick = (e) => copy(open ? `${data.postiz}/launches#videos=${enc(open.section)}/${enc(open.name)}` : location.href, e.target);
+  $("#cptxt").onclick = (e) => copy(open?.text || "", e.target);
+  $("#capbtn").onclick = async () => {
+    if (!open) return;
+    const id = open.id;
+    $("#capbtn").hidden = true;
+    $("#caplist").innerHTML = `<div class="hist">Loading the captions (the first time, Claude writes them: about half a minute)…</div>`;
+    try {
+      const r = await fetch(`/api/captions?id=${enc(id)}`, {cache: "no-store"});
+      const j = await r.json();
+      if (!open || open.id !== id) return;
+      if (!r.ok) { $("#caplist").innerHTML = `<div class="err">${esc(j.error || "The captions could not be loaded.")}</div>`; $("#capbtn").hidden = false; return; }
+      caps(j);
+    } catch { $("#caplist").innerHTML = `<div class="err">The site could not be reached.</div>`; $("#capbtn").hidden = false; }
+  };
+  function where(c) {
+    if (c.posted) return `<span class="where">posted (not changed)</span>`;
+    if (c.in_calendar) return `<span class="where in">in the calendar · ${esc(when(c.when))}</span>`;
+    return `<span class="where">used when approved</span>`;
+  }
+  function caps(j) {
+    $("#caplist").innerHTML = j.platforms.map((c, k) => `<div class="cap" data-k="${k}">
+        <div class="hd"><b>${esc(c.label)}</b>${where(c)}</div>
+        ${c.title !== null ? `<input class="ct" maxlength="${c.title_limit}" value="${esc(c.title)}" placeholder="${c.platform === "reddit" ? "Reddit post title" : "Video title"}">` : ""}
+        ${c.text !== null ? `<textarea class="cx">${esc(c.text)}</textarea>` : ""}
+        <div class="ft"><span class="cnt"></span><button class="btn p sv">Save${c.in_calendar && !c.posted ? " + update calendar" : ""}</button></div>
+        <div class="msg"></div></div>`).join("");
+    document.querySelectorAll("#caplist .cap").forEach((el) => {
+      const c = j.platforms[+el.dataset.k], tx = el.querySelector(".cx"), ti = el.querySelector(".ct"), cnt = el.querySelector(".cnt");
+      const count = () => { const n = tx ? tx.value.length : (ti ? ti.value.length : 0), lim = tx ? (c.platform === "x" ? 280 : c.limit) : c.title_limit;
+        cnt.innerHTML = `<span class="${n > lim ? "over" : ""}">${n} / ${lim}</span>`; };
+      if (tx) tx.oninput = count; if (ti) ti.oninput = count; count();
+      el.querySelector(".sv").onclick = async (e) => {
+        const b = e.target, m = el.querySelector(".msg");
+        b.disabled = true; m.className = "msg"; m.textContent = c.in_calendar ? "Saving and updating the calendar…" : "Saving…";
+        const by = $("#rby").value.trim();
+        try {
+          const r = await fetch("/api/caption", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({id: open.id, platform: c.platform, text: tx ? tx.value : null, title: ti ? ti.value : null, by})});
+          const out = await r.json();
+          m.className = "msg " + (r.ok ? "ok" : "bad"); m.textContent = r.ok ? out.message : (out.error || "That did not work.");
+          if (r.ok) load(false);
+        } catch { m.className = "msg bad"; m.textContent = "The site could not be reached."; }
+        finally { b.disabled = false; }
+      };
+    });
+  }
+  $("#q").oninput = draw;
+  $("#f").onchange = draw;
+
+  async function load(first) {
+    try { data = await (await fetch("/api/videos", {cache: "no-store"})).json(); } catch { return; }
+    if (!data.sections.some((s) => s.id === tab)) tab = data.sections[0]?.id;
+    if (!open) draw();
+    else {  // keep the open video's review panel current (e.g. the calendar drafts arriving)
+      const v = data.sections.flatMap((s) => s.videos).find((x) => x.id === open.id);
+      if (v) { open = v; review(v); }
+      draw();
+    }
+    if (first && location.hash.startsWith("#v=")) {  // a shared link opens its video
+      const [sec, name] = location.hash.slice(3).split("/").map(decodeURIComponent);
+      const v = data.sections.find((s) => s.id === sec)?.videos.find((x) => x.name === name);
+      if (v) { tab = sec; draw(); play(v); }
+    }
+  }
+  load(true);
+  setInterval(() => load(false), 60000);  // a video dropped into a folder shows up by itself
+  // OWNER 2026-12-07: opening Videos in the content calendar's menu again asks for a fresh list (a video just kept in
+  // Make videos shows up at once). Only this one harmless message is understood.
+  window.addEventListener("message", (e) => { if (e.data === "ss-refresh") load(false); });
+</script>
+<dialog id="ed"><div class="ed">
+  <div class="ehd"><div><h2 id="et"></h2><div class="s" id="es"></div></div>
+    <div class="btns"><button class="btn" id="esave">Save</button><button class="btn p" id="erender">Save &amp; render</button>
+      <button class="btn bad" id="erevert" hidden>Back to original</button><button class="x" id="eclose" aria-label="Close" style="position:static">&times;</button></div></div>
+  <div class="ejob" id="ejob" hidden></div>
+  <div class="err" id="eerr"></div>
+  <div class="ebody">
+    <video id="evid" controls playsinline preload="metadata"></video>
+    <div class="emain">
+      <nav class="etabs" id="etabs"><button data-p="ask" class="on">Describe changes</button><button data-p="text">Text</button><button data-p="cut">Cut</button>
+        <button data-p="col">Colours</button><button data-p="pic">Pictures</button><button data-p="voice">Voice</button></nav>
+      <section data-p="ask"><p class="hist">Say what to change, e.g. "fix the spelling in scene 3", "make the background darker", "cut the part about prices",
+        "draw a bus instead of the taxi". Claude fills in the edits; check them in the other tabs, then press <b>Save &amp; render</b>.</p>
+        <textarea id="eask" placeholder="What should change?"></textarea>
+        <div class="btns"><button class="btn p" id="easkgo">Suggest edits</button></div><div id="ereply"></div></section>
+      <section data-p="text" hidden><div id="etext"></div></section>
+      <section data-p="cut" hidden><div class="trim"><label>Cut from the start <input id="ecs" type="number" min="0" step="0.1" value="0"> s</label>
+        <label>Cut from the end <input id="ece" type="number" min="0" step="0.1" value="0"> s</label><b id="elen"></b></div>
+        <p class="hist">Tick a scene to remove it (its picture, voice and captions go).</p><div id="ecut"></div></section>
+      <section data-p="col" hidden><div id="ecol"></div><div class="hist" id="ecoln"></div></section>
+      <section data-p="pic" hidden><p class="hist">Change a picture's description to have it drawn again (by Claude, in this video's style). It changes everywhere the picture is used.</p><div id="epic"></div></section>
+      <section data-p="voice" hidden><p class="hist">Changing what the voice says <b>remakes the video</b>: new voice and new scenes in the same look (several minutes).
+        Text, cut and picture edits are dropped, because the scenes are new.</p><div id="evoice"></div>
+        <div class="btns"><button class="btn p" id="eremake">Remake with these words</button></div></section>
+    </div></div></div></dialog>
+<script>
+  /* The supervisor's video editor (OWNER 2026-12-04, pipeline/video_edit.py): text, cut, colours, pictures, describe
+     changes (Claude), and the spoken words (a remake). Save & render replaces the video in its folder and its drafts. */
+  let ed = null, edPoll = null;
+  const ROLE = {bg: "Background", ink: "Text and lines", accent: "Highlight", muted: "Secondary lines", card: "Cards"};
+  const secs = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  const post = async (path, body) => { const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    let j = {}; try { j = await r.json(); } catch {} return [r.status, j]; };
+  const who = () => ($("#rby").value || localStorage.getItem("gby") || data.me || "").trim();
+  document.querySelectorAll("#etabs button").forEach((b) => b.onclick = () => edTab(b.dataset.p));
+  function edTab(p) {
+    document.querySelectorAll("#etabs button").forEach((x) => x.classList.toggle("on", x.dataset.p === p));
+    document.querySelectorAll(".emain section").forEach((s) => s.hidden = s.dataset.p !== p);
+  }
+  async function edOpen() {
+    if (!open) return;
+    const v = open;
+    $("#et").textContent = "Edit: " + v.title;
+    $("#es").textContent = "Loading…"; $("#eerr").textContent = ""; $("#ereply").innerHTML = ""; $("#eask").value = "";
+    edTab("ask");
+    $("#ed").showModal();
+    const r = await fetch(`/api/edit?id=${enc(v.id)}`, {cache: "no-store"});
+    const j = await r.json();
+    if (!r.ok) { $("#es").textContent = ""; $("#eerr").textContent = j.error || "This video can't be edited."; return; }
+    ed = j; edFill(); edJob(j.job, j.busy);
+    $("#evid").src = url("video", v);  // after the editor's data: over the public relay the video would hold it up
+  }
+  function edFill() {
+    const d = ed;
+    $("#es").textContent = `${secs(d.duration)} as made · ${d.edited ? "edited" : "not edited yet"}${d.edits.length ? " · last: " + d.edits[d.edits.length - 1].what + " (" + d.edits[d.edits.length - 1].by + ")" : ""}`;
+    $("#erevert").hidden = !d.has_original;
+    const frame = (s) => `/api/edit/frame?id=${enc(d.id)}&t=${((s.start + s.end) / 2).toFixed(1)}`;
+    $("#etext").innerHTML = d.scenes.map((s) => `<div class="esc" data-n="${s.n}"><img loading="lazy" src="${frame(s)}" alt="">
+      <div class="ef"><div class="eh"><b>Scene ${s.n}</b> · ${secs(s.start)}–${secs(s.end)} · ${esc(s.device)}</div><div class="said">“${esc(s.said)}”</div>
+      ${s.fields.map((f) => `<label>${esc(f.label)}<input data-path="${esc(f.path)}" data-orig="${esc(f.text)}" maxlength="${f.max}" value="${esc(f.now)}"></label>`).join("") || `<div class="hist">No text on screen in this scene.</div>`}
+      ${s.captions.length ? `<details><summary>Captions (${s.captions.length} lines)</summary>${s.captions.map((c, i) => `<input class="ecap" data-i="${i}" data-orig="${esc(c.orig)}" maxlength="60" value="${esc(c.now)}">`).join("")}</details>` : ""}
+      </div></div>`).join("");
+    $("#ecs").value = d.cut.start || 0; $("#ece").value = d.cut.end || 0;
+    $("#ecut").innerHTML = d.scenes.map((s) => `<label class="ecs"><input type="checkbox" value="${s.n}" ${d.cut.scenes.includes(s.n) ? "checked" : ""}>
+      <img loading="lazy" src="${frame(s)}" alt=""><span><b>Scene ${s.n}</b> · ${secs(s.start)}–${secs(s.end)}<br><span class="said">“${esc(s.said)}”</span></span></label>`).join("");
+    $("#ecol").innerHTML = Object.keys(ROLE).map((r) => `<label class="ecl"><input type="color" data-r="${r}" value="${d.palette[r].toLowerCase()}">${ROLE[r]}
+      <button class="btn" data-reset="${r}" title="Back to ${d.palette_orig[r]}">Reset</button></label>`).join("");
+    $("#ecoln").textContent = (d.palette_notes || []).join(" · ");
+    $("#epic").innerHTML = d.art.map((a) => `<div class="epc"><img loading="lazy" src="/api/edit/picture?id=${enc(d.id)}&art=${enc(a.id)}" alt="">
+      <div class="ef"><div class="eh"><b>${esc(a.id)}</b> · ${esc(a.kind)} · scene${a.scenes.length > 1 ? "s" : ""} ${a.scenes.join(", ") || "-"}</div>
+      ${a.can_redraw ? `<textarea data-art="${esc(a.id)}" data-orig="${esc(a.orig)}">${esc(a.now)}</textarea>` : `<div class="hist">${esc(a.now)}<br>(a full-screen painting: it can't be drawn again here)</div>`}</div></div>`).join("");
+    const sc = d.script;
+    $("#evoice").innerHTML = sc ? [["hook", "Hook (first line)", sc.hook], ...sc.body.map((b, i) => [`body${i}`, `Part ${i + 1}`, b]), ["payoff", "Ending", sc.payoff], ["cta", "Call to action (optional)", sc.cta || ""]]
+      .map(([k, l, t]) => `<label>${l}<textarea data-k="${k}">${esc(t)}</textarea></label>`).join("") : `<div class="hist">No script for this video.</div>`;
+    $("#eremake").hidden = !sc;
+    document.querySelectorAll("#ecol [data-reset]").forEach((b) => b.onclick = () => { $(`#ecol [data-r="${b.dataset.reset}"]`).value = d.palette_orig[b.dataset.reset].toLowerCase(); marks(); });
+    document.querySelectorAll("#ed input, #ed textarea").forEach((x) => x.addEventListener("input", marks));
+    marks();
+  }
+  function marks() {  // changed fields are highlighted; the length after the cut is shown
+    document.querySelectorAll("#ed [data-orig]").forEach((x) => x.classList.toggle("chg", x.value.trim() !== x.dataset.orig));
+    if (!ed) return;
+    const drop = [...document.querySelectorAll("#ecut input:checked")].map((x) => +x.value);
+    let len = ed.duration - (+$("#ecs").value || 0) - (+$("#ece").value || 0);
+    ed.scenes.filter((s) => drop.includes(s.n)).forEach((s) => len -= s.end - s.start);
+    $("#elen").textContent = `New length about ${secs(Math.max(0, len))}`;
+  }
+  function edits() {
+    const texts = {}, captions = {}, art_desc = {}, palette = {};
+    document.querySelectorAll("#etext .esc").forEach((el) => {
+      const n = el.dataset.n;
+      el.querySelectorAll("input[data-path]").forEach((i) => { (texts[n] ||= {})[i.dataset.path] = i.value; });
+      const cs = [...el.querySelectorAll(".ecap")];
+      if (cs.some((c) => c.value.trim() !== c.dataset.orig)) captions[n] = cs.map((c) => c.value);
+    });
+    document.querySelectorAll("#ecol [data-r]").forEach((i) => palette[i.dataset.r] = i.value);
+    document.querySelectorAll("#epic [data-art]").forEach((t) => art_desc[t.dataset.art] = t.value);
+    const cut = {start: +$("#ecs").value || 0, end: +$("#ece").value || 0, scenes: [...document.querySelectorAll("#ecut input:checked")].map((x) => +x.value)};
+    return {texts, captions, art_desc, palette, cut};
+  }
+  function summary() {  // what changed, in words (kept in the video's edit history)
+    const ch = (sel) => [...document.querySelectorAll(sel)].filter((x) => x.classList.contains("chg"));
+    const sc = [...new Set(ch("#etext input").map((x) => x.closest(".esc").dataset.n))];
+    const out = [];
+    if (sc.length) out.push(`the text on page${sc.length > 1 ? "s" : ""} ${sc.join(" and ")} is changed`);
+    const cut = edits().cut;
+    if (cut.scenes.length || cut.start || cut.end) out.push("part of the video is cut out");
+    if ([...document.querySelectorAll("#ecol [data-r]")].some((i) => i.value.toUpperCase() !== ed.palette_orig[i.dataset.r].toUpperCase())) out.push("the colours are changed");
+    const pics = ch("#epic textarea").length;
+    if (pics) out.push(`${pics} picture${pics > 1 ? "s are" : " is"} drawn again`);
+    return out.length ? out.join(" and ").replace(/^./, (c) => c.toUpperCase()) + "." : "The video is made again.";  // simple English: the supervisor reads it
+  }
+  async function edSend(render) {
+    if (!ed) return;
+    $("#eerr").textContent = "";
+    $("#esave").disabled = $("#erender").disabled = true;
+    try {
+      const [code, j] = await post(render ? "/api/edit/render" : "/api/edit/save", {id: ed.id, edits: edits(), by: who(), what: summary()});
+      if (code !== 200) { $("#eerr").textContent = j.error || "That did not work."; return; }
+      if (render) edJob(j, null); else $("#es").textContent = "Saved. Press Save & render to make the video with these edits." + (j.palette_notes?.length ? " " + j.palette_notes.join(" · ") : "");
+    } catch { $("#eerr").textContent = "The site could not be reached."; }
+    finally { $("#esave").disabled = $("#erender").disabled = false; }
+  }
+  $("#esave").onclick = () => edSend(false);
+  $("#erender").onclick = () => edSend(true);
+  $("#erevert").onclick = async () => {
+    if (!ed || !confirm("Put the original video back (all edits to this video are undone)?")) return;
+    const [code, j] = await post("/api/edit/revert", {id: ed.id, by: who()});
+    if (code !== 200) { $("#eerr").textContent = j.error || "That did not work."; return; }
+    $("#es").textContent = j.message; refreshVideo(); edOpen();
+  };
+  $("#eremake").onclick = async () => {
+    if (!ed || !confirm("Remake this video with the new words? It takes several minutes and replaces the video.")) return;
+    const v = {}; document.querySelectorAll("#evoice [data-k]").forEach((t) => v[t.dataset.k] = t.value);
+    const script = {hook: v.hook, payoff: v.payoff, cta: v.cta, body: Object.keys(v).filter((k) => k.startsWith("body")).sort().map((k) => v[k])};
+    const [code, j] = await post("/api/edit/remake", {id: ed.id, script, by: who()});
+    if (code !== 200) { $("#eerr").textContent = j.error || "That did not work."; return; }
+    edJob(j, null);
+  };
+  $("#easkgo").onclick = async () => {
+    if (!ed) return;
+    const b = $("#easkgo"); b.disabled = true; $("#ereply").innerHTML = `<p class="hist">Claude is reading the video's scenes… (about half a minute)</p>`;
+    try {
+      const [code, j] = await post("/api/edit/suggest", {id: ed.id, request: $("#eask").value});
+      if (code !== 200) { $("#ereply").innerHTML = `<div class="err">${esc(j.error || "That did not work.")}</div>`; return; }
+      applySuggestion(j);
+    } finally { b.disabled = false; }
+  };
+  function applySuggestion(j) {
+    const e = j.edits;
+    Object.entries(e.texts || {}).forEach(([n, f]) => Object.entries(f).forEach(([p, t]) => { const i = $(`#etext .esc[data-n="${n}"] input[data-path="${CSS.escape(p)}"]`); if (i) i.value = t; }));
+    Object.entries(e.captions || {}).forEach(([n, cs]) => cs.forEach((t, k) => { const i = $(`#etext .esc[data-n="${n}"] .ecap[data-i="${k}"]`); if (i) i.value = t; }));
+    if (e.palette) Object.entries(e.palette).forEach(([r, c]) => { const i = $(`#ecol [data-r="${r}"]`); if (i) i.value = c.toLowerCase(); });
+    $("#ecs").value = e.cut.start || 0; $("#ece").value = e.cut.end || 0;
+    document.querySelectorAll("#ecut input").forEach((x) => x.checked = (e.cut.scenes || []).includes(+x.value));
+    Object.entries(e.art_desc || {}).forEach(([a, t]) => { const i = $(`#epic [data-art="${CSS.escape(a)}"]`); if (i) i.value = t; });
+    if (j.script) {
+      const s = j.script, put = (k, t) => { const i = $(`#evoice [data-k="${k}"]`); if (i) i.value = t || ""; };
+      put("hook", s.hook); put("payoff", s.payoff); put("cta", s.cta); s.body.forEach((b, i) => put(`body${i}`, b));
+    }
+    marks();
+    $("#ereply").innerHTML = `<div class="cal">${esc(j.reply)}${j.cannot?.length ? `<br><b>Not possible here:</b> ${esc(j.cannot.join("; "))}` : ""}
+      ${j.problems?.length ? `<div class="err">${esc(j.problems.join("; "))}</div>` : ""}
+      ${j.script ? `<br><b>This changes what the voice says:</b> check the Voice tab and press "Remake with these words".` : `<br>Check the edits (changed fields are marked), then press <b>Save &amp; render</b>.`}</div>`;
+  }
+  function edJob(job, busy) {
+    clearTimeout(edPoll);
+    const box = $("#ejob");
+    if (!job || !job.status) { box.hidden = !busy; box.className = "ejob"; box.textContent = busy ? "Rendering is busy: " + busy : ""; return; }
+    box.hidden = false;
+    box.className = "ejob " + job.status;
+    const pct = job.status === "running" ? ` · ${Math.round(job.progress || 0)}%` : "";
+    box.innerHTML = `<b>${esc(job.detail)}</b>${pct}${job.error ? ` · ${esc(job.error)}` : ""}${job.calendar ? `<br>${esc(job.calendar)}` : ""}`;
+    if (job.status === "running" || /Swapping/.test(job.calendar || "")) {
+      edPoll = setTimeout(async () => {
+        if (!ed) return;
+        try { const s = await (await fetch(`/api/edit/status?id=${enc(ed.id)}`, {cache: "no-store"})).json(); edJob(s.job, s.busy); } catch {}
+      }, 3000);
+    }
+    if (job.status === "done" && !edJob.seen?.has(job.finished)) { (edJob.seen ||= new Set()).add(job.finished); refreshVideo(); }
+  }
+  function refreshVideo() {  // the edited file: new poster, new video, new length
+    load(false).then(() => { if (open) { $("#evid").src = url("video", open); if ($("#dlg").open) { $("#vid").src = url("video", open); $("#vid").poster = url("thumb", open); } } });
+  }
+  $("#eclose").onclick = () => $("#ed").close();
+  $("#ed").addEventListener("close", () => { clearTimeout(edPoll); ed = null; $("#evid").pause(); $("#evid").removeAttribute("src"); $("#evid").load(); });
+  $("#edbtn").onclick = () => { $("#vid").pause(); edOpen(); };
+</script>
+</body>
+</html>

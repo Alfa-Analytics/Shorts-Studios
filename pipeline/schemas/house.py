@@ -11,7 +11,7 @@ from pipeline.schemas.common import Strict
 HEX = r"^#[0-9A-Fa-f]{6}$"
 Font = Literal["anton", "montserrat", "space-grotesk", "fraunces", "instrument-serif", "dm-sans", "inter", "eb-garamond", "ibm-plex-mono", "jetbrains-mono"]
 Device = Literal["photo", "headline", "big-number", "blocks", "hero", "gauge", "list", "compare", "bars", "timeline", "steps", "map", "quote", "question", "endcard",
-                 "annotate", "zoom", "scale", "units"]
+                 "annotate", "zoom", "scale", "units", "stack", "build", "flow"]  # stack/build/flow: LinkedIn project shorts only
 Region = Literal["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"]
 ArtStyle = Literal["line", "doodle", "flat", "blueprint", "cutout"]
 
@@ -44,9 +44,9 @@ class Look(Strict):
     anchor: Literal["top", "middle", "bottom"] = Field(description="Structure: where the content sits vertically in its area")
     caption_position: Literal["top", "low", "bottom"] = Field(description="Structure: captions near the top, at ~68% height, or near the bottom")
     chrome: Literal["none", "progress", "header", "frame"] = Field(
-        description="Structure: a persistent element over the whole short: none, a progress bar, a header strip with the title "
-        "and a scene counter, or an inset page frame with corner marks")
-    picture_style: Literal["3d", "clay", "flat", "papercut", "painted", "line"] | None = Field(
+        description="Structure: a persistent element over the whole short: none or an inset page frame with corner marks "
+        "(progress and header are retired, OWNER 2026-12-07: they render as none)")
+    picture_style: Literal["flat", "papercut", "painted", "line"] | None = Field(  # OWNER 2026-11-28: no 3d / clay
         default=None, description="Only when pictures are rendered by the image model: the rendering style of every picture")
 
 
@@ -73,6 +73,7 @@ class Sfx(Strict):
 
 class Item(Strict):
     label: str | None = None
+    note: str | None = Field(default=None, description="stack/flow only: <= 28 characters, what this tool does in the build")
     art: str | None = Field(default=None, description="An art id (icon or square)")
     value: float | None = None
     at: float = Field(description="Absolute time the item appears (a spoken word's start)")
@@ -190,3 +191,47 @@ class HousePlan(Strict):
     look: Look
     art: list[ArtPiece]
     scenes: list[Scene]
+
+
+class TextChange(Strict):
+    scene: int
+    field: str = Field(description="The text's field exactly as listed for that scene, e.g. 'text', 'label', 'items.1.label'")
+    text: str = Field(description="The new text; within the field's max characters")
+
+
+class CaptionChange(Strict):
+    scene: int
+    chunk: int = Field(description="0-based index of the caption line in that scene's captions")
+    text: str = Field(description="The caption line as it should read (the same spoken words, spelling / casing fixed)")
+
+
+class ColorChange(Strict):
+    role: Role
+    color: str = Field(pattern=HEX)
+
+
+class Redraw(Strict):
+    art: str = Field(description="A picture id with can_redraw true")
+    description: str = Field(description="10-400 characters: what the new picture shows; concrete things only, no text, no real people, logos or landmarks")
+
+
+class SpokenScript(Strict):
+    hook: str
+    body: list[str] = Field(description="3-6 middle parts")
+    payoff: str
+    cta: str | None = None
+
+
+class EditSuggestion(Strict):
+    """video_edit.md: the supervisor's request turned into the Videos editor's edits (pipeline/video_edit.py)."""
+
+    reply: str = Field(description="1-3 plain sentences to the supervisor: what you changed (scene numbers) and anything you could not do")
+    texts: list[TextChange] = Field(default_factory=list)
+    captions: list[CaptionChange] = Field(default_factory=list)
+    colors: list[ColorChange] = Field(default_factory=list)
+    remove_scenes: list[int] = Field(default_factory=list)
+    trim_start: float | None = Field(default=None, description="Seconds to cut off the start (null = keep as now)")
+    trim_end: float | None = Field(default=None, description="Seconds to cut off the end (null = keep as now)")
+    redraw: list[Redraw] = Field(default_factory=list)
+    script: SpokenScript | None = Field(default=None, description="ONLY when the spoken words must change: the whole new script")
+    cannot: list[str] = Field(default_factory=list, description="Parts of the request this editor can't do, in a few words each")

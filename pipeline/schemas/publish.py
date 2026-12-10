@@ -16,6 +16,7 @@ class ManifestEntry(Strict):
     source_timestamp: str
     source_url: str
     script_text: str
+    file_4x5: str | None = None  # LinkedIn project shorts: the 1080x1350 feed version next to the 9:16 file
 
 
 class Manifest(Strict):

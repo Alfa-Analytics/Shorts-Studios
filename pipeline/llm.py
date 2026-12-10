@@ -337,7 +337,7 @@ def lmstudio_state(base_url: str, model: str) -> str | None:
 
 
 class LocalBackend:
-    """POST /v1/chat/completions. Never loads/unloads models. Reasoning models put their thinking in
+    """POST /v1/chat/completions (the model is loaded first if needed: pipeline/lmturn.py). Reasoning models put their thinking in
     `reasoning_content`; the answer is `content`. Images go in as base64 data URLs (vision models)."""
 
     name = "local"
@@ -363,9 +363,17 @@ class LocalBackend:
 
     def raw(self, system_prompt: str, user_input: str, images: list[Path] | None = None, schema: type[BaseModel] | None = None,
             prompt_file: str | None = None) -> RawReply:  # fmt: skip
-        if lmstudio_state(self.cfg.base_url, self.cfg.model) == "not-loaded":  # asking would make LM Studio load it itself
-            raise LLMError(ErrorCode.CONFIG_ERROR, f"LM Studio model {self.cfg.model!r} is not loaded: load it in LM Studio first "
-                                                   "(the pipeline never loads or unloads models)")  # fmt: skip
+        """OWNER 2026-12-07: the model is loaded when it is not (pipeline/lmturn.py), never while a GPU worker runs."""
+        from pipeline import lmturn
+
+        try:
+            with lmturn.llm_turn(self.cfg, self.cfg.model):
+                return self._raw(system_prompt, user_input, images, schema, prompt_file)
+        except lmturn.LoadError as e:
+            raise LLMError(ErrorCode.CONFIG_ERROR, str(e)) from e
+
+    def _raw(self, system_prompt: str, user_input: str, images: list[Path] | None, schema: type[BaseModel] | None,
+             prompt_file: str | None) -> RawReply:  # fmt: skip
         content: Any = user_input
         if images:
             content = [{"type": "text", "text": user_input}] + [
@@ -462,7 +470,7 @@ def complete(
     engine, _, model = (engine or "claude").partition(":")  # "local:<LM Studio model id>" = the local backend with that model
     if engine not in registry:
         raise LLMError(ErrorCode.CONFIG_ERROR, f"unknown LLM engine {engine!r}; registered: {sorted(registry)}")
-    if model and engine in ("local", "codex"):
+    if model and engine in ("local", "codex", "claude"):  # "claude:sonnet" = Claude with that model
         config = config.model_copy(deep=True)
         getattr(config.llm, engine).model = model
     order = [engine] + ([n for n in registry if n != engine] if config.llm.fallback else [])

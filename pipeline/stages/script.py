@@ -26,6 +26,9 @@ from pipeline.stages.analyze import owner_notes
 from pipeline.stages.transcribe import fmt_ts
 
 PROMPT = "script.md"
+PROJECT_PROMPT = "project_script.md"  # a LinkedIn project short (pipeline/project.py)
+LESSON_PROMPT = "lesson_script.md"  # an educational short (project kind "lesson")
+NEWS_PROMPT = "news_script.md"  # OWNER 2026-12-07: a news short (a lesson made from news articles)
 
 
 def run(ctx: StageContext) -> Scripts:
@@ -61,7 +64,8 @@ def run(ctx: StageContext) -> Scripts:
                 out[sid] += p
         return out
 
-    lints = {sid: lint_script(s, cfg, by_id[sid].context_text) for sid, s in scripts.items()}
+    doc = is_project(sel)
+    lints = {sid: lint_script(s, cfg, by_id[sid].context_text, doc) for sid, s in scripts.items()}
     rounds = max(cfg.script.repair_rounds, cfg.theme.regenerate_attempts if design else 0)
     for round_no in range(1, rounds + 1):
         probs = problems_for()
@@ -75,7 +79,7 @@ def run(ctx: StageContext) -> Scripts:
         for s in fixed.scripts:
             if s.short_id in bad:
                 old_s, old_lint = scripts[s.short_id], lints[s.short_id]
-                scripts[s.short_id], lints[s.short_id] = s, lint_script(s, cfg, by_id[s.short_id].context_text)
+                scripts[s.short_id], lints[s.short_id] = s, lint_script(s, cfg, by_id[s.short_id].context_text, doc)
                 if len(problems_for()[s.short_id]) > len(probs[s.short_id]):  # never trade a draft for a worse one
                     scripts[s.short_id], lints[s.short_id] = old_s, old_lint
 
@@ -189,14 +193,31 @@ def _check_ids(ctx: StageContext, wanted: dict, got: dict) -> None:
 
 
 def _call(ctx: StageContext, shorts: list[SelectedShort], other_hooks: list[str], *, repair: dict | None) -> ScriptsLLMOutput:
+    sel = ctx.read_input(Selection)
+    doc = is_project(sel)
+    variables = prompt_variables(ctx.config, sel, other_hooks, owner_notes(ctx.run_dir))
+    lesson = news = False
+    if doc:
+        from pipeline import project
+        from pipeline.stages.analyze import project_variables
+
+        info = project.load_info(ctx.run_dir)
+        lesson, news = info.kind == "lesson", info.news
+        variables |= project_variables(info, ctx.config)
     return llm.complete(
-        PROMPT,
-        build_input(shorts, repair),
+        NEWS_PROMPT if news else LESSON_PROMPT if lesson else PROJECT_PROMPT if doc else PROMPT,
+        build_input(shorts, repair, project=doc, lesson=lesson, news=news),
         ScriptsLLMOutput,
         engine=ctx.config.llm.script_engine,
         config=ctx.config,
-        variables=prompt_variables(ctx.config, ctx.read_input(Selection), other_hooks, owner_notes(ctx.run_dir)),
+        variables=variables,
     )
+
+
+def is_project(sel: Selection) -> bool:
+    from pipeline import project
+
+    return project.is_project_url(sel.source.url)
 
 
 def visuals_text(cfg: Config) -> str:
@@ -228,7 +249,7 @@ def prompt_variables(cfg: Config, sel: Selection, other_hooks: list[str], notes:
     }
 
 
-def build_input(shorts: list[SelectedShort], repair: dict | None = None) -> str:
+def build_input(shorts: list[SelectedShort], repair: dict | None = None, project: bool = False, lesson: bool = False, news: bool = False) -> str:
     parts = []
     if repair:
         parts.append(
@@ -245,9 +266,9 @@ def build_input(shorts: list[SelectedShort], repair: dict | None = None) -> str:
             f"CLAIM: {m.claim}",
             f"WHY IT MATTERS: {m.why_it_matters}",
             f"BEST LINE ({m.speaker}): \"{m.quote_verbatim}\"",
-            f"SOURCE: {fmt_ts(m.start)}-{fmt_ts(m.end)} in the episode",
+            f"SOURCE: paragraphs {m.start:.0f}-{m.end:.0f} of the documents" if project else f"SOURCE: {fmt_ts(m.start)}-{fmt_ts(m.end)} in the episode",
             f"WHY PICKED: {s.reason}",
-            "TRANSCRIPT AROUND THE MOMENT:",
+            "THE NEWS ARTICLES (and the owner's video prompt):" if news else "THE LESSON NOTES (and the owner's material):" if lesson else "THE PROJECT'S DOCUMENTS:" if project else "TRANSCRIPT AROUND THE MOMENT:",
             s.context_text,
         ]
         if repair and s.short_id in repair:

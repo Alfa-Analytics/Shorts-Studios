@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics · Alfa Studio</title>
+<!-- OWNER 2026-12-10 ("fetches the analytics and show it in the analytics tab"): YouTube numbers laid over Postiz's
+     Analytics page (postiz_nav.js). Read-only; data from /api/analytics (pipeline/analytics.py). -->
+<style>
+  :root { --bg: #15171b; --card: #1e2127; --ink: #eceef2; --soft: #9aa0ab; --line: #2c3038; --acc: #8f7bff; --bar: #6f8cff; --warn: #e8b45c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 18px 22px 40px; }
+  h1 { font-size: 19px; margin: 0; } .soft { color: var(--soft); } a { color: #8fa6ff; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .top .sep { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .note { background: color-mix(in srgb, var(--warn) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+          border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+  .note b { color: var(--warn); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .tile .v { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .tile .k { color: var(--soft); font-size: 12.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 14.5px; margin: 0 0 10px; font-weight: 600; }
+  #chart { position: relative; }
+  #chart svg { display: block; width: 100%; height: 180px; overflow: visible; }
+  #chart .b { fill: var(--bar); } #chart .hit:hover + .b, #chart .hit:focus + .b { fill: #93a8ff; }
+  #chart .hit { fill: transparent; cursor: default; outline: none; }
+  #chart .ax { fill: var(--soft); font-size: 11px; } #chart .base { stroke: var(--line); stroke-width: 1; }
+  #chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+  #tip { position: absolute; pointer-events: none; background: #0f1114; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
+         font-size: 12.5px; white-space: nowrap; transform: translate(-50%, -110%); display: none; }
+  #tip b { font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--soft); font-weight: 500; font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .vid { display: flex; gap: 10px; align-items: center; min-width: 240px; }
+  .vid img { width: 44px; height: 78px; object-fit: cover; border-radius: 6px; background: var(--line); flex: none; }
+  .chip { display: inline-block; font-size: 11px; color: var(--acc); background: #2a2550; border-radius: 6px; padding: 1px 6px; margin-top: 3px; }
+  .priv { color: var(--warn); font-size: 12px; }
+  .vbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; min-width: 150px; }
+  .vbar i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--bar); }
+  .also a { margin-right: 8px; white-space: nowrap; }
+  details summary { cursor: pointer; color: var(--soft); margin-top: 8px; font-size: 12.5px; }
+  .days { columns: 4 170px; font-size: 12.5px; margin-top: 6px; } .days div { break-inside: avoid; }
+  .empty { color: var(--soft); padding: 30px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1 id="title">YouTube</h1><span class="soft" id="when"></span><span class="sep"></span>
+  <button id="refresh">Refresh</button>
+</div>
+<div id="out"><div class="empty">Loading the numbers…</div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const num = (n) => Number(n || 0).toLocaleString();
+const mmss = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round(s || 0) % 60).padStart(2, "0")}`;
+const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+function chart(days) {  // views per day: one series, thin bars, 4px rounded tops on the baseline, 2px gaps, hover per bar
+  const W = 840, H = 180, top = 10, bottom = 24, left = 34, n = days.length, max = Math.max(1, ...days.map((d) => d.views));
+  const nice = max <= 5 ? 5 : Math.ceil(max / Math.pow(10, Math.floor(Math.log10(max)))) * Math.pow(10, Math.floor(Math.log10(max)));
+  const slot = (W - left) / n, bw = Math.max(3, slot - 2), y = (v) => H - bottom - (v / nice) * (H - top - bottom);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Views per day, last ${n} days">`;
+  s += `<line class="grid" x1="${left}" x2="${W}" y1="${y(nice)}" y2="${y(nice)}"/><text class="ax" x="${left - 6}" y="${y(nice) + 4}" text-anchor="end">${num(nice)}</text>`;
+  s += `<text class="ax" x="${left - 6}" y="${H - bottom + 4}" text-anchor="end">0</text>`;
+  days.forEach((d, i) => {
+    const x = left + i * slot + 1, h = H - bottom - y(d.views), yy = y(d.views), r = Math.min(4, h, bw / 2);
+    const path = h <= 0 ? "" : `M${x},${H - bottom} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${H - bottom} Z`;
+    s += `<rect class="hit" data-i="${i}" tabindex="0" x="${x - 1}" y="${top}" width="${slot}" height="${H - bottom - top}"/><path class="b" d="${path}"/>`;
+    if (i === 0 || i === n - 1 || i % 7 === 0) s += `<text class="ax" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(day(d.day))}</text>`;
+  });
+  s += `<line class="base" x1="${left}" x2="${W}" y1="${H - bottom}" y2="${H - bottom}"/></svg><div id="tip"></div>`;
+  return s;
+}
+function wireChart(days) {
+  const box = $("chart"), tip = $("tip");
+  const showTip = (el) => {
+    const d = days[+el.dataset.i], b = el.getBoundingClientRect(), c = box.getBoundingClientRect();
+    tip.replaceChildren();
+    const v = document.createElement("b"); v.textContent = `${num(d.views)} views`;
+    const t = document.createElement("div"); t.className = "soft"; t.textContent = `${day(d.day)} · ${num(d.watch_minutes)} min watched · +${d.subs} subscribers`;
+    tip.append(v, t);
+    Object.assign(tip.style, { display: "block", left: `${b.left - c.left + b.width / 2}px`, top: `${b.top - c.top + b.height * 0.25}px` });
+  };
+  box.querySelectorAll(".hit").forEach((el) => {
+    el.addEventListener("pointermove", () => showTip(el)); el.addEventListener("focus", () => showTip(el));
+    el.addEventListener("pointerleave", () => { tip.style.display = "none"; }); el.addEventListener("blur", () => { tip.style.display = "none"; });
+  });
+}
+
+function render(d) {
+  if (!d.channel) {
+    $("out").innerHTML = `<div class="card empty">${d.error ? "Couldn't read YouTube: " + esc(d.error) : "No numbers yet: they are being fetched, press Refresh in a moment."}</div>`;
+    return;
+  }
+  $("title").textContent = `YouTube · ${d.channel.title.trim()}`;
+  $("when").textContent = `updated ${ago(d.fetched)}` + (d.error ? ` · last try failed: ${d.error}` : "");
+  const A = d.analytics, vids = d.videos || [];
+  const watch = A ? A.days.reduce((t, x) => t + x.watch_minutes, 0) : 0, v28 = A ? A.days.reduce((t, x) => t + x.views, 0) : 0;
+  const s28 = A ? A.days.reduce((t, x) => t + x.subs, 0) : 0;
+  const totalWatch = vids.reduce((t, v) => t + (v.watch_minutes || 0), 0), totalViews = vids.reduce((t, v) => t + v.views, 0);
+  let h = "";
+  if (d.analytics_missing) h += `<div class="note"><b>Watch time and views per day are off.</b> ${esc(d.analytics_missing.text)}
+      ${d.analytics_missing.link ? `<a href="${esc(d.analytics_missing.link)}" target="_blank" rel="noopener">Open it in Google Cloud</a>` : ""}
+      <div class="soft" style="margin-top:4px">Views, likes and comments below already work.</div></div>`;
+  h += `<div class="tiles">
+    <div class="tile"><div class="v">${d.channel.hidden_subscribers ? "hidden" : num(d.channel.subscribers)}</div><div class="k">Subscribers</div></div>
+    <div class="tile"><div class="v">${num(d.channel.views)}</div><div class="k">Views, all time</div></div>
+    <div class="tile"><div class="v">${num(d.channel.videos)}</div><div class="k">Videos</div></div>
+    ${A ? `<div class="tile"><div class="v">${num(v28)}</div><div class="k">Views, last 28 days</div></div>
+    <div class="tile"><div class="v">${(watch / 60).toFixed(1)} h</div><div class="k">Watched, last 28 days</div></div>
+    <div class="tile"><div class="v">${totalViews ? mmss(totalWatch * 60 / totalViews) : "0:00"}</div><div class="k">Average view</div></div>
+    <div class="tile"><div class="v">+${num(s28)}</div><div class="k">Subscribers, last 28 days</div></div>` : ""}
+  </div>`;
+  if (A) h += `<div class="card"><h2>Views per day, last 28 days</h2><div id="chart">${chart(A.days)}</div>
+      <details><summary>Show the numbers</summary><div class="days">${A.days.map((x) => `<div>${esc(day(x.day))}: <b>${num(x.views)}</b></div>`).join("")}</div></details>
+      <div class="soft" style="font-size:12px;margin-top:6px">YouTube's analytics run about 2 days behind; views in the table below are live.</div></div>`;
+  const max = Math.max(1, ...vids.map((v) => v.views));
+  h += `<div class="card"><h2>Every video</h2>` + (!vids.length ? `<div class="empty">No uploads yet.</div>` : `<div style="overflow-x:auto"><table>
+    <thead><tr><th>Video</th><th>Published</th><th class="n">Views</th><th class="n">Likes</th><th class="n">Comments</th>
+      ${A ? `<th class="n">Average view</th><th class="n">Watched</th><th class="n">Subscribers</th>` : ""}<th>Also posted on</th></tr></thead><tbody>` +
+    vids.map((v) => `<tr>
+      <td><div class="vid">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy">` : ""}<div>
+        <a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.short ? v.short.title : v.title)}</a>
+        <div>${v.short ? `<span class="chip">${esc(v.short.kind)}</span> ` : ""}${v.privacy !== "public" ? `<span class="priv">${esc(v.privacy)}</span>` : ""}
+          <span class="soft" style="font-size:12px">${mmss(v.seconds)}</span></div></div></div></td>
+      <td class="soft" style="white-space:nowrap">${esc(v.published ? new Date(v.published).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "")}</td>
+      <td class="n"><div class="vbar">${v.views ? `<i style="width:${Math.max(2, Math.round(100 * v.views / max))}px"></i>` : ""}<b>${num(v.views)}</b></div></td>
+      <td class="n">${num(v.likes)}</td><td class="n">${num(v.comments)}</td>
+      ${A ? `<td class="n">${mmss(v.avg_seconds)}</td><td class="n">${v.avg_percent ? v.avg_percent + "%" : "–"}</td><td class="n">+${num(v.subs_gained)}</td>` : ""}
+      <td class="also">${v.short && v.short.elsewhere.length ? v.short.elsewhere.map((e) => e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.label)}</a>` : `<span>${esc(e.label)}</span>`).join("") : `<span class="soft">–</span>`}</td>
+    </tr>`).join("") + `</tbody></table></div>
+    <div class="soft" style="font-size:12px;margin-top:8px">Facebook and Reddit give no numbers to this app: their links open the post. YouTube videos uploaded outside the app show without a kind.</div>`) + `</div>`;
+  $("out").innerHTML = h;
+  if (A) wireChart(A.days);
+}
+async function load(fresh) {
+  $("refresh").disabled = true;
+  try {
+    const r = await fetch("api/analytics" + (fresh ? "?fresh=1" : ""), { cache: "no-store" });
+    const d = await r.json();
+    render(d);
+    if (d.refreshing) setTimeout(() => load(false), 6000);  // a fetch started: show the new numbers when it ends
+    else $("refresh").disabled = false;
+  } catch (e) { $("out").innerHTML = `<div class="card empty">The numbers couldn't load; try Refresh.</div>`; $("refresh").disabled = false; }
+}
+$("refresh").onclick = () => load(true);
+window.addEventListener("message", (e) => { if (e.data === "ss-refresh") load(false); });
+load(false);
+</script>
+</body>
+</html>

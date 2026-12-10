@@ -23,23 +23,38 @@ from pipeline.schemas import Analysis, AnalysisLLMOutput, Chapter, DroppedMoment
 from pipeline.stages.transcribe import fmt_ts
 
 PROMPT = "analyze.md"
+PROJECT_PROMPT = "project_brief.md"  # a LinkedIn project short (pipeline/project.py)
+LESSON_PROMPT = "lesson_brief.md"  # an educational short (project kind "lesson", the "Explain a topic" tab)
+NEWS_PROMPT = "news_brief.md"  # OWNER 2026-12-07: a news short (a lesson made from news articles, Reddit tab > Latest news)
+PERSPECTIVE = {
+    "we": "Alfa Analytics, about its OWN project, in the first person plural (\"we built ...\", \"here's how you can do it\").",
+    "neutral": "a neutral explainer in the third person (\"this project ...\", \"here's how to build one\").",
+}
 QUOTE_PAD_S = 15.0  # Claude only sees line start times, so allow some slack around [start, end]
 WORDS_PER_SECOND = 2.5  # narration pace, for the prompt's word budget
 
 
 def run(ctx: StageContext) -> Analysis:
+    from pipeline import project
+
     t = ctx.read_input(Transcript)
     cfg = ctx.config.select
-    excluded = excluded_chapters(t.source.chapters, cfg.exclude_chapters)
-    ctx.log.info("excluded chapters: %s", ", ".join(f"{c.title} ({fmt_ts(c.start)})" for c in excluded) or "none")
+    doc = t.engine == "document"  # a LinkedIn project: the owner's documents, paragraph numbers instead of seconds
+    excluded = [] if doc else excluded_chapters(t.source.chapters, cfg.exclude_chapters)
+    if not doc:
+        ctx.log.info("excluded chapters: %s", ", ".join(f"{c.title} ({fmt_ts(c.start)})" for c in excluded) or "none")
 
+    variables = prompt_variables(t, ctx.config, excluded, owner_notes(ctx.run_dir))
+    info = project.load_info(ctx.run_dir) if doc else None
+    if info:
+        variables |= project_variables(info, ctx.config)
     out = llm.complete(
-        PROMPT,
-        build_input(t, excluded),
+        (NEWS_PROMPT if info.news else LESSON_PROMPT if info.kind == "lesson" else PROJECT_PROMPT) if info else PROMPT,
+        project_input(t) if doc else build_input(t, excluded),
         AnalysisLLMOutput,
         engine=ctx.config.llm.analyze_engine,
         config=ctx.config,
-        variables=prompt_variables(t, ctx.config, excluded, owner_notes(ctx.run_dir)),
+        variables=variables,
     )
     kept, dropped = validate_moments(out.moments, t, excluded, cfg.min_quote_match)
     for d in dropped:
@@ -54,7 +69,8 @@ def run(ctx: StageContext) -> Analysis:
         dropped=dropped,
         selection=out.selection,
         summary=out.summary.model_copy(update={"topics": tidy_topics(out.summary.topics, t)}) if out.summary else None,
-        contexts={m.id: context_lines(t.segments, m.start, m.end, cfg.context_seconds) for m in kept},
+        # a project short tells the whole project, so its script writer reads every paragraph
+        contexts={m.id: project.document_lines(t) if doc else context_lines(t.segments, m.start, m.end, cfg.context_seconds) for m in kept},
         excluded_chapters=[c.title for c in excluded],
         backend=backend,
     )
@@ -114,6 +130,45 @@ def prompt_variables(t: Transcript, config: Config, excluded: list[Chapter], not
         "min_words": round(s.min_seconds * WORDS_PER_SECOND),
         "max_words": round(s.max_seconds * WORDS_PER_SECOND),
     }
+
+
+LEVEL = {
+    "beginner": "beginners: smart people with no background in the topic. No jargon without a plain explanation; one everyday analogy.",
+    "intermediate": "people who already work near the topic (analysts, developers, managers of data teams): skip the basics, "
+    "go one level deeper into how it works and where it goes wrong.",
+    "advanced": "practitioners: precise terms, the real mechanism, trade-offs and pitfalls; no hand-holding.",
+}
+
+
+def project_variables(info, config: Config) -> dict:
+    if getattr(info, "kind", "project") == "lesson":
+        return {
+            "level": LEVEL[info.level],
+            "audience": info.audience or "curious professionals scrolling short videos who want to understand tech, AI and data",
+            "candidates": "2-4",  # one topic has a few angles
+            "selection_rule": (
+                "Pick ONE angle (the clearest full explanation of the topic) unless the owner's instructions ask for more; "
+                f"never more than {config.select.shorts_per_video}."
+            ),
+            "perspective_rule": "a friendly teacher talking straight to the viewer (\"you\").",
+        }
+    return {
+        "perspective_rule": PERSPECTIVE[info.perspective],
+        "audience": info.audience or "professionals on LinkedIn who might want to build something similar",
+        "candidates": "2-5",  # one project has a few angles, not a podcast's 15-25 moments
+        "selection_rule": (
+            "Pick ONE angle (normally the full recap) unless the owner's instructions ask for more; never more than "
+            f"{config.select.shorts_per_video}."
+        ),
+    }
+
+
+def project_input(t: Transcript) -> str:
+    from pipeline import project
+
+    sources = list(dict.fromkeys(s.speaker for s in t.segments))
+    return (f"PROJECT: {t.source.title}\nSOURCES ({len(sources)}): " + "; ".join(sources) + f"\nPARAGRAPHS: {len(t.segments)}\n\n"
+            "DOCUMENTS:\n" + project.document_lines(t) + "\n")  # fmt: skip
 
 
 def build_input(t: Transcript, excluded: list[Chapter]) -> str:

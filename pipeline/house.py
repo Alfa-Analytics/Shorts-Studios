@@ -35,14 +35,43 @@ CAP_Y = 1300
 GEOMETRY = {"low": {"cap": 1300, "top": 200, "height": 1020}, "bottom": {"cap": 1640, "top": 230, "height": 1290},
             "top": {"cap": 320, "top": 470, "height": 1060}}  # fmt: skip
 VARIANTS = {"headline": ("stack", "huge"), "big-number": ("plain", "ring"), "hero": ("card", "bleed", "circle"), "compare": ("side", "stacked", "wipe"),
-            "timeline": ("vertical", "horizontal"), "list": ("grid", "rows"), "steps": ("cards", "chain"), "map": ("pins", "route")}  # fmt: skip
+            "timeline": ("vertical", "horizontal"), "list": ("grid", "rows"), "steps": ("cards", "chain"), "map": ("pins", "route"),
+            "stack": ("rows", "grid"), "flow": ("vertical", "horizontal")}  # fmt: skip
 # pictures doing an explaining job (owner 2026-11-18: "the pictures are the same, like a level")
 EXPLAINERS = {"annotate", "zoom", "scale", "units", "compare:wipe", "steps:chain", "map:route"}
 REGION_XY = {"top-left": (0.25, 0.25), "top": (0.5, 0.22), "top-right": (0.75, 0.25), "left": (0.22, 0.5), "center": (0.5, 0.5),
              "right": (0.78, 0.5), "bottom-left": (0.25, 0.75), "bottom": (0.5, 0.78), "bottom-right": (0.75, 0.75)}  # fmt: skip
 STRUCT_KEYS = ("align", "anchor", "caption_position", "chrome")
 STRUCT_DEFAULT = {"align": "center", "anchor": "middle", "caption_position": "low", "chrome": "none"}  # plans made before 2026-11-18
+# OWNER 2026-12-07: "in the videos I don't want the pagination titles": no header strip (title + "03 / 09" scene counter)
+# and no progress bar in ANY short. Plans that chose them (old ones too, re-rendered or edited) render with none.
+RETIRED_CHROME = {"header": "none", "progress": "none"}
 PANO_TOP, PANO_H, PANO_VB = 1460, 380, (4000, 500)
+# A second frame for LinkedIn project shorts (OWNER 2026-11-30): 4:5 = 1080x1350, built from the same plan, pictures and
+# sound. The scenes keep their 9:16 layout inside a `.fit` box that scales it so the 9:16 content box lands on the 4:5
+# one below (nothing reflows, nothing can overflow); captions, the "who" card and the background are placed in 4:5 pixels.
+FRAMES = {"9x16": HT, "4x5": 1350}
+FIT_4X5 = {"low": {"cap": 1040, "top": 140, "height": 820, "who": 1150}, "bottom": {"cap": 1235, "top": 140, "height": 980, "who": 960},
+           "top": {"cap": 190, "top": 300, "height": 960, "who": 1170}}  # fmt: skip  (tops clear the header strip at y 70)
+PANO_4X5 = (1130, 220)  # top, height: the panorama band under the captions
+_FRAME: contextvars.ContextVar[str] = contextvars.ContextVar("house_frame", default="9x16")  # per thread: stage 07 builds shorts in parallel
+
+
+def frame_h() -> int:
+    return FRAMES[_FRAME.get()]
+
+
+def is_4x5() -> bool:
+    return _FRAME.get() == "4x5"
+
+
+def fit_4x5(pos: str) -> tuple[float, float, float]:
+    """(scale, x, y) that put the 9:16 content box of caption position `pos` onto the 4:5 one, centred."""
+    g, f = GEOMETRY[pos], FIT_4X5[pos]
+    k = f["height"] / g["height"]
+    return k, (W - W * k) / 2, f["top"] - g["top"] * k
+
+
 HISTORY = ROOT / "assets" / "library" / "house_looks.json"
 PLAN_PROMPT, ART_PROMPT, PICTURE_PROMPT, REVIEW_PROMPT = "house_plan.md", "house_art.md", "house_picture.md", "house_picture_review.md"
 PICK_PROMPT = "house_picture_pick.md"
@@ -86,33 +115,42 @@ REQUIRED = {"photo": ["art"], "headline": ["text"], "big-number": ["value", "at"
             "gauge": ["lo", "hi", "gauge_from", "gauge_to", "at"], "list": ["items"], "compare": ["left", "right"],
             "bars": ["items"], "timeline": ["items"], "steps": ["items"], "map": ["art", "at"], "quote": ["quote", "attribution"],
             "question": ["text", "at"], "endcard": ["lines"], "annotate": ["art", "callouts"], "zoom": ["art", "focus", "at"],
-            "scale": ["items"], "units": ["art", "total", "solid", "at"]}  # fmt: skip
-ITEM_COUNT = {"list": (2, 4), "bars": (2, 5), "timeline": (2, 5), "steps": (2, 4), "scale": (2, 3)}
+            "scale": ["items"], "units": ["art", "total", "solid", "at"], "stack": ["items"], "build": ["value", "text"], "flow": ["items"]}  # fmt: skip
+ITEM_COUNT = {"list": (2, 4), "bars": (2, 5), "timeline": (2, 5), "steps": (2, 4), "scale": (2, 3), "stack": (2, 5), "flow": (3, 5)}
 # pictures: "claude" = every piece is a Claude SVG drawing; "qwen" = scenes, objects and icons are Qwen-Image renders
 # (studio.picture_style, Lightning, GPU studio.image_gpu) graded onto the look's palette; maps and the panorama stay drawings
 PHOTO_KINDS = ("wide", "square", "icon")
 PHOTO_SIZE = {"wide": (1664, 928), "square": (1328, 1328), "icon": (1024, 1024), "tall": (928, 1664)}
 PHOTO_NOTE = """PICTURES: art of kind wide, square and icon will be RENDERED by an image model (maps and the panorama stay drawings).
-- Set look.picture_style to the rendering style that suits this short: 3d (stylised 3D animation render), clay (soft
-  handmade clay models), flat (flat vector shapes), papercut (layered paper cut-outs), painted (gouache illustration),
-  line (ink outlines with flat fills).
+- Set look.picture_style to the 2D rendering style that suits this short: flat (flat vector shapes), papercut (layered
+  paper cut-outs), painted (gouache illustration), line (ink outlines with flat fills). Never 3D renders.
 - Each rendered piece shows ONE subject (an object, a vehicle, a building, a group of anonymous figures, a landscape
   element) on a plain backdrop: no rooms, walls, signs, posters, screens, papers or anything that could carry writing,
   no flags, logos or faces.
 - YOU decide its colours: `colors` lists 2-5 main parts, each painted with one palette role (ink, muted, card, bg,
   accent); `backdrop` is the plain colour behind it (usually card, so the picture sits in its card). Use `accent` for
   at most ONE part: the thing that matters. Every picture of the short uses only these palette colours."""
+# OWNER 2026-11-28: no 3D pictures, so 3d and clay are gone; an unknown or old style falls back to painted
+# Positive words only: Lightning ignores negative prompts, so "flat 2D, drawn rather than rendered" is said outright
+# (2026-11-28 test: "layers with soft shadows" and "cinematic" gave glossy 3D cars and shaded figures)
 PICTURE_STYLES = {
-    "3d": "A stylised 3D render, like a frame from a premium animated feature: sculpted, slightly simplified forms with crisp "
-          "bevelled edges, physically based materials, soft global illumination, gentle depth of field.",
-    "clay": "A soft clay model scene: rounded handmade plasticine forms with a faint fingerprint texture, matte surfaces, soft "
-            "studio light, a miniature diorama feel.",
-    "flat": "A flat vector illustration: solid colour shapes, clean geometric forms, crisp edges, no gradients, no shading, no texture.",
-    "papercut": "A layered paper-cut illustration: every shape cut from matte coloured card, stacked in layers with soft shadows "
-                "between them, crisp cut edges.",
-    "painted": "A gouache illustration: flat opaque brush strokes, simple bold shapes, visible paper grain, calm editorial style.",
-    "line": "An editorial illustration with confident even outlines and solid flat colour fills, no shading, no gradients.",
+    "flat": "A flat 2D vector illustration in a modern picture-book style: every shape one solid colour, simple geometric "
+            "forms, clean edges, flat even light, matte colours, drawn rather than rendered.",
+    "papercut": "A flat 2D paper-collage illustration: simple shapes cut from matte coloured paper and laid flat side by side, "
+                "each shape one solid colour, crisp cut edges, flat even light, drawn rather than rendered.",
+    "painted": "A flat 2D gouache illustration: flat opaque brush strokes, simple bold shapes, visible paper grain, calm "
+               "editorial picture-book style, flat even light, painted rather than rendered.",
+    "line": "A flat 2D editorial illustration with confident even outlines and solid flat colour fills, simple shapes, flat "
+            "even light, drawn rather than rendered.",
 }  # fmt: skip
+FLAT_END = "Everything is a simple flat 2D illustration: solid colour shapes, matte surfaces, simplified stylised shapes, like a modern picture book."
+_RENDER_WORDS = re.compile(r"\b(gleaming|glossy|shiny|polished|reflective|metallic|photorealistic|realistic|cinematic|"
+                           r"hyper-?detailed|3D|three-dimensional)\b,?\s*", re.I)  # fmt: skip
+
+
+def flat_subject(subject: str) -> str:
+    """Claude's picture description without render words ("a gleaming sedan" -> "a sedan"): they pull the model to 3D."""
+    return re.sub(r"\s{2,}", " ", _RENDER_WORDS.sub("", subject)).strip()
 CUTOUT_PROMPT = (
     "A minimal flat cut-paper collage illustration in a clean editorial vector style, showing only {subject}. "
     "It is built from a few large flat shapes of matte coloured paper with crisp, slightly irregular hand-cut edges, layered "
@@ -152,6 +190,79 @@ SPEAKER_NOTE = """REAL PHOTO: a real HD photo of {name} ({role}), taken from the
 id `speaker` (do not list it in `art`). Use it once where the short introduces them or turns to what they say: a `hero`
 scene (variant `circle` or `card`) with their name as `label`. A `quote` scene by them shows the photo automatically.
 Never describe or draw this person in any other art piece."""
+SHOTS_NOTE = """THE OWNER'S OWN PICTURES of the project (screenshots, diagrams, a logo) are available as art ids of kind photo
+(do not list them in `art`): {shots}. Show each one at most once, in a `hero` scene (variant `card`) at the moment the
+narration talks about what it shows, with a 1-3 word `label`. Use the ones that fit; you need not use all. Never redraw
+or describe them in another art piece."""
+MAX_SHOTS = 6
+PROJECT_NOTE = """LINKEDIN BUILD WALKTHROUGH. This short shows how the project was BUILT: the problem, the tools, the build steps
+and the result. It is not a podcast explainer, so it looks and flows differently. Devices, roughly in this order:
+- open with a `headline` (the problem or the result) or a `hero` (variant card) of the owner's main screenshot;
+- one `stack` scene (variant rows or grid) where the narration names the tools: one item per tool, `label` = the tool's
+  name as said (or its role, e.g. "AI model", when no name is said), `note` = its job in <= 28 characters, `at` = its
+  word, optional icon `art`;
+- a `flow` scene (variant vertical or horizontal) where the narration says what happens when it runs: 3-5 items in order
+  (`label` the tool or stage, optional `note`, `at` its word), and the scene's `label` = the thing that moves through it
+  (e.g. "invoice", "lead");
+- one `build` scene PER BUILD STEP the narration gives, in order: `value` = the step number (1, 2, 3 ...), `total` = how
+  many steps, `text` = the action in <= 40 characters as an instruction ("Add a webhook trigger"), `label` = the tool of
+  that step as said (or null), `at` = the word where that step starts, optional `art` (an icon, or the owner's
+  screenshot that shows it). Build scenes may follow each other;
+- `hero` (variant card) for the owner's screenshots, `list` (variant rows) for "what you need", `steps` for a short
+  recap; close with a `headline` or an `endcard` on the result.
+ILLUSTRATE EVERYTHING, simply: every `stack` item, every `flow` item and every `build` scene gets its own `art`: a clear
+icon or small drawing of what that tool or step DOES (an envelope for an inbox, a chip for an AI model, a magnifier for a
+check, a cabinet for a database), one idea per picture, recognisable at a glance, no words or interface screens in it.
+Show "what we built" as a wide drawing of the idea itself (things going in, the result coming out), not as a screenshot.
+Never use gauge, big-number, bars, blocks, units, scale, compare, map, quote, question, photo or timeline: no charts and no
+statistics devices. Look: a clean, professional product look: `chrome` none, `cards` soft or outline, `background` plain or dots, `art_style` flat or line."""
+# OWNER 2026-12-04: educational shorts (the app's "Explain a topic" tab, project kind "lesson"): a hand-drawn lesson on a
+# tech / AI / data topic. The look is always `doodle` (forced in design). Pictures "mixed" (OWNER 2026-12-04): Qwen-Image draws
+# the big pictures (wide, square) in doodle style from Claude's briefs; Claude draws the icons and diagrams, which draw themselves.
+LESSON_NOTE = """EDUCATIONAL DOODLE LESSON. This short TEACHES one tech / AI / data idea, like a teacher sketching on a whiteboard while
+talking: every sentence gets a drawing that appears stroke by stroke as it is said. It is not a podcast story and not a
+product walkthrough. Devices that teach well, roughly following the narration:
+- the hook: a `question` (the viewer's question, `at` its key word) or a `headline`;
+- WHAT IT IS: a `hero` (variant card or circle) with a doodle of the idea itself, `label` = the term;
+- THE ANALOGY: `compare` (variant side or wipe: the everyday thing vs the real thing) or `annotate` (the analogy drawing
+  with callouts naming which part is which);
+- HOW IT WORKS: `flow` (variant vertical: the horizontal one is too small to read on a phone; 3-5 items in order, `label` = the thing that moves through it,
+  each item with its own icon `art`) or `steps` (variant chain) for "First / Then / Finally", one item per step at its
+  word; `zoom` to look inside one part;
+- THE EXAMPLE: `annotate` on a drawing of the example (a small table, a document, a chart) or `bars` / `big-number` /
+  `units` when the example has numbers (only numbers the narration says out loud: never a count made up for a picture);
+- THE MISTAKE: `compare` (myth vs fact) or `list` (variant rows);
+- close with a `headline` (the takeaway) or an `endcard`.
+`stack` (variant rows or grid: the parts of a system, one card per part with its job) is fine when the narration names
+the parts. Never `photo`, `quote`, `build`, `map`, `gauge`, `timeline` or `blocks`.
+DRAW EVERYTHING: every hero, flow item, stack item, annotate and zoom gets its own simple doodle (`art`): one idea per
+drawing, recognisable at a glance, the way a good teacher would sketch it (a stack of papers for documents, a magnifier
+for search, a brain-shaped chip for a model, a cylinder for a database, arrows between them). No words inside drawings.
+Look: `art_style` doodle (always); a light paper or whiteboard `bg` (off-white, cream, pale grey) with dark marker `ink`
+and ONE bright marker `accent`; `texture` paper or none; `background` plain or dots; `cards` outline or none; `motion`
+smooth or bouncy (the drawing must have time to draw itself); `captions` highlight or block; `chrome` none."""
+# OWNER 2026-12-07: a NEWS short (Reddit tab > Latest news > Make the video): a lesson made from this week's news
+# articles, with voice and captions but NOT doodles ("a different style than doodling"): clean cards, data devices and
+# illustrations in flat / line / blueprint / cutout (the owner's pick, or the designer's when "auto").
+NEWS_NOTE = """NEWS EXPLAINER. This short explains ONE piece of this week's tech / AI / data news: what happened, why it matters,
+how it works, the numbers, and the catch. It is not a doodle lesson and not a podcast story: a crisp, modern news look.
+Devices, roughly following the narration:
+- the hook: a `headline` (the news in a few words) or a `big-number` when the hook is a figure;
+- WHAT HAPPENED: a `hero` (variant card) with an illustration of the product or idea, `label` = its name as said;
+- WHY IT MATTERS / HOW IT WORKS: `flow` (variant vertical, 3-5 items in order, each with its own icon `art`), `steps`
+  (variant chain) for "First / Then", `stack` (variant rows) when the narration names the parts, `annotate` or `zoom`;
+- THE NUMBERS: `big-number`, `bars`, `compare`, `units`, `scale` or `gauge`, ONLY with numbers the narration says out loud;
+  a `timeline` when the narration gives dates;
+- THE CATCH: `compare` (variant side: what it does vs what it doesn't) or `list` (variant rows);
+- close with a `headline` (the takeaway) or an `endcard`.
+Never `photo`, `quote` or `build`. Illustrate products and ideas as simple objects (a database cylinder, a chip, a
+cloud, a server rack, a document stack): no logos, brand marks, screenshots or real people.
+Look: `art_style` {art_style}; a calm, modern palette (dark or light) with ONE strong accent; `cards` soft or outline;
+`background` plain, dots or grid; `motion` snappy or smooth; `captions` highlight or block; `chrome` none."""
+NEWS_BANNED = {"photo", "quote", "build"}
+NEWS_STYLES = ("flat", "line", "blueprint", "cutout")
+LESSON_DEVICES_OK = {"stack", "flow"}  # project devices a lesson (or a news short) may use
+LESSON_BANNED = {"photo", "quote", "build", "map", "gauge", "timeline", "blocks"}
 DRAW_STYLES = {  # positive words only (Lightning ignores negative prompts); mirrors ART_STYLES, Claude's own SVG rules
     "line": "A minimalist editorial line drawing in clean vector style, like a hand-drawn SVG illustration: every shape is "
             "drawn only with smooth, confident outlines of one single even stroke weight with rounded ends, shapes left open "
@@ -169,6 +280,17 @@ DRAW_STYLES = {  # positive words only (Lightning ignores negative prompts); mir
               "with clean smooth edges, its parts overlapping in simple layers, bold simplified silhouettes, every shape one "
               "perfectly uniform clean colour, a crisp graphic look like a modern editorial SVG.",
 }  # fmt: skip
+# OWNER 2026-12-04 ("the doodling was not consistent"): a lesson's Qwen pictures sit next to Claude's self-drawing icons,
+# so they are drawn the same way: clean ink outlines, light plain insides, the accent on one small part only (no grey
+# shading, no hatching, no whole object in the accent, no paper specks)
+LESSON_DRAW_STYLE = ("A clean hand-drawn marker doodle in crisp vector style, like a whiteboard sketch by a good teacher: "
+                     "thick smooth dark outlines of one even weight with rounded ends, simple friendly shapes, insides left "
+                     "plain and light, flat and clean, one small detail picked out in a single bright colour.")
+LESSON_BRIEF_RULE = ("LESSON PICTURES: these sit next to self-drawing marker icons, so keep them just as clean. Write NO "
+                     "shading, hatching, texture, gradients or stains into `picture`. Colours: outlines and small details `ink`; "
+                     "every large area `card` or `tint` (light and plain); `accent` on exactly ONE small part (a lens rim, a "
+                     "button, a tag, one page: never a whole object, the body of a figure or most of the picture); `muted` "
+                     "only for a thin secondary part.")
 DRAW_QUALITY = ("Every object is complete, intact and well formed, with correct proportions, clean straight or smoothly curved "
                 "outlines and solid even colour fills; simple shapes, generous spacing, nothing broken, melted or torn.")
 DRAW_PLACE = {
@@ -290,7 +412,8 @@ def all_caption_chunks(plan: dict, words: list[dict]) -> list[dict]:
     for sc in plan["scenes"]:
         while k < len(words) and words[k]["start"] < sc["start"] - 2.0:  # never drift far behind the scene
             k += 1
-        for chunk in sc.get("captions") or []:
+        show = sc.get("captions_show") or []  # the supervisor's spelling fixes (video_edit), shown in place of the chunk
+        for ci, chunk in enumerate(sc.get("captions") or []):
             got = []
             for tok in chunk.split():
                 clean = tok.replace("*", "")
@@ -303,12 +426,24 @@ def all_caption_chunks(plan: dict, words: list[dict]) -> list[dict]:
                         break
                 got.append((clean, t, "*" in tok))
             times = [t for _, t, _ in got if t is not None]
+            if times and ci < len(show) and (show[ci] or "").split():
+                got = shown_words(got, show[ci], min(times), max(times))
             if times:
                 out.append({"start": min(times), "words": [(c, t if t is not None else min(times), key) for c, t, key in got], "last": max(times)})
     for i, c in enumerate(out):
         nxt = out[i + 1]["start"] if i + 1 < len(out) else c["last"] + 1.2
         c["end"] = max(c["start"] + 0.4, min(nxt, c["last"] + 1.6))
     return out
+
+
+def shown_words(got: list[tuple], text: str, t0: float, t1: float) -> list[tuple]:
+    """A caption chunk shown with other words (the supervisor's fix): word for word on the spoken times when the count
+    matches, else spread evenly from the chunk's first to its last spoken word; *word* marks the keyword."""
+    toks = text.split()
+    if len(toks) == len(got):
+        return [(t.replace("*", ""), g[1], "*" in t or g[2]) for t, g in zip(toks, got)]
+    step = (t1 - t0) / max(1, len(toks) - 1)
+    return [(t.replace("*", ""), round(t0 + i * step, 3), "*" in t) for i, t in enumerate(toks)]
 
 
 def _beats(sc: dict) -> list[float]:
@@ -401,7 +536,9 @@ def explainers(plan: dict) -> set[str]:
 
 
 def structure(look: dict) -> dict:
-    return {k: look.get(k) or STRUCT_DEFAULT[k] for k in STRUCT_KEYS}
+    st = {k: look.get(k) or STRUCT_DEFAULT[k] for k in STRUCT_KEYS}
+    st["chrome"] = RETIRED_CHROME.get(st["chrome"], st["chrome"])
+    return st
 
 
 def add_history(video: str, sid: str, look: dict, devices: list[str] | None = None, jobs: list[str] | None = None) -> None:
@@ -427,8 +564,9 @@ def _bigrams(devs: list[str]) -> set[tuple[str, str]]:
     return set(zip(devs, devs[1:]))
 
 
-def structure_problems(plan: dict, recent: list[dict]) -> list[str]:
-    """The skeleton must change from short to short: structure fields, opening device, order of devices, variants."""
+def structure_problems(plan: dict, recent: list[dict], project: bool = False) -> list[str]:
+    """The skeleton must change from short to short: structure fields, opening device, order of devices, variants.
+    project: a LinkedIn build walkthrough shows the owner's screenshots and its own devices, not the podcast explainers."""
     out = []
     devs = [sc["device"] for sc in plan["scenes"]]
     st = structure(plan["look"])
@@ -436,7 +574,8 @@ def structure_problems(plan: dict, recent: list[dict]) -> list[str]:
         return out
     if recent:
         last = recent[-1]
-        if all(last.get(k, STRUCT_DEFAULT[k]) == st[k] for k in STRUCT_KEYS):
+        old = structure({k: last.get(k) for k in STRUCT_KEYS})  # retired chrome in the history counts as none
+        if all(old[k] == st[k] for k in STRUCT_KEYS):
             out.append(f"same structure as the last short ('{last.get('name')}': {', '.join(f'{k} {st[k]}' for k in STRUCT_KEYS)}): change it")
         if last.get("devices") and last["devices"][0] == devs[0]:
             out.append(f"opens with '{devs[0]}' like the last short: open differently")
@@ -449,12 +588,12 @@ def structure_problems(plan: dict, recent: list[dict]) -> list[str]:
     jobs = explainers(plan)
     pictures = [a for a in plan["art"] if a["kind"] != "panorama"]
     heroes = sum(1 for sc in plan["scenes"] if sc["device"] == "hero")
-    if heroes > 2:
+    if heroes > 2 and not project:
         out.append(f"{heroes} plain picture scenes (hero): at most 2; give pictures explaining jobs (annotate, zoom, scale, units, wipe, chain, route)")
-    if len(pictures) >= 3 and len(jobs) < 2:
+    if len(pictures) >= 3 and len(jobs) < 2 and not project:
         out.append(f"only {len(jobs)} explaining device(s) ({', '.join(sorted(jobs)) or 'none'}): use at least 2 of annotate, zoom, scale, "
                    "units, compare wipe, steps chain, map route")  # fmt: skip
-    if recent and recent[-1].get("explainers") and jobs and jobs <= set(recent[-1]["explainers"]):
+    if recent and recent[-1].get("explainers") and jobs and jobs <= set(recent[-1]["explainers"]) and not project:
         out.append(f"explains with the same devices as the last short ({', '.join(sorted(jobs))}): use other ones")
     with_variants = [sc for sc in plan["scenes"] if sc["device"] in VARIANTS]
     if len(with_variants) >= 3 and not any(sc.get("variant") not in (None, VARIANTS[sc["device"]][0]) for sc in with_variants):
@@ -492,8 +631,9 @@ def normalise(plan: dict, duration: float) -> dict:
 
 
 def plan_problems(plan: dict, words: list[dict], duration: float, pictures: str = "claude",
-                  extra_kinds: dict | None = None) -> tuple[list[str], list[str]]:
-    """(fatal, soft) problems: fatal ones would break the render, soft ones make a worse video."""
+                  extra_kinds: dict | None = None, project: bool = False, lesson: bool = False, news: bool = False) -> tuple[list[str], list[str]]:
+    """(fatal, soft) problems: fatal ones would break the render, soft ones make a worse video.
+    project: a LinkedIn project short (a build walkthrough): its own devices, no podcast charts."""
     from pipeline.studio import _ANALOGY
 
     fatal, soft = [], []
@@ -551,12 +691,14 @@ def plan_problems(plan: dict, words: list[dict], duration: float, pictures: str 
             for it in sc["items"]:
                 if dev == "list" and not (it.get("art") or it.get("label")):
                     fatal.append(f"{where}: every item needs art or a label")
-                if dev in ("bars", "timeline", "steps") and not it.get("label"):
+                if dev in ("stack", "flow") and it.get("note") and len(it["note"]) > 28:
+                    soft.append(f"{where}: item note '{it['note']}' is longer than 28 characters")
+                if dev in ("bars", "timeline", "steps", "stack", "flow") and not it.get("label"):
                     fatal.append(f"{where}: every item needs a label")
                 if dev == "bars" and it.get("value") is None:
                     fatal.append(f"{where}: every bar needs a value")
                 art_ok(it.get("art"), ("icon", "square"), where)
-        art_ok(sc.get("art"), {"photo": ("tall",), "hero": ("wide", "square", "photo"), "map": ("map",),
+        art_ok(sc.get("art"), {"photo": ("tall",), "hero": ("wide", "square", "photo"), "map": ("map",), "build": ("wide", "square", "icon", "photo"),
                                "question": ("wide", "square", "icon", "photo")}.get(dev, ("wide", "square", "icon", "map")), where)  # fmt: skip
         for side in ("left", "right"):
             if sc.get(side):
@@ -613,8 +755,33 @@ def plan_problems(plan: dict, words: list[dict], duration: float, pictures: str 
                 soft.append(f"{where}: captions cover {got} of its {len(spoken)} spoken words (cover all, in order)")
     devs = [sc["device"] for sc in scenes]
     for k in range(2, len(devs)):
-        if devs[k] == devs[k - 1] == devs[k - 2]:
+        if devs[k] == devs[k - 1] == devs[k - 2] and not (project and devs[k] == "build"):  # build steps may follow each other
             soft.append(f"scenes {k - 1}-{k + 1} all use '{devs[k]}' (never 3 in a row)")
+    if project:
+        if banned := sorted(set(devs) & PODCAST_DEVICES):
+            fatal.append(f"a LinkedIn build walkthrough never uses {', '.join(banned)}: show the build with stack, build, flow, hero, list, steps")
+        if "stack" not in devs:
+            fatal.append("no `stack` scene: show the tools of the build (one card per tool with its job)")
+        if devs.count("build") < 2:
+            fatal.append(f"{devs.count('build')} `build` scene(s): give every build step its own `build` scene (at least 2)")
+        bare = [f"scene {sc['scene']} ({sc['device']})" for sc in scenes if (sc["device"] == "build" and not sc.get("art"))
+                or (sc["device"] in ("stack", "flow") and any(not it.get("art") for it in sc.get("items") or []))]  # fmt: skip
+        if bare:
+            soft.append(f"{', '.join(bare)}: give every build step and every stack/flow item its own simple illustration (`art`)")
+        steps = [sc for sc in scenes if sc["device"] == "build"]
+        if [int(sc.get("value") or 0) for sc in steps] != list(range(1, len(steps) + 1)):
+            soft.append("`build` scenes must be numbered 1, 2, 3 ... in order (`value`), with `total` = how many")
+    elif used := sorted(set(devs) & (PROJECT_DEVICES - (LESSON_DEVICES_OK if lesson or news else set()))):
+        fatal.append(f"{', '.join(used)} are only for LinkedIn project shorts")
+    if news and (banned := sorted(set(devs) & NEWS_BANNED)):
+        fatal.append(f"a news short never uses {', '.join(banned)}: tell it with headline, hero, flow, steps, big-number, bars, compare, timeline, list")
+    if lesson:
+        if banned := sorted(set(devs) & LESSON_BANNED):
+            fatal.append(f"a doodle lesson never uses {', '.join(banned)}: teach with question, hero, compare, annotate, flow, steps, zoom, list")
+        bare = [f"scene {sc['scene']} ({sc['device']})" for sc in scenes if (sc["device"] in ("hero", "annotate", "zoom") and not sc.get("art"))
+                or (sc["device"] in ("stack", "flow") and any(not it.get("art") for it in sc.get("items") or []))]  # fmt: skip
+        if bare:
+            soft.append(f"{', '.join(bare)}: a lesson draws everything: give each of these its own simple doodle (`art`)")
     if len(set(devs)) < min(5, len(devs) - 1):
         soft.append(f"only {len(set(devs))} different devices (use at least 5)")
     return fatal, soft
@@ -652,8 +819,8 @@ one painted picture fills the whole 9:16 screen, the camera moves slowly across 
   same way each time so it looks the same.
 - You may also use `quote` for the guest's own words and at most one `big-number` or `compare` scene; everything else
   is `photo`.
-- look: `picture_style` (painted, 3d, clay, papercut, flat or line) to suit the story; a DARK `bg` with LIGHT `ink`
-  (every word sits over a picture); `cards` none; `background` plain; `chrome` none or progress; `caption_position`
+- look: `picture_style` (painted, papercut, flat or line) to suit the story; a DARK `bg` with LIGHT `ink`
+  (every word sits over a picture); `cards` none; `background` plain; `chrome` none; `caption_position`
   low; `anchor` top."""
 FS_CLIPPING = ("wipe",)  # transitions that clip the stage box: they would crop a full-screen picture to the content area
 FS_ROOT = ' class="fsmode"'  # the captions page of a full-screen short: words get a shadow over the pictures
@@ -674,7 +841,7 @@ def design_choice(run_dir: Path, sid: str) -> dict:
 
 
 def design(cfg, run_dir: Path, sid: str, log, bias: str = "", redesign: bool = False, pictures: str = "claude",
-           speaker: dict | None = None, look: dict | None = None, fmt: str = "explainer") -> dict:
+           speaker: dict | None = None, look: dict | None = None, fmt: str = "explainer", shots: dict[str, str] | None = None) -> dict:
     """plan.json for one short (cached by its inputs): look + art + timed scenes, checked and repaired once.
     look: a look the owner picked (another short's): Claude designs the scenes for it and it is kept exactly."""
     from pipeline.schemas.house import HousePlan
@@ -696,6 +863,21 @@ def design(cfg, run_dir: Path, sid: str, log, bias: str = "", redesign: bool = F
         text += "\n\n" + MIXED_NOTE
     if speaker:
         text += "\n\n" + SPEAKER_NOTE.format(name=speaker["name"], role=speaker.get("role") or "the guest")
+    if shots:  # a LinkedIn project short: the owner's screenshots, shown as they are
+        text += "\n\n" + SHOTS_NOTE.format(shots="; ".join(f"`{k}` ({about})" for k, about in shots.items()))
+    extra = ({"speaker": "photo"} if speaker else {}) | {k: "photo" for k in shots or {}}
+    from pipeline import project as project_mod
+
+    is_lesson = project_mod.is_lesson(run_dir)  # an educational doodle lesson: teaching devices, always doodle art
+    is_news = is_lesson and project_mod.is_news(run_dir)  # a news short: a lesson's pipeline, its own look (never doodle)
+    news_style = project_mod.load_info(run_dir).art_style if is_news else "auto"
+    is_project = project_mod.is_project_dir(run_dir) and not is_lesson
+    if is_news:
+        text += "\n\n" + NEWS_NOTE.format(art_style=news_style if news_style in NEWS_STYLES else "flat, line, blueprint or cutout (never doodle)")
+    elif is_lesson:
+        text += "\n\n" + LESSON_NOTE
+    elif is_project:  # a LinkedIn build walkthrough: its own devices and order, no podcast charts
+        text += "\n\n" + PROJECT_NOTE
     if look:
         text += "\n\n" + LOOK_NOTE.format(name=look.get("name", "?"), look=json.dumps(look, ensure_ascii=False))
     if fmt == "fullscreen":
@@ -718,15 +900,21 @@ def design(cfg, run_dir: Path, sid: str, log, bias: str = "", redesign: bool = F
         p = normalise(rep.model_dump(), duration)
         if look:
             p["look"] = {**p["look"], **look}  # the owner's pick, exactly
-        if fmt == "fullscreen":  # the frame every full-screen picture needs, whatever was answered
+        if is_news:  # OWNER 2026-12-07: news shorts are never doodles; the owner's pick wins
+            p["look"].update(art_style=news_style if news_style in NEWS_STYLES else p["look"]["art_style"] if p["look"]["art_style"] in NEWS_STYLES else "flat",
+                             picture_style=None)  # fmt: skip
+        elif is_lesson:  # a lesson is always drawn as doodles that draw themselves (whatever was answered or picked)
+            p["look"].update(art_style="doodle", picture_style=None)
+        if fmt == "fullscreen" and not is_lesson:  # the frame every full-screen picture needs, whatever was answered
             p["look"].update(format="fullscreen", background="plain", cards="none", caption_position="low", anchor="top",
                              picture_style=p["look"].get("picture_style") or "painted")  # fmt: skip
-            if p["look"].get("chrome") in ("header", "frame"):
-                p["look"]["chrome"] = "progress"
+            if p["look"].get("chrome") in ("header", "frame", "progress"):  # OWNER 2026-12-07: no header / progress bar
+                p["look"]["chrome"] = "none"
             if p["look"].get("transition") in FS_CLIPPING:
                 p["look"]["transition"] = "slide"
-        fatal, soft = plan_problems(p, words, duration, pictures, extra_kinds={"speaker": "photo"} if speaker else None)
-        return p, fatal + look_problems(p["look"], recent), soft + structure_problems(p, recent)
+        fatal, soft = plan_problems(p, words, duration, pictures, extra_kinds=extra or None, project=is_project, lesson=is_lesson and not is_news,
+                                    news=is_news)  # fmt: skip
+        return p, fatal + look_problems(p["look"], recent), soft + structure_problems(p, recent, project=is_project)
 
     plan, fatal, soft = ask(text)
     rounds = 1
@@ -850,13 +1038,13 @@ def photo_prompt(cfg, piece: dict, look: dict) -> str:
         "One clear subject filling the middle of the frame"
     parts = "; ".join(f"{c['part']} in {named(c['color'])}" for c in piece.get("colors") or [])
     back = named(piece.get("backdrop") or "card")
-    style = PICTURE_STYLES.get(look.get("picture_style") or "3d", PICTURE_STYLES["3d"])
+    style = PICTURE_STYLES.get(look.get("picture_style") or "painted", PICTURE_STYLES["painted"])
     people = "" if library.wants_people(subject) else " Deserted and unpopulated."
-    prompt = (f"{style} {subject}. {frame}.{people} Colours: {parts}. Use only these colours and their lighter and darker shades. "
-              f"Plain flat {back} background, completely empty behind the subject. Clean, unmarked, unbranded surfaces.")
+    prompt = (f"{style} {flat_subject(subject)}. {frame}.{people} Colours: {parts}. Use only these colours and their lighter and "
+              f"darker shades. Plain flat {back} background, completely empty behind the subject. Clean, unmarked, unbranded surfaces.")
     if cfg.studio.lightning and cfg.studio.lightning_guardrails:
         prompt += " " + cfg.studio.lightning_guardrails
-    return " ".join(prompt.split())
+    return " ".join(f"{prompt} {FLAT_END}".split())
 
 
 def tall_prompt(cfg, piece: dict, look: dict) -> str:
@@ -869,13 +1057,13 @@ def tall_prompt(cfg, piece: dict, look: dict) -> str:
     subject = library.photo_subject(piece["description"]).strip().rstrip(".")
     style = PICTURE_STYLES.get(look.get("picture_style") or "painted", PICTURE_STYLES["painted"])
     people = "" if library.wants_people(subject) else " No people."
-    prompt = (f"{style} {subject}. A complete vertical scene filling the whole frame edge to edge, cinematic composition, the "
-              f"main subject in the middle of the frame, calm simple areas at the top and the bottom.{people} Colour mood: "
-              f"{named('bg')} and {named('muted')} tones with a few touches of {named('accent')}. No text, letters, numbers, "
-              "signs, logos or screens with writing.")  # fmt: skip
+    prompt = (f"{style} {flat_subject(subject)}. A complete vertical scene filling the whole frame edge to edge, a simple, clear "
+              f"composition, the main subject in the middle of the frame, calm simple areas at the top and the bottom.{people} "
+              f"Colour mood: {named('bg')} and {named('muted')} tones with a few touches of {named('accent')}. No text, letters, "
+              "numbers, signs, logos or screens with writing.")  # fmt: skip
     if cfg.studio.lightning and cfg.studio.lightning_guardrails:
         prompt += " " + cfg.studio.lightning_guardrails
-    return " ".join(prompt.split())
+    return " ".join(f"{prompt} {FLAT_END}".split())
 
 
 def make_tall(cfg, run_dir: Path, sid: str, plan: dict, log) -> dict[str, Path]:
@@ -989,6 +1177,17 @@ def draw_backdrop(look: dict) -> str:
     return "#FFFFFF" if gap("#FFFFFF") >= gap("#000000") else "#000000"
 
 
+# OWNER 2026-12-04: a chart drawn by Qwen came out as a smeared purple block. A picture made of data (chart, graph,
+# axes, table, spreadsheet, grid, diagram) is always Claude's own drawing in a mix: it needs exact marks, not a painting.
+CHART_WORDS = re.compile(r"\b(chart|graph|plot|scatter|axis|axes|x-axis|y-axis|histogram|spreadsheet|data table|table of|"
+                         r"rows and columns|grid of cells|diagram|flowchart|dashboard|bar chart|pie chart|line chart)\b", re.I)
+
+
+def chart_like(text: str | None) -> bool:
+    """A picture made of data marks (chart, axes, table, diagram): Claude draws it, never Qwen."""
+    return bool(CHART_WORDS.search(text or ""))
+
+
 def qwen_ids(plan: dict, mode: str) -> set[str]:
     """The art pieces Qwen paints in this pictures mode (the rest are Claude's SVG drawings)."""
     if mode == "qwen":
@@ -997,7 +1196,7 @@ def qwen_ids(plan: dict, mode: str) -> set[str]:
         return {a["id"] for a in plan["art"] if a["kind"] in DRAWN_KINDS}
     if mode == "mixed":
         annotated = {sc.get("art") for sc in plan["scenes"] if sc["device"] == "annotate"}
-        return {a["id"] for a in plan["art"] if a["kind"] in MIXED_KINDS and a["id"] not in annotated}
+        return {a["id"] for a in plan["art"] if a["kind"] in MIXED_KINDS and a["id"] not in annotated and not chart_like(a["description"])}
     return set()
 
 
@@ -1043,8 +1242,13 @@ def picture_briefs(cfg, run_dir: Path, sid: str, plan: dict, log, ids: set[str] 
     for a in pieces:
         lines.append(f'- id "{a["id"]}" ({a["kind"]}): {a["description"]}')
         lines += [f"    used in {u}" for u in uses.get(a["id"], ["(not used by a scene)"])]
+    from pipeline import project as project_mod
+
+    doodle = project_mod.is_lesson(run_dir) and not project_mod.is_news(run_dir)  # a news short is a lesson, but not doodled
+    if doodle:  # clean doodles that match Claude's own icons (LESSON_DRAW_STYLE)
+        lines += ["", LESSON_BRIEF_RULE]
     text = "\n".join(lines)
-    style = DRAW_STYLES[look["art_style"]]
+    style = _draw_style({**look, "lesson": doodle})
     d = house_dir(run_dir, sid) / "photos"
     d.mkdir(parents=True, exist_ok=True)
     cache = d / f"briefs-{_sha(text, style, (llm.PROMPTS_DIR / PICTURE_PROMPT).read_text(encoding='utf-8'))[:8]}.json"
@@ -1060,6 +1264,11 @@ def picture_briefs(cfg, run_dir: Path, sid: str, plan: dict, log, ids: set[str] 
     cache.write_text(json.dumps(got, indent=1, ensure_ascii=False), encoding="utf-8")
     log.info("house picture briefs: %d written by Claude in %.0f s", len(got), time.monotonic() - t0)
     return got
+
+
+def _draw_style(look: dict) -> str:
+    """The Qwen style block: a lesson's doodles are the clean lesson style, everything else the look's art style."""
+    return LESSON_DRAW_STYLE if look.get("lesson") and look["art_style"] == "doodle" else DRAW_STYLES[look["art_style"]]
 
 
 def drawing_prompt(piece: dict, brief: dict, look: dict) -> str:
@@ -1084,7 +1293,7 @@ def drawing_prompt(piece: dict, brief: dict, look: dict) -> str:
     back = "white" if draw_backdrop(look) == "#FFFFFF" else "black"
     # the plain backdrop is said first (the model weighs early words most: "poster"-like wording made it paint full scenes)
     lead = f"The subject alone, isolated on a plain pure {back} background."
-    prompt = (f"{DRAW_STYLES[style]} {lead} {view[:1].upper() + view[1:] + '. ' if view else ''}{picture}. {colours} {DRAW_QUALITY} "
+    prompt = (f"{_draw_style(look)} {lead} {view[:1].upper() + view[1:] + '. ' if view else ''}{picture}. {colours} {DRAW_QUALITY} "
               f"{DRAW_PLACE[piece['kind']]} {DRAW_BACK.format(name=back)}")
     return " ".join(prompt.split())
 
@@ -1115,11 +1324,12 @@ def _draw_round(cfg, d: Path, look: dict, todo: list[tuple[dict, dict, int]], lo
         missing = [j["id"] for j in jobs if not Path(j["out"]).exists()]
         if missing:
             raise RuntimeError(f"Qwen-Image did not draw: {', '.join(missing)}")
-    tag = _sha(json.dumps(pal), str(lines), SNAP_VERSION)[:6]
+    specks = 40 if look.get("lesson") else 0  # a lesson doodle loses its loose specks (snap.drop_specks)
+    tag = _sha(json.dumps(pal), str(lines), SNAP_VERSION, *(["specks40"] if specks else []))[:6]
     out = {k: (v.with_name(f"{v.stem}-snap{tag}.png"), v.with_name(f"{v.stem}-snap{tag}.preview.png")) for k, v in raw.items()}
     wanted = draw_backdrop(look)
     items = [{"id": k, "src": str(raw[k]), "out": str(s), "palette": list(pal.values()), "mode": 3 if lines else 5, "smooth": 3 if lines else 5,
-              "ground": ground[k], "preview": str(p), "card": ground[k], "wanted": wanted}
+              "ground": ground[k], "preview": str(p), "card": ground[k], "wanted": wanted, "specks": specks}
              for k, (s, p) in out.items() if not s.exists() or not p.exists() or not s.with_suffix(".check.json").exists()]  # fmt: skip
     if items:
         job = d / "_snap_job.json"
@@ -1205,8 +1415,10 @@ def make_drawings(cfg, run_dir: Path, sid: str, plan: dict, log, ids: set[str] |
     briefs = picture_briefs(cfg, run_dir, sid, plan, log, ids)
     if not briefs:
         return {}
+    from pipeline import project as project_mod
+
     d = house_dir(run_dir, sid) / "photos"
-    look = plan["look"]
+    look = {**plan["look"], "lesson": project_mod.is_lesson(run_dir) and not project_mod.is_news(run_dir)}  # a lesson draws in LESSON_DRAW_STYLE
     pieces = [a for a in plan["art"] if a["id"] in briefs]
     seed = {a["id"]: int(_sha(a["id"], a["description"])[:7], 16) for a in pieces}
     files = _draw_round(cfg, d, look, [(a, briefs[a["id"]], seed[a["id"]]) for a in pieces], log)
@@ -1316,6 +1528,14 @@ def inline_art(svg: str, cls: str, width_px: float, stroke_px: float, ident: str
 
 JS_HELPERS = r"""
       function q(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+      function fitWide(root) {  /* measured after the fonts load: no headline, step or label may be wider than its box */
+        q(root + ' .hl, ' + root + ' .stx b, ' + root + ' .fbox b, ' + root + ' .tlbl, ' + root + ' .lbl, ' + root + ' .kicker').forEach(function (el) {
+          var box = el.closest('.card') || el.closest('.stage'), cs = getComputedStyle(box);
+          var room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          var fs = parseFloat(getComputedStyle(el).fontSize), n = 0;
+          while (el.scrollWidth > room + 1 && fs > 18 && n++ < 40) { fs *= 0.94; el.style.fontSize = fs.toFixed(1) + 'px'; }
+        });
+      }
       function cls(el) { return ' ' + (el.getAttribute('class') || '') + ' '; }
       function shapes(s) { return q(['path','line','polyline','polygon','circle','ellipse','rect'].map(function (t) { return s + ' ' + t; }).join(',')); }
       function pop(s, t) { tl.fromTo(s, {opacity: 0, scale: 0.82}, {opacity: 1, scale: 1, duration: M.in, ease: M.spring}, t); }
@@ -1329,6 +1549,11 @@ JS_HELPERS = r"""
       }
       function reveal(s, t, span, skipPins) {
         q(s).filter(function (el) { return el.tagName === 'IMG'; }).concat(q(s + ' img')).forEach(function (el) {
+          if (cls(el).indexOf(' drawn ') >= 0 && M.lesson) {  /* a lesson doodle: a soft marker sweep, never a hard cut edge */
+            el.style.webkitMaskImage = el.style.maskImage = 'linear-gradient(120deg, #000 calc(var(--wp) - 35%), transparent var(--wp))';
+            tl.fromTo(el, {'--wp': '30%'}, {'--wp': '140%', duration: Math.max(0.6, Math.min(0.9, span || 1)), ease: 'power1.out'}, t);
+            return;
+          }
           if (cls(el).indexOf(' drawn ') >= 0) {  /* a drawing: laid down left to right, like Claude's strokes */
             tl.fromTo(el, {opacity: 0, clipPath: 'inset(0% 100% 0% 0%)'}, {opacity: 1, clipPath: 'inset(0% 0% 0% 0%)', duration: Math.max(0.6, Math.min(1.4, span || M.draw * 1.6)), ease: 'power1.inOut'}, t);
             return;
@@ -1336,6 +1561,14 @@ JS_HELPERS = r"""
           tl.fromTo(el, {opacity: 0, scale: 1.08, filter: 'blur(12px)'}, {opacity: 1, scale: 1, filter: 'blur(0px)', duration: Math.max(0.5, M.draw * 1.3), ease: M.ease}, t);
         });
         var els = shapes(s).filter(function (el) { return !(skipPins && cls(el).indexOf(' af ') >= 0); });
+        if (M.lesson) {  /* a lesson: the outlines draw one after another, then the colour fills in softly under them */
+          var lines = els.filter(function (el) { var c = cls(el); return (/ (c|g|a) /.test(c) || c.trim() === '') && c.indexOf(' dash ') < 0; });
+          var fills = els.filter(function (el) { return lines.indexOf(el) < 0; });
+          var d = Math.min(M.draw, 0.45), st = lines.length ? Math.max(0, span - d) / lines.length : 0;
+          lines.forEach(function (el, k) { stroke(el, t + k * st, d); });
+          if (fills.length) { tl.fromTo(fills, {opacity: 0}, {opacity: 1, duration: 0.4, ease: 'power1.out'}, t + span * 0.35); }
+          return;
+        }
         var step = els.length ? span / els.length : 0;
         els.forEach(function (el, k) {
           var t0 = t + k * step, c = cls(el);
@@ -1345,6 +1578,7 @@ JS_HELPERS = r"""
           } else { stroke(el, t0, M.draw); }
         });
       }
+      function show(s, t) { tl.fromTo(s, {opacity: 0}, {opacity: 1, duration: 0.25, ease: 'power1.out'}, t); }
       function slot(s, t) { tl.fromTo(s, {opacity: 0, scale: 0.92}, {opacity: 0.4, scale: 1, duration: M.in, ease: M.ease}, t); }
       function lit(s, t) { tl.to(s, {opacity: 1, duration: 0.2, ease: 'none'}, t); tl.to(s, {scale: 1.05, duration: 0.12, yoyo: true, repeat: 1, ease: 'power1.out'}, t); }
       function grow(s, t, d) { tl.fromTo(s, {scaleX: 0, transformOrigin: '0% 50%'}, {scaleX: 1, duration: d, ease: M.ease}, t); }
@@ -1361,8 +1595,10 @@ class Ctx:
     """What a device needs: ids, the look, the art and the scene's local clock."""
 
     def __init__(self, sc: dict, x: str, look: dict, art: dict, kinds: dict, words: list[dict], photos: dict | None = None,
-                 dims: dict | None = None):
+                 dims: dict | None = None, seen: set | None = None):
         self.sc, self.x, self.look, self.art, self.kinds, self.words = sc, x, look, art, kinds, words
+        self.seen = seen or set()  # pictures an earlier scene already drew (a lesson shows them again, never redraws them)
+        self.lesson = bool(look.get("lesson"))
         self.photos = photos or {}
         self.dims = dims or {}  # {ref: (w, h, transparent)} of the real picture files
         self.s0 = sc["start"]
@@ -1385,14 +1621,26 @@ class Ctx:
 
     def slot(self, sel: str, k: int, t: float) -> str:
         """An item's empty place shows from the start and lights up on its word; an item due before its place could
-        settle simply pops in on its word."""
+        settle simply pops in on its word. A LinkedIn walkthrough (look.walkthrough) never shows empty places: they
+        read as broken cards on a feed, so every item simply pops in on its word."""
+        if self.look.get("walkthrough") or self.lesson:  # a lesson: no empty boxes waiting for their drawing either
+            return f"pop('{sel}',{max(0.05, t - 0.05):.3f});"
         s0 = 0.1 + k * 0.1
         if t <= s0 + MOTION[self.look["motion"]]["in"] + 0.1:
             return f"pop('{sel}',{max(0.05, t - 0.05):.3f});"
         return f"slot('{sel}',{s0:.2f});lit('{sel}',{t:.3f});"
 
     def span(self, frac: float = 0.45, cap: float = 2.2) -> float:
+        if self.lesson:  # a lesson's picture is finished early: a half-drawn picture held for seconds reads as broken
+            cap = min(cap, 1.3)
         return round(min(cap, max(0.6, self.dur * frac)), 2)
+
+    def art_in(self, sel: str, t: float, span: float) -> str:
+        """The scene's main picture appears: drawn stroke by stroke, or (a lesson showing the same picture as an
+        earlier scene) simply there again, so only the new marks on it move."""
+        if self.lesson and self.sc.get("art") in self.seen:
+            return f"show('{sel}',{t:.3f});"
+        return f"reveal('{sel}',{t:.3f},{span});"
 
 
 def _kicker(c: Ctx, text: str | None, ident: str) -> str:
@@ -1516,7 +1764,7 @@ def dev_hero(c: Ctx) -> tuple[str, str]:
     else:
         html = f'<div class="card hero" id="{x}-c">{c.draw(sc["art"], "piece", 860 if wide else 620)}{stamp}</div>'
     html += f'<div class="lbl" id="{x}-l">{H.escape(sc["label"])}</div>' if sc.get("label") else ""
-    js = f"pop('#{x}-c',0.05);reveal('#{x}-c .art',0.25,{c.span()});"
+    js = f"pop('#{x}-c',0.05);" + c.art_in(f"#{x}-c .art", 0.05 if c.lesson else 0.25, c.span())
     if stamp:
         js += f"tl.fromTo('#{x}-sp',{{opacity:0,scale:2}},{{opacity:1,scale:1,duration:M.in,ease:M.spring}},{c.t(sc.get('at'), c.dur * 0.6):.3f});"
     js += f"rise('#{x}-l',0.5);" if sc.get("label") else ""
@@ -1690,6 +1938,83 @@ def dev_steps(c: Ctx) -> tuple[str, str]:
     return html, js
 
 
+# --- LinkedIn project shorts: the build, not the talk (OWNER 2026-11-30: "show how we actually made it, the tools, what to do")
+
+
+def dev_stack(c: Ctx) -> tuple[str, str]:
+    """The tools of the build: one card per tool (name + its job), stacked like layers (rows) or in a grid."""
+    sc, x = c.sc, c.x
+    items = sc["items"]
+    grid = c.variant == "grid"
+    cards = ""
+    for k, it in enumerate(items):
+        ic = f'<div class="sic">{c.draw(it["art"], "icon", 96)}</div>' if it.get("art") else f'<div class="sic sno">{k + 1:02d}</div>'
+        note = f'<span>{H.escape(it.get("note") or "")}</span>' if it.get("note") else ""
+        cards += f'<div class="card lay{" g" if grid else ""}" id="{x}-t{k}" style="opacity:0">{ic}<div class="stx"><b>{H.escape(it["label"])}</b>{note}</div></div>'
+    html = _kicker(c, sc.get("label") or "Built with", f"{x}-k") + f'<div class="stk{" grid" if grid else ""}">{cards}</div>'
+    js = f"rise('#{x}-k',0.1);"
+    for k, it in enumerate(items):
+        t = c.t(it["at"], 0.35 + k * 0.5)
+        js += c.slot(f"#{x}-t{k}", k, t) + f"reveal('#{x}-t{k} .art',{t + 0.05:.3f},0.5);"
+    return html, js
+
+
+def dev_build(c: Ctx) -> tuple[str, str]:
+    """One build step: "STEP 2", the action in big type, the tool as a chip, and an optional picture (an icon, a drawing
+    or one of the owner's screenshots). OWNER 2026-12-07 (LinkedIn shorts, "the pagination is still shown"): no "/ 5"
+    and no progress bars; `total` stays in the plan but is never drawn."""
+    sc, x = c.sc, c.x
+    n = int(sc.get("value") or 1)
+    size, lines = fit(sc["text"], c.fh, 920, 96, 54, 3)
+    pic = ""
+    if sc.get("art"):
+        if c.kinds.get(sc["art"]) == "photo":
+            w, _ = _pic_box(c, sc["art"], 820)
+            pic = f'<div class="card bpic" id="{x}-p" style="opacity:0">{c.draw(sc["art"], "piece", w)}</div>'
+        else:
+            pic = f'<div class="bpic plain" id="{x}-p" style="opacity:0">{c.draw(sc["art"], "icon", 380)}</div>'  # big enough to read on a phone
+    tool = f'<div class="btool" id="{x}-tool" style="opacity:0">with <b>{H.escape(sc["label"])}</b></div>' if sc.get("label") else ""
+    html = (f'<div class="bld"><div class="bhead" id="{x}-h"><span class="bstep">Step {n}</span></div>'
+            f'<div class="hl btxt" id="{x}-tx" style="font-size:{size}px">{lines_html(lines, sc.get("accent"))}</div>{tool}{pic}</div>')  # fmt: skip
+    tt = c.t(sc.get("at"), min(0.9, c.dur * 0.3))
+    js = f"rise('#{x}-h',0.05);rise('#{x}-tx',0.25);"
+    js += (f"pop('#{x}-tool',{tt:.3f});" if tool else "") + (f"pop('#{x}-p',{tt + 0.25:.3f});reveal('#{x}-p .art',{tt + 0.3:.3f},0.7);" if pic else "")
+    return html, js
+
+
+def dev_flow(c: Ctx) -> tuple[str, str]:
+    """What happens when it runs: the tools as boxes in order, and the thing being processed (`label`, e.g. "invoice")
+    travels from box to box on each item's word."""
+    sc, x = c.sc, c.x
+    items = sc["items"]
+    # side by side only for <= 3 boxes, and never in a LinkedIn walkthrough: a phone feed reads a stacked flow far better
+    across = c.variant == "horizontal" and len(items) <= 3 and not c.look.get("walkthrough")
+    bw, bh, gap = (int((900 - (len(items) - 1) * 62) / len(items)), 170, 40) if across else (520, 118, 46)
+    boxes = ""
+    for k, it in enumerate(items):
+        ic = c.draw(it["art"], "icon", 70) if it.get("art") else ""
+        note = f'<span>{H.escape(it["note"])}</span>' if it.get("note") else ""
+        boxes += (f'<div class="card fbox" id="{x}-b{k}" style="width:{bw}px;height:{bh}px;opacity:0">{ic}<div><b>{H.escape(it["label"])}</b>{note}</div></div>')
+        if k < len(items) - 1:
+            boxes += f'<i class="farr{" h" if across else ""}" id="{x}-a{k}" style="opacity:0"></i>'
+    pkt = f'<div class="pkt" id="{x}-pk" style="opacity:0">{H.escape(sc.get("label") or "data")}</div>'
+    html = f'<div class="flw{" h" if across else ""}" id="{x}-fl">{boxes}{pkt}</div>'
+    js = ""
+    step = (bw + 62) if across else (bh + gap + 22)  # one box + one arrow
+    for k, it in enumerate(items):
+        t = c.t(it["at"], 0.35 + k * 0.6)
+        js += c.slot(f"#{x}-b{k}", k, t) + f"reveal('#{x}-b{k} .art',{t:.3f},0.4);"
+        if k:
+            js += f"pop('#{x}-a{k - 1}',{max(0.05, t - 0.35):.3f});"
+        move = f"x:{k * step}" if across else f"y:{k * step}"
+        js += (f"pop('#{x}-pk',{t:.3f});" if k == 0 else f"tl.to('#{x}-pk',{{{move},duration:0.45,ease:M.ease}},{max(0.05, t - 0.15):.3f});")
+    return html, js
+
+
+PROJECT_DEVICES = {"stack", "build", "flow"}  # only in LinkedIn project shorts
+PODCAST_DEVICES = {"gauge", "big-number", "bars", "blocks", "units", "scale", "compare", "map", "quote", "question", "photo", "timeline"}  # never in them
+
+
 def dev_map(c: Ctx) -> tuple[str, str]:
     sc, x = c.sc, c.x
     html = f'<div class="card mapc" id="{x}-c">{c.draw(sc["art"], "map", 640)}</div>'
@@ -1792,7 +2117,7 @@ def dev_annotate(c: Ctx) -> tuple[str, str]:
                      f'<b id="{x}-c{k}" style="opacity:0">{H.escape(co["label"])}</b></span>')  # fmt: skip
     html = (_kicker(c, sc.get("label"), f"{x}-k") +
             f'<div class="card annot" id="{x}-p"><div class="abox" style="width:{w}px;height:{h}px">{c.draw(sc["art"], "piece", w)}{"".join(marks)}</div></div>')  # fmt: skip
-    js = (f"rise('#{x}-k',0.1);" if sc.get("label") else "") + f"pop('#{x}-p',0.05);reveal('#{x}-p .art',0.2,{c.span(0.35, 1.6)});"
+    js = (f"rise('#{x}-k',0.1);" if sc.get("label") else "") + f"pop('#{x}-p',0.05);" + c.art_in(f"#{x}-p .art", 0.05 if c.lesson else 0.2, c.span(0.35, 1.6))
     for k, co in enumerate(sc["callouts"]):
         t = c.t(co["at"], 0.6 + k * 0.6)
         js += (f"pop('#{x}-d{k}',{t:.3f});tl.fromTo('#{x}-ln{k}',{{scaleY:0,transformOrigin:'50% {'100%' if _region_xy(co['region'])[1] >= 0.5 else '0%'}'}},"
@@ -1809,9 +2134,10 @@ def dev_zoom(c: Ctx) -> tuple[str, str]:
             f'{c.draw(sc["art"], "piece", w)}</div><i class="zring" id="{x}-r" style="left:{fx * w - 110:.0f}px;top:{fy * h - 110:.0f}px;opacity:0"></i></div></div>')  # fmt: skip
     html += f'<div class="lbl" id="{x}-l" style="opacity:0">{H.escape(sc["label"])}</div>' if sc.get("label") else ""
     t = c.t(sc.get("at"), c.dur * 0.45)
-    js = f"pop('#{x}-p',0.05);reveal('#{x}-p .art',0.2,{min(c.span(0.35, 1.6), max(0.5, t - 0.6)):.2f});"
+    js = f"pop('#{x}-p',0.05);" + c.art_in(f"#{x}-p .art", 0.05 if c.lesson else 0.2, round(min(c.span(0.35, 1.6), max(0.5, t - 0.6)), 2))
     js += f"pop('#{x}-r',{max(0.1, t - 0.45):.3f});tl.to('#{x}-r',{{opacity:0,duration:0.2}},{t:.3f});"
-    js += f"tl.to('#{x}-z',{{scale:2.3,transformOrigin:'{fx * 100:.0f}% {fy * 100:.0f}%',duration:1.1,ease:'power3.inOut'}},{t:.3f});"
+    push = 1.6 if c.lesson else 2.3  # a lesson's thin doodle lines: a gentle push keeps the detail and its context in frame
+    js += f"tl.to('#{x}-z',{{scale:{push},transformOrigin:'{fx * 100:.0f}% {fy * 100:.0f}%',duration:1.1,ease:'power3.inOut'}},{t:.3f});"
     js += f"rise('#{x}-l',{t + 0.6:.3f});" if sc.get("label") else ""
     return html, js
 
@@ -1858,16 +2184,16 @@ def dev_units(c: Ctx) -> tuple[str, str]:
 DEVICES = {"headline": dev_headline, "big-number": dev_big_number, "blocks": dev_blocks, "hero": dev_hero, "gauge": dev_gauge,
            "list": dev_list, "compare": dev_compare, "bars": dev_bars, "timeline": dev_timeline, "steps": dev_steps, "map": dev_map,
            "quote": dev_quote, "question": dev_question, "endcard": dev_endcard, "annotate": dev_annotate, "zoom": dev_zoom,
-           "scale": dev_scale, "units": dev_units, "photo": dev_photo}  # fmt: skip
+           "scale": dev_scale, "units": dev_units, "photo": dev_photo, "stack": dev_stack, "build": dev_build, "flow": dev_flow}  # fmt: skip
 
 
 def _motion_js(look: dict) -> str:
-    return "      var M = " + json.dumps({k: v for k, v in MOTION[look["motion"]].items()}) + ";\n"
+    return "      var M = " + json.dumps({**MOTION[look["motion"]], "lesson": bool(look.get("lesson"))}) + ";\n"
 
 
 def _scene_html(sc: dict, x: str, look: dict, art: dict, kinds: dict, words: list[dict], last: bool, photos: dict | None = None,
-                dims: dict | None = None) -> str:
-    c = Ctx(sc, x, look, art, kinds, words, photos, dims)
+                dims: dict | None = None, seen: set | None = None) -> str:
+    c = Ctx(sc, x, look, art, kinds, words, photos, dims, seen)
     body, js = (dev_outro if sc["device"] == "outro" else DEVICES[sc["device"]])(c)  # the closing scene is added by make(), not designed
     trans = look["transition"]
     if look.get("format") == "fullscreen" and trans in FS_CLIPPING:  # a clip-path transition would crop the picture to the stage
@@ -1878,10 +2204,13 @@ def _scene_html(sc: dict, x: str, look: dict, art: dict, kinds: dict, words: lis
     if not last:
         wrap_js += f"tl.to('#{x}-st',{{{leave},duration:0.26,ease:'power2.in'}},{max(0.3, c.dur - 0.28):.3f});"
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; }}</style>\n'
-            f'  <div id="root" data-composition-id="{x}" data-width="{W}" data-height="{HT}">\n'
-            f'    <div class="cam" id="{x}-cam"><div class="stage" id="{x}-st">{body}</div></div>\n  </div>\n'
-            f"  <script>\n    (function () {{\n      const tl = gsap.timeline({{ paused: true }});\n{_motion_js(look)}{JS_HELPERS}"
-            f"      {wrap_js}\n      {js}\n      window.__timelines[\"{x}\"] = tl;\n    }})();\n  </script>\n</template>\n")  # fmt: skip
+            f'  <div id="root" data-composition-id="{x}" data-width="{W}" data-height="{frame_h()}">\n'
+            + (f'    <div class="fit">' if is_4x5() else "    ")  # 4:5: the 9:16 layout, scaled into place (root_css .fit)
+            + f'<div class="cam" id="{x}-cam"><div class="stage" id="{x}-st">{body}</div></div>' + ("</div>" if is_4x5() else "") + "\n  </div>\n"
+            # the fonts load first, then the text is measured (fitWide) and the timeline built and registered last
+            f"  <script>\n    (function () {{\n      var fl = []; document.fonts.forEach(function (f) {{ fl.push(f.load().catch(function () {{}})); }});\n"
+            f"      Promise.all(fl).then(function () {{\n      const tl = gsap.timeline({{ paused: true }});\n{_motion_js(look)}{JS_HELPERS}"
+            f"      fitWide('#{x}-st');\n      {wrap_js}\n      {js}\n      window.__timelines[\"{x}\"] = tl;\n      }});\n    }})();\n  </script>\n</template>\n")  # fmt: skip
 
 
 # --- background, captions, root -----------------------------------------------------------------------------------
@@ -1920,13 +2249,14 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
     if kind == "panorama":
         ref = next(a["id"] for a in plan["art"] if a["kind"] == "panorama")
         pw, ph = ((dims or {}).get(ref) or (*DRAW_SIZE["panorama"], True))[:2] if ref in (pics or {}) else PANO_VB
-        width = max(W + 200, PANO_H * pw / ph)
+        p_top, p_h = PANO_4X5 if is_4x5() else (PANO_TOP, PANO_H)
+        width = max(W + 200, p_h * pw / ph)
         travel = width - W
         speed = travel / max(1.0, duration)
         op = 0.45 if dark else 0.35
-        body = (f'<img class="art photo drawn pano" src="{pics[ref]}" width="{width:.0f}" height="{PANO_H}" alt="" style="object-fit:contain">'
+        body = (f'<img class="art photo drawn pano" src="{pics[ref]}" width="{width:.0f}" height="{p_h}" alt="" style="object-fit:contain">'
                 if ref in (pics or {}) else inline_art(art[ref], "pano", width, STROKE[look["art_style"]], colors=(look.get("art_colors") or {}).get(ref)))  # fmt: skip
-        inner = f'<div id="pano-wrap" style="position:absolute;left:0;top:{PANO_TOP}px;height:{PANO_H}px;opacity:{op}"><div id="pano">{body}</div></div>'
+        inner = f'<div id="pano-wrap" style="position:absolute;left:0;top:{p_top}px;height:{p_h}px;opacity:{op}"><div id="pano">{body}</div></div>'
         if ref in (pics or {}):
             js.append("tl.fromTo('#pano img',{opacity:0},{opacity:1,duration:1.2,ease:'none'},0);")
         js.append(f"tl.fromTo('#pano',{{x:0}},{{x:{-travel:.0f},duration:{duration:.3f},ease:'none'}},0);")
@@ -1935,7 +2265,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
                 js.append(f"tl.to('#pano-wrap',{{opacity:0,duration:0.3}},{max(0, sc['start'] - 0.05):.3f});")
                 if sc["end"] < duration - 0.5:
                     js.append(f"tl.to('#pano-wrap',{{opacity:{op},duration:0.4}},{sc['end']:.3f});")
-        js.append(f"var sc={PANO_H / PANO_VB[1]:.4f},sp={speed:.3f};shapes('#pano').forEach(function(el){{var b=el.getBBox();"
+        js.append(f"var sc={p_h / PANO_VB[1]:.4f},sp={speed:.3f};shapes('#pano').forEach(function(el){{var b=el.getBBox();"
                   f"var t=(b.x*sc-{W + 40})/sp;if(t<=0)return;var c=cls(el);if(/ (c|g|a) /.test(c)||c.trim()===''){{if(c.indexOf(' dash ')<0){{stroke(el,t,M.draw);return;}}}}"
                   "tl.fromTo(el,{opacity:0},{opacity:1,duration:0.4},t);});")  # fmt: skip
     elif kind in ("grid", "dots"):
@@ -1946,7 +2276,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
         blobs = []
         for k in range(5):
             size = rnd.randint(340, 720)
-            left, top = rnd.randint(-200, W - 200), rnd.randint(-150, HT - 300)
+            left, top = rnd.randint(-200, W - 200), rnd.randint(-150, frame_h() - 300)
             fill = "var(--accent)" if k == 0 else "var(--muted)"
             radius = "50%" if rnd.random() < 0.6 else f"{rnd.randint(40, 120)}px"
             blobs.append(f'<div class="blob" id="blob{k}" style="left:{left}px;top:{top}px;width:{size}px;height:{size}px;border-radius:{radius};background:{fill}"></div>')
@@ -1961,7 +2291,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
     inner += chrome
     js += cjs
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; overflow: hidden; }}</style>\n'
-            f'  <div id="root" data-composition-id="bg" data-width="{W}" data-height="{HT}">\n    {inner}\n  </div>\n'
+            f'  <div id="root" data-composition-id="bg" data-width="{W}" data-height="{frame_h()}">\n    {inner}\n  </div>\n'
             "  <script>\n    (function () {\n      const tl = gsap.timeline({ paused: true });\n" + "\n      ".join(js)
             + '\n      window.__timelines["bg"] = tl;\n    })();\n  </script>\n</template>\n')  # fmt: skip
 
@@ -2049,7 +2379,7 @@ def _captions_html(plan: dict, words: list[dict], who: dict | None = None, durat
             js.append(block_js)
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; }}</style>\n'
             f'  <div id="root"{FS_ROOT if plan["look"].get("format") == "fullscreen" else ""} data-composition-id="captions" data-width="{W}" '
-            f'data-height="{HT}">\n' + "\n".join(groups) + "\n  </div>\n"
+            f'data-height="{frame_h()}">\n' + "\n".join(groups) + "\n  </div>\n"
             "  <script>\n    (function () {\n      const tl = gsap.timeline({ paused: true });\n      " + "\n      ".join(js)
             + '\n      window.__timelines["captions"] = tl;\n    })();\n  </script>\n</template>\n')  # fmt: skip
 
@@ -2091,6 +2421,14 @@ def root_css(look: dict) -> str:
     geo = GEOMETRY[st["caption_position"]]
     # the "who is this" card: in the empty band below the captions (top captions: below the content), never over the scene
     who_top = {"low": 1450, "bottom": 1390, "top": 1620}[st["caption_position"]]
+    cap_top = geo["cap"]
+    fit = ""
+    if is_4x5():  # captions and the who card in 4:5 pixels; the scenes' 9:16 layout scaled into the 4:5 content box
+        f45 = FIT_4X5[st["caption_position"]]
+        cap_top, who_top = f45["cap"], f45["who"]
+        k, fx, fy = fit_4x5(st["caption_position"])
+        fit = (f"      .fit {{ position: absolute; left: 0; top: 0; width: {W}px; height: {HT}px; transform-origin: 0 0; "
+               f"transform: translate({fx:.1f}px, {fy:.1f}px) scale({k:.4f}); }}\n")
     items = {"center": "center", "left": "flex-start", "right": "flex-end"}[st["align"]]
     if (st["anchor"], st["caption_position"]) in (("top", "bottom"), ("bottom", "top")):
         st["anchor"] = "middle"
@@ -2128,7 +2466,8 @@ def root_css(look: dict) -> str:
       :root {{ --bg: {p["bg"]}; --ink: {p["ink"]}; --accent: {p["accent"]}; --muted: {p["muted"]}; --card: {p["card"]}; --tint: {tint(p)};
                --on-accent: {on_accent(p)}; --fh: "{fh}"; --wh: {wh}; --fb: "{fb}"; --wb: {wb}; --fq: "{fq}"; --wq: {wq}; --sq: {sq}; }}
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-      html, body {{ width: {W}px; height: {HT}px; overflow: hidden; background: var(--bg); }}
+      html, body {{ width: {W}px; height: {frame_h()}px; overflow: hidden; background: var(--bg); }}
+{fit}
       #root {{ position: relative; width: 100%; height: 100%; background: var(--bg); }}
       #tex {{ position: absolute; inset: 0; z-index: 900; pointer-events: none; {texture} }}
       .cam {{ position: absolute; inset: 0; transform-origin: 540px 720px; }}
@@ -2199,7 +2538,7 @@ def root_css(look: dict) -> str:
       .art .dash {{ stroke-dasharray: 10 9; }}
       img.photo {{ border-radius: 18px; object-fit: contain; }} img.photo.drawn {{ border-radius: 0; }}
       {art_extra}
-      .pat {{ position: absolute; left: 0; top: 0; width: {W + 400}px; height: {HT + 400}px; opacity: .16; }}
+      .pat {{ position: absolute; left: 0; top: 0; width: {W + 400}px; height: {frame_h() + 400}px; opacity: .16; }}
       .pat.grid {{ background-image: linear-gradient(var(--muted) 2px, transparent 2px), linear-gradient(90deg, var(--muted) 2px, transparent 2px); background-size: 90px 90px; }}
       .pat.dots {{ background-image: radial-gradient(var(--muted) 4px, transparent 4.5px); background-size: 60px 60px; }}
       .blob {{ position: absolute; opacity: .12; }}
@@ -2245,6 +2584,34 @@ def root_css(look: dict) -> str:
                font-size: 76px; color: var(--ink); line-height: 1.02; }}
       .tdot {{ position: absolute; left: 6px; top: 50%; width: 60px; height: 60px; margin-top: -30px; border-radius: 50%; background: var(--bg);
                border: 10px solid var(--accent); }}
+      .stk {{ display: grid; gap: 18px; width: 920px; }}
+      .stk.grid {{ display: flex; flex-wrap: wrap; justify-content: center; }} .stk.grid .lay {{ width: 451px; }}
+      .stk .lay {{ display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 24px; padding: 20px 28px; min-height: 128px; }}
+      .stk .lay.g {{ grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 26px 18px; }}
+      .stk .sic {{ width: 104px; height: 104px; display: grid; place-items: center; border-radius: 22px; background: var(--tint); }}
+      .stk .sno {{ font-family: var(--fh); font-weight: var(--wh); font-size: 44px; color: var(--accent); }}
+      .stk .stx b {{ display: block; font-family: var(--fh); font-weight: var(--wh); font-size: 46px; line-height: 1.05; color: var(--ink); }}
+      .stk .stx span {{ display: block; margin-top: 6px; font-family: var(--fb); font-weight: var(--wb); font-size: 29px; line-height: 1.15; color: var(--ink); opacity: .72; }}
+      .bld {{ width: 940px; display: flex; flex-direction: column; gap: 30px; align-items: inherit; }}
+      .bhead {{ display: flex; align-items: center; gap: 26px; }}
+      .bstep {{ font-family: var(--fb); font-weight: 800; font-size: 36px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }}
+      .bdots {{ display: flex; gap: 10px; }} .bdots i {{ width: 54px; height: 10px; border-radius: 5px; background: var(--ink); opacity: .18; transform-origin: 0 50%; }}
+      .bdots i.on {{ background: var(--accent); opacity: 1; }}
+      .btxt {{ text-align: inherit; }}
+      .btool {{ display: inline-flex; gap: 12px; align-items: center; padding: 12px 26px; border-radius: 999px; background: var(--ink);
+               color: var(--bg); font-family: var(--fb); font-size: 32px; }} .btool b {{ font-weight: 800; }}
+      .bpic {{ padding: 16px; align-self: center; }} .bpic.plain {{ padding: 0; }}
+      .flw {{ position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; }} .flw.h {{ flex-direction: row; }}
+      .fbox {{ display: flex; align-items: center; justify-content: center; gap: 18px; padding: 14px 22px; text-align: center; }}
+      .fbox b {{ display: block; font-family: var(--fh); font-weight: var(--wh); font-size: 40px; line-height: 1.05; color: var(--ink); }}
+      .fbox span {{ display: block; font-family: var(--fb); font-size: 26px; color: var(--ink); opacity: .7; margin-top: 4px; }}
+      .farr {{ display: block; width: 6px; height: 68px; background: var(--accent); border-radius: 3px; position: relative; }}
+      .farr::after {{ content: ""; position: absolute; left: -11px; bottom: -4px; border: 14px solid transparent; border-top-color: var(--accent); border-bottom: 0; }}
+      .farr.h {{ width: 62px; height: 6px; }} .farr.h::after {{ left: auto; right: -4px; bottom: -11px; border: 14px solid transparent; border-left-color: var(--accent); border-right: 0; }}
+      .pkt {{ position: absolute; left: calc(50% + 274px); top: 30px; max-width: 200px; padding: 8px 16px; border-radius: 22px; background: var(--accent);
+             color: var(--on-accent); font-family: var(--fb); font-weight: 800; font-size: 24px; line-height: 1.15; text-align: center;
+             box-shadow: 0 8px 22px rgba(0,0,0,.18); }}  /* wraps to 2 lines: a long label never leaves the frame */
+      .flw.h .pkt {{ left: 0; top: -70px; }}
       .steps {{ display: flex; flex-direction: column; align-items: center; gap: 10px; }}
       .step {{ width: 760px; min-height: 140px; padding: 20px 36px; display: flex; align-items: center; justify-content: center; gap: 30px;
                font-family: var(--fb); font-weight: var(--wb); font-size: 50px; color: var(--ink); text-align: center; line-height: 1.08; }}
@@ -2283,7 +2650,7 @@ def root_css(look: dict) -> str:
                  font-weight: var(--wh); line-height: 1.02; text-align: center; }}
       .qblock .ln, .sval .ln {{ display: block; }}
       .endc .ln {{ display: block; }}
-      .cap {{ position: absolute; left: 70px; right: 70px; top: {geo["cap"]}px; transform: translateY(-50%); text-align: {talign}; font-family: var(--fb);
+      .cap {{ position: absolute; left: 70px; right: 70px; top: {cap_top}px; transform: translateY(-50%); text-align: {talign}; font-family: var(--fb);
               font-weight: var(--wb); font-size: 60px; line-height: 1.14; color: var(--ink); {"text-transform: uppercase;" if look["caption_case"] == "upper" else ""} }}
       .cap .w {{ display: inline-block; margin: 0 .13em; position: relative; }} .cap .k {{ color: var(--accent); }}
       .cap .ul {{ position: absolute; left: 0; right: 0; bottom: -.05em; height: .13em; border-radius: .07em; background: var(--accent); }}
@@ -2299,8 +2666,8 @@ def build_project(run_dir: Path, sid: str, plan: dict, art: dict, words: list[di
     from pipeline import collage
 
     look = plan["look"]
-    kinds = {a["id"]: a["kind"] for a in plan["art"]} | ({"speaker": "photo"} if "speaker" in (photos or {}) else {})
-    proj = house_dir(run_dir, sid) / "project"
+    kinds = {a["id"]: a["kind"] for a in plan["art"]} | {k: "photo" for k in photos or {} if k == "speaker" or k.startswith("shot")}
+    proj = house_dir(run_dir, sid) / ("project_4x5" if is_4x5() else "project")
     if proj.exists():  # empty it, but keep the folder (Windows locks a folder a shell or preview is sitting in)
         for child in proj.iterdir():
             shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
@@ -2318,33 +2685,37 @@ def build_project(run_dir: Path, sid: str, plan: dict, art: dict, words: list[di
         if info := png_info(src):
             dims[ref] = info
     hosts = [f'      <div id="bg" data-composition-id="bg" data-composition-src="compositions/bg.html" data-start="0" data-duration="{duration:.3f}" '
-             f'data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{HT}" style="z-index: 2"></div>']  # fmt: skip
+             f'data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{frame_h()}" style="z-index: 2"></div>']  # fmt: skip
     scenes = plan["scenes"]
+    seen: set[str] = set()  # main pictures already drawn by an earlier scene
     for k, sc in enumerate(scenes):
         x = f"s{sc['scene']:02d}"
-        (proj / "compositions" / f"{x}.html").write_text(_scene_html(sc, x, look, art, kinds, words, k == len(scenes) - 1, pics, dims), encoding="utf-8")
+        (proj / "compositions" / f"{x}.html").write_text(_scene_html(sc, x, look, art, kinds, words, k == len(scenes) - 1, pics, dims, set(seen)),
+                                                         encoding="utf-8")  # fmt: skip
+        if sc.get("art"):
+            seen.add(sc["art"])
         end = min(duration, sc["end"])
         hosts.append(f'      <div id="{x}" data-composition-id="{x}" data-composition-src="compositions/{x}.html" data-start="{sc["start"]:.3f}" '
-                     f'data-duration="{end - sc["start"]:.3f}" data-track-index="{2 + k % 2}" data-track-kind="graphics" data-width="{W}" data-height="{HT}" '
+                     f'data-duration="{end - sc["start"]:.3f}" data-track-index="{2 + k % 2}" data-track-kind="graphics" data-width="{W}" data-height="{frame_h()}" '
                      f'style="z-index: {10 + k}"></div>')  # fmt: skip
     (proj / "compositions" / "bg.html").write_text(_bg_html(plan, art, duration, pics, dims), encoding="utf-8")
     who = {"name": look.get("speaker"), "role": look.get("speaker_role"), "src": pics["speaker"]} if "speaker" in pics and look.get("speaker") else None
     (proj / "compositions" / "captions.html").write_text(_captions_html(plan, words, who, duration), encoding="utf-8")
     index = f"""<!doctype html>
 <!-- Motion explainer (pipeline/house.py): look '{H.escape(look["name"])}', built from {house_dir(run_dir, sid).relative_to(run_dir).as_posix()}/plan.json -->
-<html lang="en" data-resolution="portrait">
+<html lang="en"{"" if is_4x5() else ' data-resolution="portrait"'}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width={W}, height={HT}" />
+    <meta name="viewport" content="width={W}, height={frame_h()}" />
     <title>{H.escape(look["name"])}</title>
     <script src="assets/vendor/gsap.min.js"></script>
     <style>
 {root_css(look)}    </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" data-fps="{FPS}" data-width="{W}" data-height="{HT}">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" data-fps="{FPS}" data-width="{W}" data-height="{frame_h()}">
 {chr(10).join(hosts)}
-      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{duration:.3f}" data-track-index="5" data-track-kind="captions" data-width="{W}" data-height="{HT}" style="z-index: 800"></div>
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{duration:.3f}" data-track-index="5" data-track-kind="captions" data-width="{W}" data-height="{frame_h()}" style="z-index: 800"></div>
       <div id="tex" data-layout-ignore></div>
       <audio id="mix" class="clip" src="assets/mix.wav" data-start="0" data-duration="{duration:.3f}" data-track-index="6" data-volume="1"></audio>
     </div>
@@ -2504,6 +2875,53 @@ def apply_overrides(run_dir: Path, sid: str, plan: dict, text_like: str | None =
         plan["look"].update(over.get("look") or {})
         if over.get("art_colors"):
             plan["look"]["art_colors"] = over["art_colors"]
+    return apply_text_edits(plan, over)
+
+
+def _field(obj, path: str):
+    """(container, key) of a dotted path like 'items.1.label' inside a scene; None when it is not there."""
+    parts = path.split(".")
+    for part in parts[:-1]:
+        obj = obj[int(part)] if isinstance(obj, list) and part.isdigit() and int(part) < len(obj) else obj.get(part) if isinstance(obj, dict) else None
+        if obj is None:
+            return None
+    last = parts[-1]
+    if isinstance(obj, list):
+        return (obj, int(last)) if last.isdigit() and int(last) < len(obj) else None
+    return (obj, last) if isinstance(obj, dict) else None
+
+
+def apply_text_edits(plan: dict, over: dict) -> dict:
+    """The supervisor's edits from the Videos editor (pipeline/video_edit.py, kept in overrides.json): `texts`
+    {scene: {path: text}} replace on-screen words, `captions` {scene: [chunk, ...]} the shown caption words (the spoken
+    words still time them), `art_desc` {art id: description} a picture to draw again. A copy; the design is untouched."""
+    texts, caps, desc = over.get("texts") or {}, over.get("captions") or {}, over.get("art_desc") or {}
+    if not (texts or caps or desc):
+        return plan
+    plan = json.loads(json.dumps(plan))
+    by_n = {str(sc["scene"]): sc for sc in plan["scenes"]}
+    for n, fields in texts.items():
+        sc = by_n.get(str(n))
+        for path, val in (fields or {}).items() if sc else ():
+            spot = _field(sc, path)
+            if spot is None:
+                continue
+            box, key = spot
+            if path == "value":  # a big number
+                try:
+                    box[key] = float(str(val).replace(",", ""))
+                except ValueError:
+                    pass
+            else:
+                box[key] = str(val)
+        if sc and sc.get("accent") and not any(sc["accent"] in (sc.get(f) or "") for f in ("text", "swap_text")):
+            sc["accent"] = None  # the highlighted word is no longer in the text
+    for n, chunks in caps.items():
+        if str(n) in by_n:
+            by_n[str(n)]["captions_show"] = [str(c or "") for c in chunks]
+    for a in plan["art"]:
+        if a["id"] in desc:
+            a["description"] = str(desc[a["id"]])
     return plan
 
 
@@ -2519,6 +2937,18 @@ def claude_cost(calls: list) -> dict:
 
 
 # --- one call -------------------------------------------------------------------------------------------------------
+
+
+def project_shots(run_dir: Path) -> dict[str, Path]:
+    """A LinkedIn project short's own pictures (sources/*.png|jpg|webp) as art ids shot1, shot2, ...; {} for a video."""
+    from pipeline import project
+
+    return {f"shot{i + 1}": f for i, f in enumerate(project.images(run_dir)[:MAX_SHOTS])} if project.is_project_dir(run_dir) else {}
+
+
+def shot_about(f: Path) -> str:
+    """What Claude knows about one of the owner's pictures: its file name in words ("crm-dashboard_v2.png" -> "crm dashboard v2")."""
+    return re.sub(r"[_\-.]+", " ", f.stem).strip() or "a picture of the project"
 
 
 def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "", redesign: bool = False, pictures: str = "claude",
@@ -2543,8 +2973,11 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
 
     if pictures == "qwen" and cfg.house.qwen_style == "drawing":
         pictures = "qwen-drawing"  # every drawing but the maps by Qwen, from Claude's briefs
+    from pipeline import project
+
     speaker = None
-    if getattr(cfg.house, "speaker_photo", False):  # the guest's real photo: a frame of the episode's video
+    shots = project_shots(run_dir)  # a LinkedIn project short: the owner's screenshots instead of a guest's photo
+    if getattr(cfg.house, "speaker_photo", False) and not project.is_project_dir(run_dir):  # the guest's real photo: a frame of the episode's video
         from pipeline.speaker import make_speaker
 
         try:
@@ -2568,6 +3001,15 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
                 art[a["id"]] = f.read_text(encoding="utf-8")
             else:
                 kept[a["id"]] = f
+        o_path = hd / "overrides.json"
+        redraw = (json.loads(o_path.read_text(encoding="utf-8")) if o_path.exists() else {}).get("art_desc") or {}
+        redraw = {k: v for k, v in redraw.items() if any(a["id"] == k for a in plan["art"])}
+        if redraw:  # OWNER 2026-12-04: the supervisor's "draw this picture again" (video_edit): Claude, cached by description
+            plan = designed = apply_text_edits(plan, {"art_desc": redraw})
+            drawn = draw_art(cfg, run_dir, sid, {"look": plan["look"], "art": [a for a in plan["art"] if a["id"] in redraw]}, log)
+            for k in redraw:
+                kept.pop(k, None)
+                art[k] = drawn[k]
         t_plan = t_draw = lap("saved design + pictures", t0)
         llm.call_log.reset(token)
     else:
@@ -2576,8 +3018,10 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
             choice = design_choice(run_dir, sid)  # the owner's pick in the app: another short's look and/or a few words
             hint = "; ".join(x for x in (bias, choice.get("hint", "").strip()) if x)
             fmt = choice.get("format") or getattr(cfg.house, "format", "explainer")
+            if project.is_lesson(run_dir):  # a doodle lesson is always drawn cards, never full-screen paintings
+                fmt = "explainer"
             plan = design(cfg, run_dir, sid, log, bias=hint, redesign=redesign, pictures=pictures, speaker=speaker, look=choice.get("look"),
-                          fmt=fmt)  # fmt: skip
+                          fmt=fmt, shots={k: project.picture_notes(run_dir).get(f.name) or shot_about(f) for k, f in shots.items()})  # fmt: skip
             designed = plan  # the pictures are always made in the designed colours; the owner's colour edits recolour them
             t_plan = lap("design (Claude)", t0)
             wj = json.loads((run_dir / "audio" / f"{sid}.words.json").read_text(encoding="utf-8"))
@@ -2595,15 +3039,20 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
                 if not (pictures in ("qwen-drawing", "mixed") and photo_ids):
                     return
                 t = time.monotonic()
-                picture_briefs(cfg, run_dir, sid, plan, log, photo_ids)
+                briefs = picture_briefs(cfg, run_dir, sid, plan, log, photo_ids)
                 side["briefs"] = time.monotonic() - t
+                charts = [k for k, b in briefs.items() if chart_like(b.get("picture"))]  # a chart: Claude's, never Qwen's
                 with GPU_LOCK:
                     t = time.monotonic()
-                    made_q = make_drawings(cfg, run_dir, sid, plan, log, photo_ids)
+                    made_q = make_drawings(cfg, run_dir, sid, plan, log, set(photo_ids) - set(charts)) if set(photo_ids) - set(charts) else {}
                     side["qwen"] = time.monotonic() - t
+                if charts:
+                    log.info("house drawings: %s %s a chart: Claude draws it", ", ".join(charts), "are" if len(charts) > 1 else "is")
                 failed = [k for k, f in made_q.items() if drawing_check(Path(f)).get("bad")]
                 if failed:  # a picture Qwen failed twice: Claude draws it now, while the other drawings are still coming
                     log.info("house drawings: Qwen failed twice on %s: Claude draws %s instead", ", ".join(failed), "them" if len(failed) > 1 else "it")
+                failed += charts
+                if failed:
                     side["fixed"] = draw_art(cfg, run_dir, sid, plan, log, skip={a["id"] for a in plan["art"]} - set(failed))
                 side["made"] = {k: f for k, f in made_q.items() if k not in failed}
 
@@ -2676,6 +3125,13 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
         shown["scenes"].append({"scene": len(shown["scenes"]) + 1, "start": start, "end": end, "device": "outro", "captions": [],
                                 "sfx": [{"t": round(start + 0.05, 3), "kind": "whoosh"}]})  # fmt: skip
         duration = end
+    if shots:  # the owner's own pictures, never recoloured
+        photos = {**photos, **shots}
+    lesson = project.is_lesson(run_dir)
+    if lesson and not project.is_news(run_dir):  # a news short animates like the other shorts (not self-drawing doodles)
+        shown["look"]["lesson"] = True  # self-drawing doodles: outlines then fills, no empty boxes, no redraws (Ctx, reveal)
+    if project.is_project_dir(run_dir) and not lesson:
+        shown["look"]["walkthrough"] = True  # LinkedIn build walkthrough: items pop in whole (Ctx.slot)
     if speaker:  # a real photo, never recoloured: it goes to the project as it is
         photos = {**photos, "speaker": Path(speaker["file"])}
         shown["look"]["speaker"] = speaker["name"]
@@ -2686,7 +3142,14 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
     mix = make_sound(hd / "sound", run_dir / "audio" / f"{sid}.wav", shown, duration, hd / "sound" / "mix.wav")
     t_snd = lap("sound (ffmpeg)", t_art)
     proj = build_project(run_dir, sid, shown, art, words, mix, duration, photos)
-    t_bld = lap("build project", t_snd)
+    proj45 = None
+    if project.is_project_dir(run_dir) and not lesson and plan["look"].get("format") != "fullscreen":  # LinkedIn: also the 4:5 feed version
+        tok = _FRAME.set("4x5")
+        try:
+            proj45 = build_project(run_dir, sid, shown, art, words, mix, duration, photos)
+        finally:
+            _FRAME.reset(tok)
+    t_bld = lap("build project" + (" (9:16 + 4:5)" if proj45 else ""), t_snd)
     env = {**os.environ, "CI": "1"}
     chk = None
     if check:  # stage 07 (video.template: house) runs its own check
@@ -2696,7 +3159,7 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
     look = plan["look"]
     info = {"look": f"{look['name']} ({look['art_style']} art, {look['motion']} motion, {look['transition']} cuts, {look['captions']} captions, "
                     f"{look['background']} background, {look['score']} score)",  # fmt: skip
-            "devices": " ".join(sc["device"] for sc in plan["scenes"]), "project": str(proj),
+            "devices": " ".join(sc["device"] for sc in plan["scenes"]), "project": str(proj), "project_4x5": str(proj45) if proj45 else None,
             "design_s": round(t_plan - t0, 1), "art_s": round(t_art - t_plan, 1), "duration": duration,
             "pictures": f"{len(photos)} Qwen-Image {'render' if pictures == 'qwen' else 'picture'}(s) + {len(art)} Claude drawing(s)"
                         if photos else f"{len(art)} Claude drawing(s)",

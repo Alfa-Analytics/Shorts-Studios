@@ -1,6 +1,6 @@
 # Windows equivalent of the Makefile:  .\make.ps1 <target> [-Url <url>] [-Video <id>]
 param(
-    [Parameter(Position = 0)][ValidateSet('setup', 'doctor', 'run', 'review', 'test', 'update-ytdlp', 'cleanup', 'autostart', 'autostart-off')]
+    [Parameter(Position = 0)][ValidateSet('setup', 'doctor', 'run', 'review', 'test', 'update-ytdlp', 'cleanup', 'autostart', 'autostart-off', 'calendar-shortcut', 'review-shortcut')]
     [string]$Target = 'doctor',
     [string]$Url,
     [string]$Video
@@ -76,6 +76,34 @@ switch ($Target) {
             $s.Save()
             Write-Host "shortcut: $lnk"
         }
+    }
+    'calendar-shortcut' {
+        # OWNER 2026-12-02: "Content Calendar" desktop app (named "Alfa Studio" since 2026-12-09) = Postiz (C:\postiz) in its own window, started on demand.
+        $pyw = Join-Path $PSScriptRoot '.venv\Scripts\pythonw.exe'
+        if (-not (Test-Path $pyw)) { throw "missing $pyw (run .\make.ps1 setup first)" }
+        $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Alfa Studio.lnk'
+        $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+        $s.TargetPath = $pyw
+        $s.Arguments = '-m pipeline calendar-app'
+        $s.WorkingDirectory = $PSScriptRoot
+        $s.IconLocation = (Join-Path $PSScriptRoot 'assets\app\content_calendar.ico') + ',0'
+        $s.Description = 'Alfa Studio: make videos, approve them and plan posts (drafts only, nothing is posted by itself)'
+        $s.Save()
+        Write-Host "shortcut: $lnk"
+    }
+    'review-shortcut' {
+        # OWNER 2026-12-04: "Review Shorts" desktop app = the supervisor's Review screen (/review) in its own window.
+        $pyw = Join-Path $PSScriptRoot '.venv\Scripts\pythonw.exe'
+        if (-not (Test-Path $pyw)) { throw "missing $pyw (run .\make.ps1 setup first)" }
+        $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Review Shorts.lnk'
+        $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+        $s.TargetPath = $pyw
+        $s.Arguments = '-m pipeline review-app'
+        $s.WorkingDirectory = $PSScriptRoot
+        $s.IconLocation = (Join-Path $PSScriptRoot 'assets\app\shorts_studio.ico') + ',0'
+        $s.Description = 'Review Shorts: watch each finished short and approve it, ask for changes or reject it'
+        $s.Save()
+        Write-Host "shortcut: $lnk"
     }
     'autostart-off' {
         $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Shorts Studio.lnk'

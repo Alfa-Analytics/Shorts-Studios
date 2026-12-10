@@ -131,6 +131,10 @@ def _download(ctx: StageContext, url: str, opts: dict, what: str) -> dict:
 
 def run(ctx: StageContext) -> Meta:
     req = ctx.read_input(IngestRequest)
+    if req.mode == "project":  # a LinkedIn project short: the owner's documents, nothing to download
+        from pipeline import project
+
+        return project.ingest(ctx)
     run_dir = ctx.run_dir
     audio = run_dir / "source.m4a"
     info_file = run_dir / "source.info.json"

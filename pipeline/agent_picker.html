@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent model</title>
+<!-- OWNER 2026-12-02: the model picker in Postiz's Agent page (postiz_nav.js puts this page next to the "Agent" title).
+     Same setting as Shorts Studio's Calendar tab: social.agent_engine via /api/calendar/agent. -->
+<style>
+  html, body { margin: 0; background: transparent; color: #e9eaee; font: 13px/1.3 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  .w { display: flex; align-items: center; gap: 8px; height: 40px; }
+  label { color: #9aa0ab; font-size: 12px; }
+  select { background: #1f2229; color: #e9eaee; border: 1px solid #3a3f4b; border-radius: 8px; padding: 6px 8px; font: inherit; max-width: 250px; cursor: pointer; }
+  select:focus { outline: 1px solid #ff8a1f; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa0ab; flex: none; }
+  .ready .dot, .can-load .dot { background: #4cc38a; }
+  .busy .dot, .off .dot { background: #ffb35c; }
+  #m { color: #9aa0ab; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="w" id="w"><label for="e">Model</label><select id="e"></select><span class="dot"></span><span id="m">…</span></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const WORD = { ready: "ready", "can-load": "free to start", busy: "waiting for room", off: "not available" };
+function show(a) {
+  const sel = $("e"), opts = (a.choices || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  if (document.activeElement !== sel) { if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; } sel.value = a.engine; }
+  $("w").className = "w " + a.status;
+  $("m").textContent = WORD[a.status] || a.status;
+  $("w").title = a.message || "";
+}
+async function load() {
+  try { show(await (await fetch("/api/calendar/agent")).json()); }
+  catch (e) { $("w").className = "w off"; $("m").textContent = "Shorts Studio is not running"; }
+}
+$("e").onchange = async () => {
+  $("m").textContent = "switching…";
+  try {
+    const r = await fetch("/api/calendar/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: $("e").value }) });
+    const a = await r.json();
+    if (r.ok) show(a); else { $("m").textContent = a.error || "could not switch"; }
+  } catch (e) { $("m").textContent = "Shorts Studio is not running"; }
+  $("e").blur();
+};
+load();
+setInterval(() => { if (!document.hidden) load(); }, 20000);
+</script>
+</body>
+</html>

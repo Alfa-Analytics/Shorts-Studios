@@ -41,7 +41,11 @@ def run(ctx: StageContext) -> Transcript:
         video_id=meta.video_id, url=meta.url, title=meta.title, channel=meta.channel,
         duration_s=meta.duration_s, chapters=meta.chapters,
     )  # fmt: skip
-    if cfg.source == "youtube":
+    from pipeline import project
+
+    if project.is_project_url(meta.url):  # the project's documents, one segment per paragraph (no audio, no GPU)
+        transcript = project.transcript(ctx, meta, source)
+    elif cfg.source == "youtube":
         transcript = from_youtube(ctx, meta, source)
     else:
         transcript = from_whisperx(ctx, meta, source)

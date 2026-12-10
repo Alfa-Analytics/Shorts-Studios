@@ -37,6 +37,18 @@ def run(tmp_path, monkeypatch):
     return d
 
 
+def test_a_finished_short_goes_to_downloads_and_the_approved_desktop_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "SHORTS_DIR", tmp_path / "Shorts")
+    mp4 = tmp_path / "s01.mp4"
+    mp4.write_bytes(b"video")
+    dest = app.deliver(mp4, "A short - s01 (vid).mp4")
+    assert dest == tmp_path / "Shorts" / "A short - s01 (vid).mp4" and dest.read_bytes() == b"video"
+    assert (app.APPROVED_DIR / "A short - s01 (vid).mp4").read_bytes() == b"video"
+    monkeypatch.setattr(app, "APPROVED_DIR", tmp_path / "file.txt" / "Approved")  # Desktop copy fails: the job still finishes
+    (tmp_path / "file.txt").write_text("x")
+    assert app.deliver(mp4, "B.mp4").exists()
+
+
 def test_brief_tells_the_owner_what_the_short_will_be_built_on(run):
     b = app.brief(VID)
     assert b["summary"]["about"] == "About cash." and b["duration"] == "1:30:00"
@@ -323,3 +335,28 @@ def test_the_format_pick_is_saved_with_the_design(run, monkeypatch):
     assert app.brief(VID)["plan"][0]["format"] == "fullscreen"
     app.write_design_choice(VID, ["s01"], {"format": "bogus"})
     assert not (run / "design_choice.json").exists()
+
+
+def test_a_made_video_waits_for_keep_or_discard(tmp_path, monkeypatch):
+    """OWNER 2026-12-07: "after the video is made it should ask us before saving it as a finalized product": the Desktop
+    folder (where review and the calendar pick it up) gets it only after Keep; Discard deletes it."""
+    monkeypatch.setattr(app, "SHORTS_DIR", tmp_path / "Shorts")
+    monkeypatch.setattr(app, "ROOT", tmp_path)
+    mp4 = tmp_path / "s01.mp4"
+    mp4.write_bytes(b"video")
+    app.deliver(mp4, "Good - s01 (pjabc123456).mp4", app.LESSONS_DIR, ask=True, video="pjabc123456", sids=["s01"])
+    app.deliver(mp4, "Bad - s02 (pjabc123456).mp4", app.LESSONS_DIR, ask=True, video="pjabc123456", sids=["s02"])
+    app.remember_new(["Good - s01 (pjabc123456).mp4", "Bad - s02 (pjabc123456).mp4"])
+    assert not app.LESSONS_DIR.exists()  # nothing in the Desktop folder yet
+    lib = app.list_videos()
+    assert {f["name"]: f.get("pending") for f in lib["new"]} == {"Good - s01 (pjabc123456).mp4": "Educational", "Bad - s02 (pjabc123456).mp4": "Educational"}
+    got = app.keep_video("Good - s01 (pjabc123456).mp4")
+    assert (app.LESSONS_DIR / "Good - s01 (pjabc123456).mp4").read_bytes() == b"video" and "Educational" in got["message"]
+    with pytest.raises(ValueError, match="not waiting"):
+        app.keep_video("Good - s01 (pjabc123456).mp4")  # once only
+    app.discard_video("Bad - s02 (pjabc123456).mp4")
+    assert not (tmp_path / "Shorts" / "Bad - s02 (pjabc123456).mp4").exists() and not (app.LESSONS_DIR / "Bad - s02 (pjabc123456).mp4").exists()
+    assert [f["name"] for f in app.list_videos()["new"]] == ["Good - s01 (pjabc123456).mp4"] and app.pending() == {}
+    with pytest.raises(ValueError):
+        app.discard_video("Good - s01 (pjabc123456).mp4")  # a kept video is never deleted by Discard
+    assert (tmp_path / "Shorts" / "Good - s01 (pjabc123456).mp4").exists()

@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alfa Studio · Alfa Analytics</title>
+<link rel="icon" type="image/svg+xml" href="brand/mark.svg">
+<!-- OWNER 2026-12-09: the customer site (pipeline/customer_app.py): sign up / log in, make a video, my videos, plans, account -->
+<style>
+/* OWNER 2026-12-09 "switch the site to the brand colours": the Alfa Analytics logo (violet #5C48FD -> #782EFE, blue #2F54EB) */
+:root{--bg:#0c0e16;--card:#151826;--line:#262b40;--text:#eceef6;--mute:#9da3b8;--acc:#8b7bff;--blue:#5b7cff;--grad:linear-gradient(135deg,#5c48fd,#782efe);--ok:#3fbf7f;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+a{color:var(--blue)}
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px}.logo img{display:block;height:40px;width:auto}
+.logo .prod{font-weight:700;font-size:14px;color:#fff;background:var(--grad);border-radius:999px;padding:3px 11px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:var(--mute);font:inherit;padding:7px 12px;border-radius:8px;cursor:pointer}
+nav button.on,nav button:hover{background:var(--card);color:var(--text)}
+.grow{flex:1}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.badge.prem{border-color:var(--acc);color:var(--acc)}
+main{max-width:860px;margin:26px auto;padding:0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+h1{font-size:24px;margin:0 0 6px}h2{font-size:18px;margin:0 0 10px}
+.mute{color:var(--mute)}.small{font-size:13px}
+label{display:block;margin:12px 0 4px;font-size:13px;color:var(--mute)}
+input[type=text],input[type=email],input[type=password],input[type=url],textarea,select{width:100%;background:#0a0c14;color:var(--text);
+  border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+button.main{background:var(--grad);color:#fff;border:0;border-radius:9px;padding:10px 18px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
+button.main:disabled{opacity:.5;cursor:default}
+button.ghost{background:none;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;cursor:pointer}
+.err{color:var(--bad);margin-top:10px;min-height:1em}.okm{color:var(--ok);margin-top:10px}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}
+.kind{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:#11131f}
+.kind.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.kind.locked{opacity:.55;cursor:not-allowed}
+.kind b{display:block}.kind .lock{font-size:12px;color:var(--acc)}
+.job{display:grid;grid-template-columns:1fr auto;gap:8px;border-top:1px solid var(--line);padding:14px 0}
+.job:first-child{border-top:0}
+.st{font-size:12px;padding:2px 8px;border-radius:99px;background:#1f2336}
+.st.done{background:#173d2a;color:#8be0b2}.st.failed{background:#432020;color:#ffb0b0}.st.running{background:#262052;color:#b9adff}
+video{width:100%;max-width:300px;border-radius:10px;background:#000;display:block;margin-top:8px}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.plan ul{padding-left:18px;margin:8px 0}.plan.prem{border-color:var(--acc)}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button{flex:1}
+.hide{display:none}
+.bar{height:6px;background:#1f2336;border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--grad)}
+footer{max-width:860px;margin:30px auto;padding:0 18px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><img src="brand/logo.svg" alt="Alfa Analytics" height="40"><span class="prod">Studio</span></div>
+  <nav id="nav" class="hide">
+    <button data-p="make" class="on">Make a video</button><button data-p="videos">My videos</button>
+    <button data-p="plans">Plans</button><button data-p="account">Account</button>
+  </nav>
+  <div class="grow"></div>
+  <span id="planbadge" class="badge hide"></span>
+  <button id="logout" class="ghost hide">Log out</button>
+</header>
+
+<main>
+  <!-- signed out -->
+  <section id="auth" class="hide">
+    <div class="card" style="max-width:440px;margin:30px auto">
+      <h1>Short videos, made for you</h1>
+      <p class="mute">Explain a topic, cover this week's tech news, or turn a podcast or your own project into a 9:16 short with a voice and drawings.</p>
+      <div class="tabs"><button class="ghost" id="t-login">Log in</button><button class="ghost" id="t-signup">Sign up free</button></div>
+      <form id="f-auth">
+        <label>Email</label><input id="a-email" type="email" autocomplete="email" required>
+        <label>Password</label><input id="a-pw" type="password" autocomplete="current-password" required minlength="10">
+        <div id="a-agree-row" class="hide"><label style="display:flex;gap:8px;align-items:flex-start;color:var(--text)">
+          <input type="checkbox" id="a-agree" style="margin-top:4px"> <span>I agree to the <a href="terms" target="_blank">Terms</a> and
+          <a href="privacy" target="_blank">Privacy</a> notes, and I only send material I have the right to use.</span></label>
+          <div class="mute small">At least 10 characters for the password. There is no email reset yet: keep it safe.</div></div>
+        <div style="margin-top:16px"><button class="main" id="a-go" type="submit">Log in</button></div>
+        <div class="err" id="a-err"></div>
+      </form>
+    </div>
+    <div id="plans-public" class="plans"></div>
+  </section>
+
+  <!-- signed in -->
+  <section id="p-make" class="page hide">
+    <div class="card">
+      <h1>Make a video</h1>
+      <div class="mute" id="left"></div><div class="bar"><i id="leftbar" style="width:0"></i></div>
+      <div class="kinds" id="kinds"></div>
+      <form id="f-make">
+        <div id="k-topic" class="kf hide">
+          <label>Topic</label><input id="m-topic" type="text" maxlength="80" placeholder="e.g. How vector databases find similar text">
+          <label>Level</label><select id="m-level"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select>
+          <label>Anything it should cover (optional)</label><textarea id="m-tnotes" maxlength="2000"></textarea>
+        </div>
+        <div id="k-news" class="kf hide">
+          <label>This week's stories</label><select id="m-news"></select>
+          <div class="mute small" id="m-newsidea"></div>
+          <label>What the short should say (optional)</label><textarea id="m-prompt" maxlength="3000"></textarea>
+        </div>
+        <div id="k-podcast" class="kf hide">
+          <label>YouTube link of the interview</label><input id="m-url" type="url" placeholder="https://www.youtube.com/watch?v=...">
+          <div class="mute small">We write an original short in our own words about one idea from it; we never reuse the video or its sound.</div>
+        </div>
+        <div id="k-project" class="kf hide">
+          <label>Project name</label><input id="m-name" type="text" maxlength="80">
+          <label>What you built, the tools, the result</label><textarea id="m-pnotes" maxlength="5000"></textarea>
+          <label>Links (one per line, optional: a GitHub repo, a write-up)</label><textarea id="m-links" style="min-height:60px"></textarea>
+          <label>Files (optional, up to 5: PDF, Word, Markdown, text, pictures; 20 MB each)</label><input id="m-files" type="file" multiple accept=".pdf,.docx,.md,.txt,.png,.jpg,.jpeg,.webp">
+        </div>
+        <div style="margin-top:16px"><button class="main" id="m-go" type="submit" disabled>Make my video</button></div>
+        <div class="err" id="m-err"></div><div class="okm" id="m-ok"></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="p-videos" class="page hide">
+    <div class="card"><h1>My videos</h1><div class="mute small" id="v-note"></div><div id="jobs"></div></div>
+  </section>
+
+  <section id="p-plans" class="page hide">
+    <div class="card"><h1>Plans</h1><p class="mute">Every account starts on Free. Premium is coming soon.</p><div class="plans" id="plans"></div></div>
+  </section>
+
+  <section id="p-account" class="page hide">
+    <div class="card"><h1>Account</h1><div id="acc"></div></div>
+    <div class="card"><h2>Change password</h2>
+      <form id="f-pw"><label>Current password</label><input id="pw-old" type="password" autocomplete="current-password">
+      <label>New password (10+ characters)</label><input id="pw-new" type="password" autocomplete="new-password" minlength="10">
+      <div style="margin-top:12px"><button class="main" type="submit">Change it</button></div><div class="err" id="pw-err"></div><div class="okm" id="pw-ok"></div></form></div>
+    <div class="card"><h2>Delete my account</h2><p class="mute small">Deletes your account, your videos and your files. It can't be undone.</p>
+      <form id="f-del"><label>Password</label><input id="del-pw" type="password" autocomplete="current-password">
+      <div style="margin-top:12px"><button class="ghost" type="submit" style="border-color:var(--bad);color:var(--bad)">Delete everything</button></div><div class="err" id="del-err"></div></form></div>
+  </section>
+</main>
+<footer><a href="terms">Terms</a> · <a href="privacy">Privacy</a> · Videos are made by AI: check the facts before you post.</footer>
+
+<script>
+if (!location.pathname.endsWith('/')) location.replace(location.pathname + '/' + location.search + location.hash);
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw Object.assign(new Error(d.error || "something went wrong"), { status: r.status });
+  return d;
+}
+let ME = null, PLANS = null, KIND = null, mode = "login", poll = null;
+
+function planCards(el) {
+  el.innerHTML = PLANS.plans.map((p) => `<div class="card plan ${p.key === "premium" ? "prem" : ""}"><h2>${esc(p.label)}
+    ${p.coming_soon ? '<span class="badge prem">Coming soon</span>' : ""}${ME && ME.plan === p.key ? ' <span class="badge">Your plan</span>' : ""}</h2>
+    <ul>${p.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`).join("");
+}
+
+function setMode(m) {
+  mode = m;
+  $("#t-login").classList.toggle("main", m === "login"); $("#t-signup").classList.toggle("main", m === "signup");
+  $("#a-agree-row").classList.toggle("hide", m !== "signup");
+  $("#a-go").textContent = m === "login" ? "Log in" : "Create my free account";
+  $("#a-pw").autocomplete = m === "login" ? "current-password" : "new-password";
+  $("#a-err").textContent = "";
+}
+$("#t-login").onclick = () => setMode("login"); $("#t-signup").onclick = () => setMode("signup");
+$("#f-auth").onsubmit = async (e) => {
+  e.preventDefault(); $("#a-err").textContent = "";
+  try {
+    await api(mode === "login" ? "api/login" : "api/signup", { email: $("#a-email").value, password: $("#a-pw").value, agree: $("#a-agree").checked });
+    $("#a-pw").value = ""; await boot();
+  } catch (err) { $("#a-err").textContent = err.message; }
+};
+$("#logout").onclick = async () => { await api("api/logout", {}).catch(() => {}); ME = null; boot(); };
+
+function show(p) {
+  document.querySelectorAll(".page").forEach((s) => s.classList.toggle("hide", s.id !== "p-" + p));
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
+  if (p === "videos") loadJobs();
+  if (p === "plans") planCards($("#plans"));
+  if (p === "account") account();
+}
+document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => show(b.dataset.p)));
+
+function header() {
+  $("#planbadge").textContent = ME.plan_label; $("#planbadge").classList.toggle("prem", ME.plan === "premium");
+  $("#left").textContent = `${ME.left} of ${ME.limit} videos left this month` + (ME.open ? "" : " · video making opens soon: you can already queue a video");
+  $("#leftbar").style.width = Math.round(100 * (ME.limit - ME.left) / Math.max(1, ME.limit)) + "%";
+}
+
+function kinds() {
+  $("#kinds").innerHTML = Object.entries(PLANS.kinds).map(([k, v]) => {
+    const locked = !ME.kinds.includes(k);
+    return `<div class="kind ${locked ? "locked" : ""} ${KIND === k ? "on" : ""}" data-k="${k}"><b>${esc(v.name)}</b>
+      <span class="mute small">${esc(v.about)}</span>${locked ? '<div class="lock">Premium</div>' : ""}</div>`;
+  }).join("");
+  document.querySelectorAll(".kind").forEach((el) => (el.onclick = () => {
+    if (el.classList.contains("locked")) { $("#m-err").textContent = "That kind is part of Premium (coming soon)."; return; }
+    KIND = el.dataset.k; $("#m-err").textContent = ""; $("#m-ok").textContent = "";
+    document.querySelectorAll(".kf").forEach((f) => f.classList.toggle("hide", f.id !== "k-" + KIND));
+    $("#m-go").disabled = false; kinds();
+    if (KIND === "news") loadNews();
+  }));
+}
+let NEWS = [];
+async function loadNews() {
+  try { NEWS = (await api("api/news")).topics; } catch (e) { NEWS = []; }
+  $("#m-news").innerHTML = NEWS.length ? NEWS.map((t) => `<option value="${t.i}">${esc(t.title)}</option>`).join("") : "<option value=''>No stories right now: try later</option>";
+  const idea = () => { const t = NEWS.find((x) => String(x.i) === $("#m-news").value); $("#m-newsidea").textContent = t ? t.idea : ""; };
+  $("#m-news").onchange = idea; idea();
+}
+const b64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(file); });
+$("#f-make").onsubmit = async (e) => {
+  e.preventDefault(); $("#m-err").textContent = ""; $("#m-ok").textContent = "";
+  const body = { kind: KIND };
+  if (KIND === "topic") Object.assign(body, { topic: $("#m-topic").value, level: $("#m-level").value, notes: $("#m-tnotes").value });
+  if (KIND === "news") Object.assign(body, { index: Number($("#m-news").value), prompt: $("#m-prompt").value });
+  if (KIND === "podcast") body.url = $("#m-url").value;
+  if (KIND === "project") {
+    const fs = [...$("#m-files").files];
+    if (fs.length > 5) { $("#m-err").textContent = "At most 5 files."; return; }
+    if (fs.some((f) => f.size > 20 * 1024 * 1024)) { $("#m-err").textContent = "Each file must be under 20 MB."; return; }
+    Object.assign(body, { name: $("#m-name").value, notes: $("#m-pnotes").value, links: $("#m-links").value.split(/\s+/).filter(Boolean),
+      files: await Promise.all(fs.map(async (f) => ({ name: f.name, data: await b64(f) }))) });
+  }
+  $("#m-go").disabled = true;
+  try {
+    const d = await api("api/make", body);
+    $("#m-ok").innerHTML = `Queued: “${esc(d.job.title)}”. ` + (d.job.position ? `Number ${d.job.position} in the queue. ` : "") + `Follow it in <a href="#" id="go-v">My videos</a>.`;
+    $("#go-v").onclick = (ev) => { ev.preventDefault(); show("videos"); };
+    ME = await api("api/me"); header();
+  } catch (err) { $("#m-err").textContent = err.message; }
+  $("#m-go").disabled = false;
+};
+
+const STATUS = { queued: "Waiting", running: "Making", done: "Ready", failed: "Failed", cancelled: "Cancelled", expired: "Expired" };
+async function loadJobs() {
+  let d; try { d = await api("api/jobs"); } catch (e) { if (e.status === 401) return boot(); return; }
+  const live = d.jobs.some((j) => j.status === "queued" || j.status === "running");
+  $("#v-note").textContent = live ? "Videos are made one at a time; this page updates by itself. A video takes about 10-20 minutes once it starts." : "";
+  $("#jobs").innerHTML = d.jobs.length ? d.jobs.map((j) => `<div class="job"><div>
+      <b>${esc(j.title)}</b> <span class="st ${j.status}">${STATUS[j.status] || j.status}</span><br>
+      <span class="mute small">${esc(j.kind_name)} · ${new Date(j.created * 1000).toLocaleString()}
+      ${j.position ? ` · number ${j.position} in the queue` : ""}${j.note ? ` · ${esc(j.note)}` : ""}${j.expires ? ` · kept until ${new Date(j.expires * 1000).toLocaleDateString()}` : ""}</span>
+      ${j.error ? `<div class="err small">${esc(j.error)}</div>` : ""}
+      ${j.video ? `<video controls preload="metadata" src="video/${j.id}"></video>` : ""}</div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+      ${j.video ? `<a class="ghost" style="text-decoration:none;padding:7px 12px;border:1px solid var(--line);border-radius:9px;color:var(--text)" href="video/${j.id}?dl=1">Download</a>` : ""}
+      ${j.status === "queued" || j.status === "running" ? `<button class="ghost" data-cancel="${j.id}">Cancel</button>` : `<button class="ghost" data-del="${j.id}">Delete</button>`}</div></div>`).join("")
+    : '<p class="mute">No videos yet. Make your first one in “Make a video”.</p>';
+  document.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => { if (confirm("Cancel this video? Your credit comes back.")) { await api("api/jobs/cancel", { id: +b.dataset.cancel }).catch((e) => alert(e.message)); loadJobs(); ME = await api("api/me"); header(); } }));
+  document.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (confirm("Delete this video?")) { await api("api/jobs/delete", { id: +b.dataset.del }).catch((e) => alert(e.message)); loadJobs(); } }));
+  clearTimeout(poll); if (live && !$("#p-videos").classList.contains("hide")) poll = setTimeout(loadJobs, 8000);
+}
+
+function account() {
+  $("#acc").innerHTML = `<p>Email: <b>${esc(ME.email)}</b></p><p>Plan: <b>${esc(ME.plan_label)}</b> · ${ME.used} of ${ME.limit} videos used this month</p>
+    ${ME.plan === "free" ? '<p class="mute small">Premium (more videos, podcast and project shorts, 1080p without the mark) is coming soon.</p>' : ""}`;
+}
+$("#f-pw").onsubmit = async (e) => {
+  e.preventDefault(); $("#pw-err").textContent = ""; $("#pw-ok").textContent = "";
+  try { await api("api/password", { old: $("#pw-old").value, new: $("#pw-new").value }); $("#pw-ok").textContent = "Changed. Other devices are signed out."; $("#pw-old").value = $("#pw-new").value = ""; }
+  catch (err) { $("#pw-err").textContent = err.message; }
+};
+$("#f-del").onsubmit = async (e) => {
+  e.preventDefault(); $("#del-err").textContent = "";
+  if (!confirm("Delete your account, all your videos and files? This can't be undone.")) return;
+  try { await api("api/account/delete", { password: $("#del-pw").value }); ME = null; boot(); }
+  catch (err) { $("#del-err").textContent = err.message; }
+};
+
+async function boot() {
+  PLANS = PLANS || (await api("api/plans"));
+  try { ME = await api("api/me"); } catch (e) { ME = null; }
+  const inn = !!ME;
+  $("#auth").classList.toggle("hide", inn); $("#nav").classList.toggle("hide", !inn);
+  $("#logout").classList.toggle("hide", !inn); $("#planbadge").classList.toggle("hide", !inn);
+  document.querySelectorAll(".page").forEach((s) => s.classList.add("hide"));
+  if (!inn) { setMode(PLANS.signups_open ? "signup" : "login"); if (!PLANS.signups_open) $("#t-signup").disabled = true; planCards($("#plans-public")); return; }
+  header(); kinds(); show("make");
+}
+boot();
+</script>
+</body>
+</html>

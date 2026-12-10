@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from pipeline.schemas.common import Strict
 from pipeline.schemas.theme import Theme, Transition
@@ -69,6 +70,9 @@ class Script(Strict):
     visual_beats: list[VisualBeat] = []
     caption: str
     hashtags: list[str]
+    # OWNER 2026-12-09 (a word said wrong, e.g. "He" for "You"): a re-take of the same words = another voice seed for
+    # this short (`video_edit.prepare_remake(retake=True)` adds 1). Not in the schema the LLM sees.
+    voice_seed: SkipJsonSchema[int] = 0
 
 
 class ScriptsLLMOutput(Strict):

@@ -119,7 +119,7 @@ def write_review(run_dir: Path, config: Config) -> Path | None:
         if not sc or not sh:
             continue
         m = sh.moment
-        lint = lint_script(sc, config, sh.context_text)
+        lint = lint_script(sc, config, sh.context_text, sel.source.url.startswith("project:"))
         text = spoken_text(sc)
         wc = len(words(text))
         wpm = wc / (r.duration_s / 60) if r.duration_s else 0

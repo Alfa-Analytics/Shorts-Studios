@@ -3,7 +3,13 @@
 One YouTube interview in, 9:16 MP4 shorts out. Native Windows (no WSL), Python 3.12 (python.org, signed) via uv,
 Node 22 for HyperFrames. Claude (headless `claude -p`) is the default LLM. Owner 2026-11-24: the app's Models tab can give
 each part (analyze, script, design, drawing, picture, photo: `llm.<part>_engine`) an LM Studio model (`local:<id>`, via
-`runs_app/app_settings.json`); the pipeline never loads or unloads LM Studio models, a job refuses to start if one is not loaded.
+`runs_app/app_settings.json`). OWNER 2026-12-07 ("add qwen4 ... that should turn it on"; "when qwen is using don't use qwen
+image ... don't run them at the same time"): a picked LM Studio model is LOADED when a call needs it (`pipeline/lmturn.py`,
+`lms load -c llm.local.context_length --ttl`), and it never shares the GPUs with a GPU worker: `gpu.run_worker` /
+`require_vram` wait until no local call runs and the last ended `idle_grace_s` ago, then unload the models THE APP loaded
+(never one the owner loaded by hand); a call waits while a worker runs. State shared across processes in
+`runs_app/lmstudio_turn.json`; the process unloads its models at exit. qwen/qwen4-35b-a3b: loads in ~30 s, ~12 GB on each
+card at 64K (tested 2026-12-07). `llm.local.auto_load: false` = the old rule (owner loads it by hand). Tests: `tests/test_models.py`.
 
 ## Stage contract
 
@@ -24,7 +30,7 @@ Nine stages in `pipeline/stages/`, registered in `pipeline/stages/__init__.py`. 
 | 03 | analyze | transcript.json → analysis.json | ONE Claude call: moments + picks; quotes verified against the transcript |
 | 04 | select | analysis.json → selection.json | validates picks, fills gaps by score |
 | 05 | script | selection.json → scripts.json (+ themes/) | ONE Claude call: scripts, metaphor, scenes, themes; lint + repair |
-| 06 | voice | scripts.json → assets.json | Qwen3-TTS "Aiden" in `workers/qwen_tts` via `pipeline/tts.py` (GPU 1), ffmpeg master, faster-whisper + wav2vec2 word timings |
+| 06 | voice | scripts.json → assets.json | Qwen3-TTS "Aiden" in `workers/qwen_tts` via `pipeline/tts.py` (GPU 1), ffmpeg master, faster-whisper + wav2vec2 word timings; `voice.say_as` (OWNER 2026-12-08) = how the voice SAYS a word (n8n → "N eight N", Fivetran → "Five-tran"), and $50K is said "50 thousand dollars" (`tts.spoken_form`); captions keep the script's spelling; OWNER 2026-12-09 "check the voice if it's pronouncing things right": `pipeline/pronounce.py` compares every script word with the raw letters wav2vec2 hears (asr.json `ctc`, no dictionary): a piece with a word said wrong is spoken again (RETRY_SEEDS), one still wrong -> assets `said_wrong` + "Voice check, please listen to" on the video in Videos |
 | 07 | compose | assets.json → compose.json | one HyperFrames project per short in `runs/<id>/compose/<sid>/`; studio: S1-S4 |
 | 08 | render | compose.json → render.json | `hyperframes render`, ffprobe checks, contact sheet; studio: S5 review loop |
 | 09 | publish | render.json → out/manifest.json | README.md + .srt per short; nothing is uploaded |
@@ -66,6 +72,17 @@ No GNU make on this PC: `.\make.ps1 <target>` mirrors the Makefile.
   chroma-key cut-outs + CLIP, NO torchvision: Smart App Control blocks torchvision's _C.pyd since 2026-11-13) are separate uv projects run as subprocesses with `CUDA_VISIBLE_DEVICES` (`pipeline/gpu.py`). They pin
   incompatible torch/numpy, so never merge them into the main env.
 - **Secrets:** `.env` (HF_TOKEN, optional CLAUDE_CODE_OAUTH_TOKEN / PEXELS_API_KEY). Never print or commit it.
+- **No page numbers, title strip or progress bar in ANY video (OWNER 2026-12-07, "I don't want the pagination titles"):**
+  house `look.chrome` header (title + "03 / 09" counter) and progress are retired: `house.RETIRED_CHROME` makes
+  `structure()` render them as none (old plans too, on any re-render or edit); the design prompts only offer none or
+  frame. Already-finished videos keep theirs until they are re-rendered.
+- **Keep or Discard before a video is final (OWNER 2026-12-07, "after the video is made it should ask us before saving it
+  as a finalized product"):** an app job (make, re-make, edit, re-colour) copies the video to Downloads\Shorts only and
+  records it in `runs_app/pending_final.json` (`app.deliver(ask=True)` / `hold`); the player shows "Not saved yet" with
+  Keep -> its Desktop folder (`keep_video`; from there the gallery review + calendar pick it up; a LinkedIn short's
+  auto-calendar, if switched on, runs only now) or Discard (`discard_video`: the Downloads copy is deleted, the run's
+  files stay). `POST /api/final/keep|discard` (behind `publish.allowed`). The supervisor's own edits (`vedit`) still
+  replace the Desktop file directly.
 
 ## The studio (`video.template: studio`, the default)
 
@@ -113,6 +130,304 @@ no theme); stage 07 runs S1-S4 per short (`pipeline/studio_run.py`), stage 08 re
 - Standalone commands (debugging one short): `python -m pipeline studio --video <id> --short s01` (S1+S2),
   `python -m pipeline studio-render --video <id> --short s01 [--scenes 3] [--placeholders]` (S3+S4+render).
 - Phase E (style LoRA) needs 20-40 images the owner has rights to; Phase G (Wan 2.2 / Blender) needs the owner's OK.
+
+## LinkedIn project shorts (owner 2026-11-30)
+
+The app's "LinkedIn projects" tab makes a short from the owner's documents about ONE project (PDF via pypdf, Word,
+Markdown/text/code, HTML, links: a GitHub repo reads its README; PNG/JPG/WEBP pictures the owner uploads separately
+are shown as they are). OWNER 2026-11-30: pictures INSIDE PDFs are never used; every tool, flow step and build step is
+illustrated by its own simple drawing instead (PROJECT_NOTE "ILLUSTRATE EVERYTHING", soft check in plan_problems).
+`pipeline/project.py`: a project is a run in `runs_app/pj<9 hex>` (11 chars, so every app route that takes a video id
+works) with `project.json` (name, perspective we|neutral, audience, links), `sources/` and request.json mode `project`.
+Stages branch on it: 01 reads the sources into document.json, 02 makes a "document" transcript (one segment per
+paragraph, start = its number, so stage 03's quote check catches invented lines), 03 uses `prompts/project_brief.md`,
+05 `prompts/project_script.md` (hook, what it is, how it works, 3-5 steps, result; `caption` = the LinkedIn post) with
+`lint_script(project=True)`: no originality limit, but every spoken number must be in the documents. 07 skips the
+guest photo and offers the owner's pictures as art `shot1..6`, and builds a 4:5 copy (`house/<sid>/project_4x5`,
+`house._FRAME` "4x5": the 9:16 layout scaled by a `.fit` box onto the 4:5 content box). OWNER 2026-11-30: ONE video per
+project, 4:5 only: 08 renders the 4:5 project as `out/<sid>.mp4` (1080x1350; the 9:16 project is built but not rendered).
+OWNER 2026-11-30: a LinkedIn short is a BUILD WALKTHROUGH, structured and designed differently from the podcast shorts:
+script = what we built, the stack (tool + its job), how one item runs through it, "Step one/two..." build steps, result;
+design = `house.PROJECT_NOTE` + project-only devices `stack` (tool cards), `build` (numbered step card "Step 2": OWNER
+2026-12-07 no "/ 5" and no progress bars; tool chip, optional screenshot) and `flow` (an item travelling through the tools); podcast chart devices
+(`house.PODCAST_DEVICES`: gauge, big-number, bars, compare, quote ...) are refused for projects and the project devices
+for podcasts (`plan_problems(project=)`). 09 writes `out/<sid>.linkedin.txt` (shown in the app, never copied out); the app copies ONLY the one video to `Desktop\LinkedIn Project Shorts` (`app.PROJECTS_DIR`, not Finalized Shorts). Explainer cards only. Facts only from the owner's files (no web search).
+
+## Educational doodle shorts (owner 2026-12-04)
+
+The app's "Explain a topic" tab makes a short that TEACHES one tech / AI / data topic with hand-drawn doodles that draw
+themselves while the voice explains. It is a project run (`pipeline/project.py`) with `project.json` `kind: "lesson"`,
+`level` beginner|intermediate|advanced, `pictures: "mixed"` (OWNER 2026-12-04: Qwen-Image draws the big pictures in doodle
+style on GPU 1 from Claude's briefs; Claude draws the icons/diagrams as self-drawing SVG). Stage 01
+first asks Claude for teaching notes (`prompts/lesson_notes.md`: definition, analogy, how it works in steps, a worked
+example, misconception, limits, takeaway; no statistics or dates from memory; cached in `lesson_notes.json` by its
+inputs) and reads them as the documents ("Lesson notes"), plus any file/link/text the owner adds (which wins). 03/05
+use `lesson_brief.md` / `lesson_script.md` (hook, what it is, analogy, "First/Then/Finally" steps, example, mistake,
+takeaway; `lint_script(project=True)`: every spoken number must be in the notes). The owner approves the script first.
+07: `house.LESSON_NOTE`, `art_style` forced to doodle, explainer format only, no 4:5; `plan_problems(lesson=True)` bans
+photo/quote/build/map/gauge/timeline/blocks, allows stack/flow, wants a doodle on every hero/annotate/zoom/flow/stack
+item. OWNER 2026-12-04 ("the doodling was not consistent"): a lesson's look has `lesson: true`, so outlines draw first
+and fills fade in under them, finished within 1.3 s (`reveal`, `Ctx.span`); items pop in whole (no grey placeholder
+boxes); a picture an earlier scene drew is shown again, never redrawn (`Ctx.art_in`); the zoom pushes 1.6x. Qwen draws
+in `LESSON_DRAW_STYLE` with `LESSON_BRIEF_RULE` (no hatching or grey shading, the accent on ONE small part), its
+pictures appear with a soft marker sweep, and `snap.drop_specks` removes loose specks and edge lines. "Rewrite with my notes" re-runs from 01 (the notes are rewritten). The video goes to `Desktop\Educational Shorts`
+(`app.LESSONS_DIR`); the Calendar kind is "lesson" (`social.kind_of`, defaults `social.defaults.lesson`: OWNER
+2026-12-04 LinkedIn, YouTube, X). Tests: `tests/test_lesson.py`.
+
+## Content calendar (owner 2026-12-02)
+
+**NAME (OWNER 2026-12-09, "love alfa studio, so the content calendar should be named that"): the content calendar is called ALFA STUDIO** in everything the owner sees: Desktop shortcut "Alfa Studio" (`.\make.ps1 calendar-shortcut`, was "Content Calendar"), the start page, the browser tab / window title (`postiz_nav.js` `brand()` turns "Postiz X" into "Alfa Studio · X", Postiz code untouched), messages ("Alfa Studio > Videos") and the inbound API's name. Public URL too (OWNER 2026-12-09, "even on the public url it should be called the same"): nginx `sub_filter` (`C:\postiz\make_nginx_autologin.py`, then `docker compose exec postiz nginx -s reload`) puts it in Postiz's own <title>, the gallery page is "Videos · Alfa Studio", the public /studio/ page "Make videos · Alfa Studio" (`gallery.studio_page`). Shorts Studio's own window keeps its name. Code names (calendar_app, social, Postiz) stay.
+
+
+**OWNER 2026-12-07: Shorts Studio's tab bar is Make a short, LinkedIn projects, Explain a topic, Edit a short, Colours,
+Models, Reddit** (Reddit is also in Postiz's left menu). Calendar, Content, Timeline and Today are not tabs any more:
+Content / Timeline / Today live in Postiz's left menu (the same sections, `/?embed=<name>`); the Calendar tab was dropped (approval adds drafts; Content >
++ Add content adds posts; the Agent model picker is on Postiz's Agent page; the LinkedIn auto-add switch stays OFF).
+Where this file says "the app's X tab" for those four, read "Postiz > X" (`?tab=calendar` still opens the old screen).
+**OWNER 2026-12-07 ("combine it with the content calendar ... make it one simple thing"): the content calendar is the ONE
+place.** Postiz's left menu (after its own Calendar, Agent, Analytics, Media) = **Make videos** (ALL of Shorts Studio:
+`/?embed=studio`, its tabs + job + player with Keep / Discard) -> **Videos** (approve; approved -> calendar drafts) ->
+**Timeline** -> **Today** -> **Content** -> **Reddit** (`postiz_nav.js` ALL order). Timeline, Today, Content and Reddit are THIS PC only; Make videos and Videos are on every device (see the
+/studio/ pass-through below)
+(127.0.0.1:8765). Opening an item again posts "ss-refresh" to its frame (gallery.html / app_ui.html reload their list),
+so a video kept in Make videos shows in Videos at once. Shorts Studio's own window still works the same.
+
+The app's "Calendar" tab puts finished shorts into the owner's self-hosted **Postiz** (Docker, `C:\postiz`, pinned
+v2.26.0, UI http://localhost:4007) as **drafts only, never published**: one lane per platform (Instagram, Facebook,
+LinkedIn, X, Reddit) = a placeholder channel in its own Postiz "customer" (`C:\postiz\calendar_lanes.sql`).
+`pipeline/social.py`: one Claude call (`prompts/social_posts.md`, `text_problems` + one repair, cached in
+`runs_app/<id>/social/<sid>.texts.json`) writes each platform's text; a project keeps its own LinkedIn post. Times =
+next free best slot for a US audience (`config social.slots`, US Eastern via the fixed DST rule: no tzdata on this
+Python), shown in ET and the owner's time. `send()` uploads the mp4 once and creates `type: "draft"` posts through
+the Postiz public API (`POSTIZ_API_KEY` in `.env`); `social/<sid>.json` stops a platform being added twice. Defaults:
+podcast shorts -> Instagram, Facebook, X, Reddit; project shorts -> LinkedIn, Reddit (OWNER 2026-12-08); lessons -> LinkedIn, YouTube, X (YouTube
+lane: settings title/type public/tags from the description's hashtags; texts `youtube_title` + `youtube`). Never copy
+Postiz code here (AGPL). OWNER 2026-12-04: **supervisor approval + posting timeline** (`pipeline/approvals.py`): the
+videos in `Desktop\Finalized Shorts` (podcast) and `Desktop\Educational Shorts` (lesson) are the items (one per file,
+linked to their short by "(<run id>)" in the name or else by title; verdicts + posted marks in `runs_app/approvals.json`).
+The supervisor uses `/review` (`pipeline/review_board.html`, this PC only; Desktop "Review Shorts" =
+`.\make.ps1 review-shortcut` -> `python -m pipeline review-app`): under review / approve / needs changes / reject (a
+comment is needed for needs changes and reject). OWNER 2026-12-08 ("an option for under review, so the videos are under
+review first"): every new video starts **Under review** (`approvals.UNDER_REVIEW` = status key "waiting"); the supervisor
+can also move one back there; an edit/remake job that finishes (`app._finish_vedit`) puts a "Needs changes" / "Rejected"
+video into its own category **Fixed, check again** (OWNER 2026-12-08, status key `approvals.FIXED` = "fixed") with
+"Fixed: <what>" (`approvals.reopen`; fixed again before the supervisor looked = another note; an approved one stays approved). ONLY an approved video goes into the calendar (`approvals.add_to_calendar`: Claude texts, this file
+uploaded once, a draft per default platform at its next slot; a platform the short is already on is skipped); taking
+the approval back deletes its drafts except ones marked posted. The app's "Timeline" tab (also Postiz's left menu >
+Timeline, `/?embed=timeline`) shows every video by day with its verdict, planned ET + own time per platform and a
+Posted / Not posted dropdown + date (`/api/timeline/posted`). Podcast and lesson shorts are NOT added when their job
+finishes; LinkedIn project shorts neither unless the Calendar tab switch (app_settings "auto_calendar", default OFF since
+2026-12-04) is turned on (`app.to_calendar`): they are approved in the gallery like the rest.
+Edits and re-colours are not re-sent. OWNER 2026-12-02: the app's
+"Content" tab (`social.content`, GET `/api/content?platform=`) lists every post of one platform from Postiz (60 days back,
+240 ahead): full caption, video/pictures, ET + own time, state, where it came from, Reddit title/subreddits, LinkedIn
+carousel title, copy buttons. OWNER 2026-12-02: a "what" dropdown filters by kind of content (`social.CONTENT_TYPES`, `content_type`; LinkedIn = carousels, project portfolio shorts, picture posts) and "+ Add content" (`social.add_content`, POST `/api/content/add`, checked by `type_problems`) adds ONE draft from a Shorts Studio short (`send`), an upload from the PC, or Postiz's Media library (`media_library`, GET `/api/content/media`, pages start at 1). Media + settings come from Postiz's INTERNAL `GET /api/posts/<id>` (`Postiz.detail`: the
+public API leaves them out; works because nginx.autologin signs local requests in). OWNER 2026-12-02: the same screen
+is in Postiz's own LEFT MENU as "Content": `C:\postiz\make_nginx_autologin.py` also makes nginx (sub_filter, gzip off
+for the frontend only) add `<script src="http://127.0.0.1:8765/postiz-nav.js">` to Postiz pages; `pipeline/postiz_nav.js`
+clones the Media menu item and lays `/?embed=content` (app_ui embed mode) over Postiz's main panel. Postiz code untouched.
+On Postiz's Agent page the same script puts `/agent-picker` (`pipeline/agent_picker.html`, a framed "Model" dropdown +
+status, same `/api/calendar/agent` setting as the Calendar tab) next to the "Agent" title.
+Python calls Postiz at 127.0.0.1 (`social.client`): "localhost" costs ~2 s per call on this PC (IPv6 first). "New post" in the same tab (`social.upload_media` / `compose` / `compose_problems`, `/api/calendar/media` + `/compose`):
+the owner's own MP4 or pictures (no PDFs: Postiz refuses them; a LinkedIn document carousel = 2+ pictures +
+`carousel_name` title), one caption with per-platform edits, everything checked before any draft is added, logged in
+`runs_app/calendar_posts.jsonl`. Postiz's **Agent** runs on the local Qwen 3.8 (OWNER 2026-12-02): Postiz has
+`OPENAI_BASE_URL=http://host.docker.internal:8765/qwen-gate/v1`, and `pipeline/qwen_gate.py` (routes `/qwen-gate/v1/*`
+in the app server) forwards to LM Studio only when `social.agent_model` is loaded or both GPUs have
+`social.agent_vram_gb` free VRAM + `agent_ram_gb` free RAM and no Shorts Studio job runs (then LM Studio loads it just in
+time: the ONE exception to "never load LM Studio models", asked for by the owner); otherwise the Agent replies what is
+busy. It adds a draft-only rule, swaps the model id, turns thinking off. OWNER 2026-12-02: the Agent's model is
+selectable: `social.agent_engine` qwen | claude[:sonnet] | codex[:<model>] (Calendar tab dropdown, or an Agent message
+starting with @claude / @sonnet / @codex / @qwen; saved in app_settings.json). Claude/Codex go through
+`pipeline/agent_llm.py`: the OpenAI request (instructions, tools, conversation) becomes ONE `llm.complete()` call
+(`prompts/agent_turn.md`, schema AgentTurn = say + calls), answered back as OpenAI text + function calls (SSE with
+keep-alives); no GPU check for them. Last request: `runs_app/agent_gate/last_request.json`. The draft rule also says it
+can't watch videos, so it asks what the media shows before writing a caption. OWNER 2026-12-03: the Content Calendar has its OWN inbound API so other apps can send content in (drafts only): `pipeline/calendar_api.py`, routes `/calendar/v1/*` in the app server (from Docker: host.docker.internal:8765), key `CALENDAR_API_KEY` in .env (Bearer or X-Api-Key; GET /calendar/v1 = the endpoint list, open). Endpoints: platforms, posts, shorts, media, linkedin/post, linkedin/carousel (ONE PDF -> a picture per page via `pipeline/pdf_pages.ps1`, Windows' own PDF engine, or 2+ pictures), linkedin/project-short, and the general POST /posts. `ref` = the sender's id (same ref -> 409, `runs_app/calendar_inbox.json`); `source` shows as "Sent by <source>". The owner dropped the Notion pull (2026-12-03): a sender pushes to these endpoints instead. No background scheduler: that is Phase 2, not started. Desktop app "Content Calendar" (`.\make.ps1 calendar-shortcut`,
+`python -m pipeline calendar-app`, `pipeline/calendar_app.py`): Postiz in its own Edge --app window (profile
+`C:\postiz\edge-profile`); starts Docker Desktop + `docker compose up -d` first when Postiz is down, never stops them.
+
+## Shorts gallery on the tailnet (owner 2026-12-04)
+
+`pipeline/gallery.py` + `gallery.html`: a READ-ONLY web page of the videos in `Desktop\Educational Shorts`,
+`Desktop\LinkedIn Project Shorts` and `Desktop\Finalized Shorts` (one tab each, newest first, search, player, download,
+copy link, copy post text = linkedin.txt or the script's caption + hashtags). Its own server on 127.0.0.1:8766, started
+by `app.serve` (so it runs whenever the app server runs), published tailnet-only with
+`tailscale serve --bg --https=5443 http://127.0.0.1:8766` -> https://alfa.tail3294ae.ts.net:5443/ (like Plane on :9443).
+Never expose the app server (8765) itself: it has job controls, the calendar API and the Qwen gate. OWNER 2026-12-04:
+the supervisor APPROVES on this site (Approve / Needs changes / Reject + comment, name typed or the Tailscale login):
+`POST /api/review` and `/api/review/calendar` (JSON only, the only writes) -> `approvals.review` + `after_review`, so an
+approved video goes into the content calendar as drafts and a verdict taken back removes them. LinkedIn project shorts
+are reviewed too (`approvals.FOLDERS` linkedin) and the "add every new LinkedIn short" switch is now OFF by default:
+only approved videos reach the calendar. OWNER 2026-12-04: the supervisor can EDIT each platform's caption (and the
+YouTube / Reddit title) there: `GET /api/captions`, `POST /api/caption` -> `approvals.set_caption`: saved into the
+short's texts (`social.save_texts`, used by a later approval) and, when that platform already has a draft, the draft
+is replaced at the same time (new draft first, then the old one deleted: Postiz's public API has no edit); a platform
+marked as posted is never changed; edits are logged in the record's `caption_edits`. Otherwise GET/HEAD only;
+files are found by exact name in their folder; videos stream with HTTP ranges; thumbnails + durations are cached in
+`runs_app/gallery/` (made at start by `warm`). OWNER 2026-12-07 ("the videos load very slowly"): Tailscale Funnel
+carries only ~0.2-0.5 MB/s (this PC uploads ~15 MB/s) and a 1080x1920 short needs ~0.5 MB/s, so the player streams a
+LIGHT COPY (`gallery.make_preview`: 540 px wide, x264 crf 26 maxrate 1.2 Mbit/s, faststart, ~2 MB/min, made once per
+file version in `runs_app/gallery/web/` by one low-priority background worker, `preview_later`); `/api/videos` says
+`web: true` and the page then asks `/video/...?w=1` (so a stream never switches files halfway); Download is always the
+original. Thumbnails are lazy `<img>` with a year-long cache (the URL carries the version), `/api/videos` is gzipped. Putting a video in a folder posts it; removing it takes it down.
+Tests: `tests/test_gallery.py`.
+
+**PUBLIC, FULLY OPEN (OWNER 2026-12-05, "accessible for everyone, even people who don't have tailscale"; told the
+risks: anyone who finds the address has owner access to the calendar, the review/editing and the Agent; declined a
+private link and any login):** `tailscale funnel --bg --https=443 http://127.0.0.1:4007` -> https://alfa.tail3294ae.ts.net
+(Postiz; compose URLs point here, backup `docker-compose.yaml.bak-2026-12-05`; OWNER 2026-12-07: old :4443 links are
+forwarded, tailnet only: `tailscale serve --bg --https=4443 http://127.0.0.1:8766/old-calendar` -> `gallery.OLD_CALENDAR`
+302s to the same path on `social.postiz_web_url`, the browser keeps the #part) and
+`tailscale funnel --bg --https=10000 http://127.0.0.1:8766` -> https://alfa.tail3294ae.ts.net:10000 (the gallery = Videos;
+nginx NAV points here). Funnel ports are only 443, 8443, 10000. A funnel request carries `Tailscale-Funnel-Request`: the
+gallery never treats it as this PC. **CLOSED to the public 2026-12-09 (customers now have their own site, see "Customer site" below): the gallery answers 403 to a Funnel request for `/studio/*` and the Make videos menu item is this PC only again; inside the tailnet the pass-through still works.** **Make videos for everyone (OWNER 2026-12-07, "Everyone with the link"; told: anyone who
+finds the link can make videos on this PC, spending Claude usage + GPU time and filling the disk; no login):** the gallery
+passes `/studio/*` through to the app server (`gallery._studio`, `STUDIO_GET` / `STUDIO_POST` / `STUDIO_BOTH` allowlist =
+only the Make videos tabs: make, projects, lessons, edit, colours, models, Reddit + news, Keep / Discard), rewrites the
+page's root links to /studio/ (`studio_page`), refuses POSTs whose Origin is another site, and forwards as the app's own
+page so `publish.allowed` passes. NEVER add Today (`/api/today/*`), `/calendar/v1`, `/qwen-gate`, Timeline / Review /
+Content / calendar switches to that allowlist. `postiz_nav.js` studio item: `everywhere`, 127.0.0.1:8765 on this PC, else
+`<gallery>/studio/?embed=studio`. Tests: `tests/test_gallery.py`. Still NEVER publish the app server (8765) itself, :5443 stays tailnet only, the calendar
+inbound API keeps its key. Postiz stores each upload's FULL address at upload time: OWNER 2026-12-07 ("it isn't loading
+the pictures") the 17 media / 38 posts saved as http://localhost:4007/uploads/... before the move were rewritten in Postiz's
+DB to the public address (old values in `C:\postiz\backups\*_before_2026-12-07.csv`); if postiz_web_url ever changes,
+rewrite `"Media".path` and `"Post".image` the same way. To close it again: `tailscale funnel --https=443 off` and `--https=10000 off`. **After a restart (OWNER 2026-12-10, "accessible to all even when the system reboots"):** scheduled task "Alfa Studio startup" (`scripts/install_startup_task.ps1`, at sign-in + 30 s, no admin) runs `scripts/start_at_logon.ps1`: starts Docker Desktop if needed (3 tries; on 2026-12-10 Windows skipped it after a restart and the link answered 502), waits for Postiz on 4007 (`docker compose up -d` if not), starts the app server if 8765 is down, puts back a missing Funnel link, logs to `runs_app/startup.log`. The customer site waits for Postgres by itself (`customer_app._start_when_ready`). Nothing runs until someone signs in: auto sign-in = the owner's Sysinternals Autologon (Downloads\Autologon).
+**Postiz on the tailnet (owner 2026-12-04, "no login, like now"; superseded by the public setup above):**
+MAIN_URL / FRONTEND_URL / NEXT_PUBLIC_BACKEND_URL in `C:\postiz\docker-compose.yaml`; `config social.postiz_web_url` is what the app shows and the Calendar window
+opens (`social.web_url`); Python still calls Postiz at 127.0.0.1 (`postiz_url`). OWNER 2026-12-04: Postiz's left menu has
+**Videos** (first of the Shorts Studio items) = this gallery embedded (`?embed=1`, dark, no site title), so the supervisor
+approves / edits captions inside the content calendar. nginx injects the menu script from the GALLERY's tailnet address
+(`make_nginx_autologin.py` NAV = https://alfa.tail3294ae.ts.net:10000/postiz-nav.js, served by `gallery.py`), so it loads on
+every tailnet device; the gallery prefixes `window.__ssLocal = true` only when the browser is this PC (X-Forwarded-For from
+tailscale serve is one of this PC's own IPs), and only then are Content, Timeline and the Agent picker (127.0.0.1:8765)
+added. OWNER 2026-12-04 ("remove the ui we made for separate video approval, now that it is in the content calendar"):
+the gallery is no longer a site of its own: `/` without `?embed=1` forwards to Postiz `/launches#videos` (an old
+`#v=<section>/<file>` link becomes `#videos=<section>/<file>` and opens that video); "Copy link" gives that Postiz link.
+The gallery server and tailscale :5443 stay (they serve Videos).
+**Supervisor video editing (OWNER 2026-12-04, "edit the videos himself, inside the content calendar"):** Videos > a video
+> the three-dot button on the player (OWNER 2026-12-05) or "Edit video" (`pipeline/video_edit.py`, gallery `/api/edit*`, prompt `prompts/video_edit.md`, schema `EditSuggestion`).
+House (motion-explainer) shorts only. Tabs: Describe changes (Claude turns the words into edits and fills the editor;
+nothing is saved until Save), Text (every scene's on-screen fields + caption display fixes), Cut (trim start/end,
+remove scenes; ffmpeg after the render), Colours (palette), Pictures (new description -> Claude redraws it in the
+short's art style; full-screen `tall` paintings can't), Voice (new spoken words, or `again: true` = the same words spoken again after a `voice.say_as` fix, `retake: true` = a NEW take of the voice (OWNER 2026-12-09, a word said wrong at random: the script's hidden `voice_seed` +1, stage 06 adds it to every seed) -> `prepare_remake`: script saved, the
+look pinned in design_choice.json, scene edits dropped, stages 06-09 for that short). Edits live in
+`house/<sid>/overrides.json` (`texts`, `captions`, `cut`, `art_desc`, `look.palette`; `house.apply_text_edits`, the keep
+path redraws `art_desc`); the first edit backs up the video + design + pictures + voice + script in
+`house/<sid>/edit_backup/` ("Back to original" restores all). Render = `python -m pipeline video-edit` (keep design, no
+GPU, ~1 min) as app job kind `vedit` (remake: `vremake`), one job at a time with the owner's jobs (`Studio.busy`); the
+result REPLACES the file in its Desktop folder (same name: review + calendar records stay) and `approvals.swap_video`
+puts it into every not-posted calendar draft (owner chose "swap the video"). History: approvals.json `video_edits`.
+Tests: `tests/test_video_edit.py`. Change the menu: edit `pipeline/postiz_nav.js` (no Postiz restart needed; nginx only on a NAV change).
+
+## Today tab: posting by hand (owner 2026-12-07, by hand since 2026-12-09)
+
+"Today" (app tab + Postiz left menu, THIS PC ONLY like Content/Timeline) = `pipeline/publish.py`: approved videos ONLY
+whose calendar time is today, plus late ones and tomorrow's, one row per platform, with the caption, "Copy caption &
+open <platform>", "Download video", "Mark posted on <platform>" (+ "Undo, not posted" under Posted today), and on every
+row the video's posting status per platform ("LinkedIn ✓ posted", "YouTube not yet"). The posted mark is the Timeline's
+(`/api/timeline/posted` -> `approvals.set_posted`): a platform marked posted leaves the list, so nothing is posted twice.
+**OWNER 2026-12-09 ("remove the automated posting, I will post them myself"): NOTHING in the app posts by itself.** The
+Playwright / Chrome poster and the YouTube Data API upload were removed from the app (no Publish / Test / Sign in /
+Connect YouTube buttons, no `/api/today/*` POST routes, no `social.publish_auto` / `youtube_privacy` / `facebook_page` /
+`youtube_category`); the old connector (publish.py, youtube.py, its tests, app_ui.html before) is archived, unused, in
+`C:/posting-automation/removed-from-app-2026-12-09/`. `C:/posting-automation` itself (with `data/chrome-profile` = the
+owner's saved sign-ins) stays as it is: never copy, share or delete it. Why (told to the owner): driving YouTube /
+Reddit with Playwright breaks their terms and risks the account, Playwright's Chrome ran with --no-sandbox, and
+r/dataengineering takes text posts only and bans AI-made content. Do not bring auto-posting back unless the owner asks.
+**The ONE exception, YouTube through its official API (OWNER 2026-12-09, set up a Google Cloud OAuth client of type
+"Web application": its Authorized redirect URI must be exactly `http://127.0.0.1:8790/` = `youtube.REDIRECT`):** `pipeline/youtube.py` (YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET in .env,
+refresh token in `runs_app/youtube/token.json`, never printed). YouTube rows in Today get "Post on YouTube" (confirm
+first) -> `POST /api/today/youtube` -> `publish.post_youtube`: approved + not posted only, title/description from the
+short's YouTube texts, tags from its hashtags, one upload at a time, then marked posted with its link (`how: api`).
+"Connect YouTube" = `POST /api/today/youtube/connect`. Both behind `publish.allowed`. The project is unverified, so
+YouTube keeps uploads PRIVATE until Google's audit: the owner switches them to Public in YouTube Studio. OWNER 2026-12-10 ("add post on youtube for every approved video"): Today also has a "Not on YouTube yet" section (`publish.today` `not_on_youtube`) = EVERY approved video not posted on YouTube, whatever its kind's platforms; a video without YouTube texts uploads with its title + its LinkedIn (else Facebook, Instagram, X, Reddit) text (`publish.youtube_texts`, 100 / 5000 characters, no angle brackets), and a platform posted outside the kind's defaults is listed in its status (`approvals._view`).
+**Facebook, one click (OWNER 2026-12-10, "just a button which I click and the posting happens ... for yt and facebook (using the playwright)) i will add the linkedin videos myself"; no bulk, no schedule):** "Post on Facebook" (Facebook rows + the "Not on YouTube or Facebook yet" section, every approved video not posted there) -> `POST /api/today/facebook` -> `publish.post_facebook`: ONE video per click (`_FB_LOCK`), `node pipeline/fb_post.cjs` = Chrome with the owner's saved sign-in (`C:/posting-automation/data/chrome-profile`, used in place, sandbox ON) posts it to the owner's PROFILE as a Reel with the AI label (owner's choice) and the Facebook caption (else another platform's text, `facebook_text`), then marks it posted (`how: browser`). Once Post was clicked it counts as posted even if the link step fails (never twice). Against Meta's terms: the owner chose it knowing the risk. **Reddit, the same way (OWNER 2026-12-10, "add a button for reddit as well same as facebook"):** "Post on Reddit" -> the owner types ONE subreddit (suggestions = the short's `subreddits`; `profile` = their own u/ profile) and confirms -> `POST /api/today/reddit` -> `publish.post_reddit` -> `node pipeline/reddit_post.cjs` (same Chrome profile, so one Facebook/Reddit post at a time): video post with the short's Reddit title (`captions()["reddit"]` when Reddit isn't the kind's platform); it STOPS with nothing posted when the community's rules mention AI-made content (r/dataengineering says "No AI"), it needs a flair or takes no videos; `check: true` = everything but the Post click. **X, the same way (OWNER 2026-12-10, "can we have a button for twitter/ as well"):** "Post on X" -> `POST /api/today/x` -> `publish.post_x` -> `node pipeline/x_post.cjs` (same Chrome profile, one browser post at a time): the short's X text (`captions()["x"]` when X isn't the kind's platform, else its title; <= 280 characters); refuses videos over 2:20 (`X_MAX_S`); not marked when X says right after Post that it failed. LinkedIn and the rest stay by hand. Tests: `tests/test_publish.py`.
+
+**Analytics (OWNER 2026-12-10, "fetches the analytics and show it in the analytics tab"):** Postiz's own Analytics is empty (placeholder channels), so `postiz_nav.js` lays gallery `/analytics` (`pipeline/analytics.html`, read-only, every device) over Postiz > Analytics. `pipeline/analytics.py` reads YouTube with the owner's sign-in: Data API (channel totals; every upload's views / likes / comments / length / privacy) and, only with `analytics.DETAILED = True` (OWNER 2026-12-10: "i just want the views thats okay for now", so off; it also needs the YouTube Analytics API switched on in project 106665755468 + scope `yt-analytics.readonly` in `youtube.SCOPES` + Connect YouTube again), watch time, average view, % watched, subscribers per video and views per day (28 days). Each video is linked to its short by Today's posted YouTube link, with its Facebook / Reddit links (no numbers from those). Saved in `runs_app/analytics/youtube.json`, fetched in the background when older than 1 h (Refresh: at most every 5 min). Tests: `tests/test_analytics.py`.
+
+## Customer site: logins, Free + Premium (owner 2026-12-09)
+
+OWNER 2026-12-09 ("set up the different logins ... for the 1000 users ... a free plan and a premium plan"; chose: run on
+THIS PC with a queue, email + password only, no payment yet = show the two plans, Premium "coming soon"). A SEPARATE
+site that never touches the owner's app, lists, approvals, calendar, Desktop/Downloads folders or settings:
+`pipeline/customer_app.py` (ThreadingHTTPServer 127.0.0.1:8767, started by `app.serve` next to the gallery) +
+`customer_ui.html` (relative links: it is served at the root locally and under `/app/` publicly), `pipeline/accounts.py`
+(users, sessions, jobs, kv), `pipeline/plans.py`, config `customers:` (plans live there, not in code). DATABASE (OWNER
+2026-12-10, "use the postgres ... make a new schema for this"): the owner's PostgreSQL 16 (Docker `postgres-db`, this PC,
+:5432), database `postgres`, schema `alfa_studio` next to the other projects' schemas, own login `alfa_studio` (no rights
+outside it), URL in .env `CUSTOMER_DATABASE_URL` (never print it), driver pg8000==1.31.6 (pure Python: Smart App Control
+blocks psycopg-binary's DLLs). Without the URL, a SQLite file `runs_app/customers/accounts.db` (old one:
+`accounts.db.bak-2026-12-10`). Tests use SQLite, plus Postgres only with `CUSTOMER_TEST_DATABASE_URL` = a THROWAWAY schema. Public: `tailscale funnel --bg --https=10000 --set-path=/app http://127.0.0.1:8767` ->
+https://alfa.tail3294ae.ts.net:10000/app/ (:8443 is taken by a tailnet-only voice bot, 127.0.0.1:7861: leave it).
+- Plans: Free = 3 videos/month, topic + news only, 720p + "Made with Alfa Studio" mark (ffmpeg drawtext), Claude-drawn
+  pictures (no GPU), kept 30 days. Premium = 40/month, + podcast (YouTube link) + LinkedIn project (files), 1080p no
+  mark, GPU pictures, kept 365 days (OWNER 2026-12-10: no queue priority; Plans page wording: cloud AI pictures vs our own GPUs, "saved in our database"). Premium can't be bought: the owner grants it
+  (`python -m pipeline customers set-plan <email> premium`). A failed / cancelled / timed-out video gives the credit back;
+  a deleted finished one does not.
+- Security: scrypt passwords (min 10 chars); HttpOnly + Secure + SameSite=Lax cookie, the DB keeps only its sha256;
+  POSTs JSON only + Origin host == Host host; log-in 10 / 15 min per IP+email, sign-up 5 / day per IP; `max_users` 1000;
+  `signups_open`; every job / video is checked against its owner (another user's id = 404); CSP + frame DENY. No email
+  service: no email check, no self-service reset (`customers reset-password <email>` prints a new one once).
+- Queue worker (thread): starts the next job (oldest first: both plans have priority 1) only when the owner's Studio is idle, no
+  other `pipeline run` runs and it isn't paused (`customers pause|resume`). A running customer job blocks the owner's
+  Make until it ends. One job = its own run under `runs_customers/u<id>/` with its own config
+  (`runs_customers/u<id>/_cfg/job<n>.yaml`: 1 short, Claude engines from config.yaml, never the owner's Models-tab
+  picks) and ONE `python -m pipeline run` to stage 09; the finished mp4 -> `runs_customers/u<id>/videos/job<n>.mp4`;
+  60-min timeout; run folders deleted after `keep_runs_days`, videos after the plan's `keep_days`.
+- Claude for customers: a Claude subscription is for personal use, so customer jobs get `ANTHROPIC_API_KEY` =
+  `.env CUSTOMER_ANTHROPIC_API_KEY` in THEIR environment only; with `require_api_key: true` and no key, jobs wait with
+  "Waiting: video making opens soon". The owner's own jobs are unchanged.
+- Owner tools: `python -m pipeline customers list | set-plan | reset-password | disable | enable | pause | resume`,
+  `GET /api/customers` on 8765 (this PC). Terms / Privacy pages are DRAFTS for the owner to replace before a launch.
+Tests: `tests/test_customers.py`.
+
+## Reddit section + the owner's Reddit rules (owner 2026-12-07)
+
+OWNER: "make another section for platform reddit: the guardrail for Claude or whatever LLM we use there should follow
+this strictly." The six rules (zero marketing fluff, no sales pitch / CTA / links, mute-first 16:9, no intro hooks,
+mandatory failure + trade-offs, anonymization) are word for word in `pipeline/prompts/reddit_rules.md`, the ONE source
+for every model that writes for Reddit: the "Reddit" tab (app tab + Postiz left menu, THIS PC ONLY like Today),
+a finished short's `reddit_title` (`social_posts.md` `{{reddit_rules}}`, `social.text_problems`) and Postiz's Agent
+(`qwen_gate.DRAFT_RULE`; `agent_llm.reddit_problems` sends a rule-breaking Reddit post back once, then refuses it).
+`pipeline/reddit.py` + `prompts/reddit_studio.md` (the owner's producer prompt). OWNER 2026-12-07 ("the questions are
+too much"): the form is ONE "What happened" box (`notes`) + optional subreddit + optional names to hide; the model works
+out the domain and picks the subreddit when empty (the backend still accepts the old separate fields). Notes ->
+`RedditPack` = 3 titles (metric, postmortem, tradeoff), a 45-75 s shot list in the 5-beat arc
+(cold_open, naive_failure, fix, proof, tradeoffs; callout <= 10 words), a prep checklist (command, data, display with
+125-150% zoom, mask) and the first comment (stack, before/after table, limits, one question); a vague idea without
+numbers -> `status: need_info` + 3 questions (answers go back in, same record). Rules are enforced IN CODE: `Scrubber`
+replaces keys/tokens/passwords/emails/links/IPs/domains and the owner's "names to hide" (Client A, B ...) on this PC
+BEFORE the model sees anything (only scrubbed text is sent or saved); `problems()` checks buzzwords, CTA, leaks, beats,
+timings, intro, callouts, table/limits/question and that every number is in the owner's input; one repair call, then a
+record that still breaks a rule can't reach the calendar. Model = Models tab "Reddit posts" (`llm.reddit_engine`,
+also a dropdown on the tab). Records `runs_app/reddit/<id>.json`; `/api/reddit*` (POSTs pass `publish.allowed`).
+After recording, "Add to calendar" = ONE Reddit draft (recorded video + picked title + target subreddit, `to_calendar`
+-> `social.compose`); the first comment is pasted by hand. Tests: `tests/test_reddit.py`. A hand-edited short's texts
+(`save_texts` marks `edited`) now survive a prompt change, not a change of the short (`inp_key`).
+
+**Latest news -> news shorts (OWNER 2026-12-07, inside the Reddit tab, not a tab of its own):** `pipeline/news.py` reads
+the FREE public feeds in `config news.feeds` (Hacker News search API, arXiv, Hugging Face, Simon Willison, OpenAI,
+Google AI, Databricks, dbt Labs, DuckDB, AWS Big Data / Cloud Financial Management, Azure, GitHub, InfoQ, The New Stack;
+owner chose free feeds over Claude web search; Reddit's own feeds answer 429), only the last `news.days` (7) days,
+merges the same story from two feeds, then ONE call to the Reddit tab's model (`prompts/news_ideas.md`, schema
+`NewsPick`) picks `news.topics` topics, each with source story numbers, why now, an idea and a VIDEO PROMPT (Hook /
+What happened / Why it matters / How it works / Numbers to show / The catch / End on). `topic_problems` in code: real
+story numbers, no number that is not in its own sources, no links / domains, Reddit word rules; one repair call, a
+still-broken topic is dropped. Source links come from the feeds, never the model. Saved in `runs_app/news/latest.json`;
+opening the Reddit tab refreshes it when older than `news.refresh_hours` (12), or Refresh (`GET /api/news`,
+`POST /api/news/refresh`, one at a time). OWNER 2026-12-07 ("when I tell it to write it starts asking questions...
+there should be a video prompt and the short should be made accordingly"; "voice and captions ok, but a different
+style than doodling"): a card's "Make the video" shows the editable video prompt + Look (auto | flat | line | blueprint |
+cutout, never doodle), then `POST /api/news/make` -> `news.make_project` = a LESSON project with `news: true`
+(`project.is_news`): links = the topic's articles, `sources/pasted.txt` = `news_summary` (label "News summary"),
+`owner_notes.txt` = the video prompt, `pictures: claude` (no GPU: GPU 1 is often busy here). Then the normal topic-short
+flow in Explain a topic (`/api/project/analyse`, brief, script check, video; Desktop\Educational Shorts, approval,
+calendar kind "lesson"). Differences from a lesson: stage 01 writes NO teaching notes (facts only from the articles),
+03/05 use `news_brief.md` / `news_script.md` (hook, what happened, why it matters, how it works, the numbers, the catch,
+payoff; company claims said as claims), 07 uses `house.NEWS_NOTE` (data devices allowed: big-number, bars, compare,
+timeline ...; never photo / quote / build: `plan_problems(news=True)`), the owner's art style (never doodle), normal
+animation (no self-drawing `look.lesson`); app step names `NEWS_STEPS`. The Reddit form ("Write it") is separate: the
+owner's own engineering notes for a screen recording. Tests: `tests/test_news.py`.
 
 ## Originality rule (mode: original, the default)
 

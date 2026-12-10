@@ -13,7 +13,8 @@
    voice.max_speedup) to fit select.max_seconds.
 5. faster-whisper + wav2vec2 forced alignment (workers/asr, GPU gpus.voice_transcribe) transcribes our own
    voiceover; its word times are mapped onto the script's words -> words.json, the caption source for stage 07.
-   A piece the transcriber could barely understand (garbled speech) is spoken again once with another seed.
+   A piece the transcriber could barely understand (garbled speech), or with a sound that is no word (a laugh: OWNER
+   2026-12-08), is spoken again with another seed (up to 3 times); a stray sound left after that is silenced.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import wave
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from pipeline import tts
+from pipeline import pronounce, tts
 from pipeline.errors import ErrorCode, PipelineError
 from pipeline.gpu import require_vram, run_worker
 from pipeline.runner import StageContext, read_model, write_json
@@ -64,6 +65,7 @@ def run(ctx: StageContext) -> Assets:
     audio_dir = ctx.run_dir / "audio"
     plans = {s.short_id: plan_sentences(s) for s in targets}
     units = {sid: speech_units(plan, vc.engine) for sid, plan in plans.items()}
+    take = {s.short_id: s.voice_seed for s in targets}  # a re-take (OWNER 2026-12-09) = another seed for that short
 
     # 1. synthesise every piece of every target short in one worker run
     def speak(todo: list[tuple[str, int]], seed_add: int = 0) -> None:
@@ -71,7 +73,7 @@ def run(ctx: StageContext) -> Assets:
         for sid, k in todo:
             (audio_dir / "work" / sid).mkdir(parents=True, exist_ok=True)
             items.append({"id": f"{sid}_{k:02d}", "text": units[sid][k]["text"], "out": str(audio_dir / "work" / sid / f"tts_{k:02d}.wav"),
-                          "seed": vc.seed + seed_add})  # fmt: skip
+                          "seed": vc.seed + seed_add + take[sid]})  # fmt: skip
         tts.synth(cfg, items, audio_dir / "work" / "tts_job.json", runner=run_worker, stage=ctx.stage.label, log=ctx.log, timeout_s=vc.timeout_s)
 
     require_vram(cfg.gpus.voice, vc.min_free_vram_gb, stage=ctx.stage.label, log=ctx.log)
@@ -84,20 +86,55 @@ def run(ctx: StageContext) -> Assets:
     built = {sid: assemble(ctx, ffmpeg, sid, plans[sid], audio_dir, units[sid]) for sid in plans}
     timed = transcribe_and_align(ctx, audio_dir, built, list(plans))
 
-    # a piece the transcriber could barely follow is garbled speech: speak it again once with another seed
-    redo = [(sid, k) for sid in plans for k in garbled_units(timed[sid], built[sid]["sentences"], len(units[sid]))]
-    if redo:
-        ctx.log.warning("garbled speech in %s: speaking %s again with another seed", ", ".join(sorted({s for s, _ in redo})),
+    # a piece the transcriber could barely follow is garbled speech, a piece with a laugh or another sound that is
+    # no word (OWNER 2026-12-08: the supervisor heard the same laugh twice), and a piece with a word the voice did not
+    # say right (OWNER 2026-12-09: "He" for "You", "Sana" for "Sonnet", pipeline/pronounce.py): speak it again with
+    # another seed, up to RETRY_SEEDS times; a stray sound that survives every retry is silenced (it is no word, so
+    # nothing is lost), a word still said wrong is reported (assets said_wrong, the log, the review page)
+    say = lambda text: tts.spoken_form(cfg, text)  # noqa: E731
+
+    def said_wrong(sid: str) -> list[dict]:
+        return pronounce.check(timed[sid].words, _ctc(audio_dir, sid), say)
+
+    def problems() -> list[tuple[str, int]]:
+        out = []
+        for sid in plans:
+            sents = built[sid]["sentences"]
+            bad = set(garbled_units(timed[sid], sents, len(units[sid])))
+            noisy = set(noisy_units(timed[sid], sents, len(units[sid]), _window_rms(audio_dir / f"{sid}.wav"),
+                                    heard=_heard(audio_dir, sid))) - bad  # fmt: skip
+            if noisy:
+                ctx.log.warning("%s: a sound that is no word (laugh/noise) in piece %s", sid, ", ".join(str(k + 1) for k in sorted(noisy)))
+            wrong = said_wrong(sid)
+            for w in wrong:
+                ctx.log.warning("%s: %r at %.1f s does not sound right (heard %r)", sid, w["word"], w["start"], w["heard"])
+            misread = {sents[timed[sid].words[w["i"]].sentence].get("unit", timed[sid].words[w["i"]].sentence) for w in wrong}
+            out += [(sid, k) for k in sorted(bad | noisy | misread) if k < len(units[sid])]
+        return out
+
+    redo = problems()
+    for seed_add in RETRY_SEEDS:
+        if not redo:
+            break
+        ctx.log.warning("garbled speech, stray sounds or a word said wrong in %s: speaking %s again with another seed", ", ".join(sorted({s for s, _ in redo})),
                         ", ".join(f"{s} piece {k + 1}" for s, k in redo))  # fmt: skip
-        speak(redo, seed_add=7919)
+        speak(redo, seed_add=seed_add)
         again = sorted({sid for sid, _ in redo})
         for sid in again:
             built[sid] = assemble(ctx, ffmpeg, sid, plans[sid], audio_dir, units[sid])
         timed.update(transcribe_and_align(ctx, audio_dir, built, again))
+        redo = problems()
+    for sid in sorted({s for s, _ in redo}):
+        cut = mute_stray(audio_dir / f"{sid}.wav", timed[sid], _heard(audio_dir, sid))
+        if cut:
+            ctx.log.warning("%s: silenced %.2f s of sound that is no word after %d retries", sid, cut, len(RETRY_SEEDS))
 
     results: dict[str, ShortAssets] = {}
     for sid, b in built.items():
         timings = timed[sid]
+        wrong = [f"{w['word']} ({w['start']:.1f}s, heard {w['heard']})" for w in said_wrong(sid)]
+        if wrong:
+            ctx.log.warning("%s: still not said right after %d retries, please listen: %s", sid, len(RETRY_SEEDS), "; ".join(wrong))
         write_json(audio_dir / f"{sid}.words.json", timings)
         misheard = [w.word for w in timings.words if not w.matched]
         level = ctx.log.warning if timings.match_ratio < 0.85 else ctx.log.info
@@ -108,7 +145,7 @@ def run(ctx: StageContext) -> Assets:
         results[sid] = ShortAssets(
             short_id=sid, audio=f"audio/{sid}.wav", words=f"audio/{sid}.words.json", duration_s=round(b["duration"], 2),
             voice=voice_name, speed_factor=round(b["speed"], 4), match_ratio=timings.match_ratio, misheard=misheard,
-            music=b["music"],
+            said_wrong=wrong, music=b["music"],
         )  # fmt: skip
 
     previous = {}
@@ -155,6 +192,110 @@ def garbled_units(timings: WordTimings, sents: list[dict], n_units: int) -> list
         u = sents[w.sentence].get("unit", w.sentence)
         by_unit.setdefault(u, []).append(w.matched)
     return [u for u in range(n_units) if len(by_unit.get(u, [])) >= 4 and sum(by_unit[u]) / len(by_unit[u]) < GARBLED_BELOW]
+
+
+NOISE_RMS = 0.06  # full-scale RMS of a 50 ms window that counts as loud (after loudness normalisation)
+NOISE_MIN_S = 0.2  # this much loud sound outside every word = a laugh, hum or noise the voice added
+NOISE_MARGIN_S = 0.12  # room around each word (breaths, consonant tails)
+
+
+def _window_rms(wav: Path, win_s: float = 0.05) -> list[float]:
+    """RMS (0-1 of full scale) of each win_s window of a 16-bit wav, mixed to mono (no numpy in this env)."""
+    import array
+    import math
+
+    with wave.open(str(wav)) as f:
+        sr, ch, sw = f.getframerate(), f.getnchannels(), f.getsampwidth()
+        if sw != 2:
+            return []
+        a = array.array("h", f.readframes(f.getnframes()))
+    step = max(1, int(sr * win_s)) * ch
+    return [math.sqrt(sum(x * x for x in a[i:i + step]) / step) / 32768 for i in range(0, len(a) - step + 1, step)]
+
+
+RETRY_SEEDS = (7919, 15838, 23757)
+
+
+def _heard(audio_dir: Path, sid: str) -> list[dict]:
+    """Every word the transcriber heard in our own voiceover (start/end), e.g. "1.8 million dollars" for "$1.8M"."""
+    f = audio_dir / "work" / sid / "asr.json"
+    if not f.is_file():
+        return []
+    raw = json.loads(f.read_text(encoding="utf-8"))
+    return [w for seg in raw.get("segments", []) for w in seg.get("words", []) if "start" in w and "end" in w]
+
+
+def _ctc(audio_dir: Path, sid: str) -> list:
+    """The raw letters wav2vec2 heard in our voiceover ([[time, letter], ...], workers/asr), for pipeline/pronounce.py."""
+    f = audio_dir / "work" / sid / "asr.json"
+    if not f.is_file():
+        return []
+    return json.loads(f.read_text(encoding="utf-8")).get("ctc") or []
+
+
+def _covered(n: int, timings: WordTimings, heard: list[dict] | None, win_s: float) -> list[bool]:
+    covered = [False] * n
+    spans = [(w.start, w.end) for w in timings.words] + [(float(h["start"]), float(h["end"])) for h in (heard or [])]
+    for a, b in spans:
+        for i in range(max(0, int((a - NOISE_MARGIN_S) / win_s)), min(n, int((b + NOISE_MARGIN_S) / win_s) + 1)):
+            covered[i] = True
+    return covered
+
+
+def mute_stray(wav: Path, timings: WordTimings, heard: list[dict] | None, win_s: float = 0.05) -> float:
+    """Silence (with 15 ms fades) each run of loud windows outside every word that lasts >= NOISE_MIN_S. Returns seconds cut."""
+    import array
+
+    rms = _window_rms(wav, win_s)
+    covered = _covered(len(rms), timings, heard, win_s)
+    runs, start = [], None
+    for i in range(len(rms) + 1):
+        out = i < len(rms) and not covered[i]
+        if out and start is None:
+            start = i
+        elif not out and start is not None:
+            if sum(1 for k in range(start, i) if rms[k] > NOISE_RMS) * win_s >= NOISE_MIN_S:
+                runs.append((start, i))
+            start = None
+    if not runs:
+        return 0.0
+    with wave.open(str(wav)) as f:
+        params, data = f.getparams(), array.array("h", f.readframes(f.getnframes()))
+    sr, ch = params.framerate, params.nchannels
+    fade = int(sr * 0.015)
+    for a, b in runs:
+        s0, s1 = int(a * win_s * sr), min(len(data) // ch, int(b * win_s * sr))
+        for fr in range(s0, s1):
+            g = min(1.0, max(0.0, (s0 + fade - fr) / fade), max(0.0, (fr - (s1 - fade)) / fade)) if fade else 0.0
+            for c in range(ch):
+                data[fr * ch + c] = int(data[fr * ch + c] * g)
+    with wave.open(str(wav), "wb") as f:
+        f.setparams(params)
+        f.writeframes(data.tobytes())
+    return round(sum(b - a for a, b in runs) * win_s, 2)
+
+
+def noisy_units(timings: WordTimings, sents: list[dict], n_units: int, rms: list[float], win_s: float = 0.05,
+                heard: list[dict] | None = None) -> list[int]:  # fmt: skip
+    """OWNER 2026-12-08 (supervisor: "mockery laugh on page 3", still there after new words): pieces where the voice
+    made a sound that is no word (a laugh, a hum): >= NOISE_MIN_S of loud windows outside every word (+- a margin),
+    between the piece's first word and the next piece's first word."""
+    words = timings.words
+    if not words or not rms:
+        return []
+    unit_of = [sents[w.sentence].get("unit", w.sentence) for w in words]
+    first: dict[int, float] = {}
+    for w, u in zip(words, unit_of):
+        first.setdefault(u, w.start)
+    spans = sorted((t, u) for u, t in first.items())
+    covered = _covered(len(rms), timings, heard, win_s)  # the script's words + everything the transcriber heard
+    out = []
+    for k, (t0, u) in enumerate(spans):
+        t1 = spans[k + 1][0] if k + 1 < len(spans) else len(rms) * win_s
+        loud = sum(1 for i in range(int(t0 / win_s), min(len(rms), int(t1 / win_s))) if rms[i] > NOISE_RMS and not covered[i])
+        if loud * win_s >= NOISE_MIN_S and u < n_units:
+            out.append(u)
+    return out
 
 
 def transcribe_and_align(ctx: StageContext, audio_dir: Path, built: dict[str, dict], sids: list[str]) -> dict[str, WordTimings]:
