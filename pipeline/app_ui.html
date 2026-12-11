@@ -1805,6 +1805,9 @@ function tdVideo(rows, grp, showStatus = true) {  // the status only where the v
 }
 // OWNER 2026-12-10 ("i want the button on todays tab as well"): a video in Late / Today / Tomorrow also gets
 // Post on YouTube / Post on Facebook when it isn't there yet (a YouTube / Facebook row of its own has the button already)
+// OWNER 2026-12-11 ("there should be an option for mark this as posted on reddit"): posted by hand -> one click marks it
+const TD_LABEL = { youtube: "YouTube", facebook: "Facebook", reddit: "Reddit", x: "X", linkedin: "LinkedIn", instagram: "Instagram" };
+function tdMarkBtn(p) { return `<button class="small" data-markp="${p}" title="You posted it yourself: mark it so it is not posted twice">Mark posted on ${TD_LABEL[p]}</button>`; }
 function tdOneClick(rows, grp) {
   if (grp === "done") return "";
   const r0 = rows[0], has = (p) => rows.some((r) => r.platform === p);
@@ -1812,10 +1815,10 @@ function tdOneClick(rows, grp) {
   const yt = tdData.youtube || {}, fb = tdData.facebook || {};
   const b = [];
   if (!has("youtube") && !posted("youtube"))
-    b.push(yt.connected ? `<button class="small primary" data-vyt="1">Post on YouTube</button>` : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : "");
-  if (!has("facebook") && !posted("facebook") && fb.ready) b.push(`<button class="small primary" data-vfb="1">Post on Facebook</button>`);
-  if (!has("reddit") && !posted("reddit") && (tdData.reddit || {}).ready) b.push(`<button class="small primary" data-vrd="1">Post on Reddit</button>`);
-  if (!has("x") && !posted("x") && (tdData.x || {}).ready) b.push(`<button class="small primary" data-vx="1">Post on X</button>`);
+    b.push((yt.connected ? `<button class="small primary" data-vyt="1">Post on YouTube</button>` : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : "") + tdMarkBtn("youtube"));
+  if (!has("facebook") && !posted("facebook")) b.push((fb.ready ? `<button class="small primary" data-vfb="1">Post on Facebook</button>` : "") + tdMarkBtn("facebook"));
+  if (!has("reddit") && !posted("reddit")) b.push(((tdData.reddit || {}).ready ? `<button class="small primary" data-vrd="1">Post on Reddit</button>` : "") + tdMarkBtn("reddit"));
+  if (!has("x") && !posted("x")) b.push(((tdData.x || {}).ready ? `<button class="small primary" data-vx="1">Post on X</button>` : "") + tdMarkBtn("x"));
   return b.join("") ? `<div class="td-one" data-id="${esc(r0.id)}" style="margin:8px 0 4px;display:flex;gap:8px;flex-wrap:wrap">${b.join("")}</div>` : "";
 }
 // OWNER 2026-12-10 ("add the views to the today tab too"): YouTube views next to "YouTube ✓ posted" (live numbers,
@@ -1874,7 +1877,7 @@ function tdShow() {
       <video src="/api/review/video?id=${encodeURIComponent(v.id)}#t=1" preload="metadata" muted controls></video>
       <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(v.title)}</span><span class="chip">${esc(v.kind_label)}</span></div>
         ${st ? `<div class="td-st">${st}</div>` : ""}
-        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${noYtIds.has(v.id) ? ytBtnFor() : ""}${noFbIds.has(v.id) ? fbBtnFor() : ""}${noRdIds.has(v.id) ? rdBtnFor() : ""}${noXIds.has(v.id) ? xBtnFor() : ""}</div></div></div>`;
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${noYtIds.has(v.id) ? ytBtnFor() + tdMarkBtn("youtube") : ""}${noFbIds.has(v.id) ? fbBtnFor() + tdMarkBtn("facebook") : ""}${noRdIds.has(v.id) ? rdBtnFor() + tdMarkBtn("reddit") : ""}${noXIds.has(v.id) ? xBtnFor() + tdMarkBtn("x") : ""}</div></div></div>`;
   }).join("");
   const html = sec("late", "Late: planned earlier, not posted yet", g.late, "late") + sec("", "Today", g.today, "today")
     + sec("", "Tomorrow", g.tomorrow, "tomorrow") + sec("", "Posted today", g.done, "done") + ytSec();
@@ -1900,6 +1903,16 @@ function tdShow() {
     b("[data-fb]", (ev) => tdFacebook(r, ev.target));
     b("[data-rd]", (ev) => tdReddit(r, ev.target));
     b("[data-x]", (ev) => tdX(r, ev.target));
+  });
+  $("td-list").querySelectorAll("[data-markp]").forEach((btn) => btn.onclick = async () => {
+    const id = btn.closest("[data-id]").dataset.id, p = btn.dataset.markp;
+    const t = (all.find((x) => x.id === id) || noYt.find((x) => x.id === id) || {}).title || "this video";
+    if (!confirm(`Mark "${t}" as posted on ${TD_LABEL[p]} today?`)) return;
+    btn.disabled = true;
+    try {
+      const [c, d] = await api("/api/timeline/posted", { id, platform: p, posted: true, at: tlToday() });
+      if (c !== 200) { alert(d.error || "Could not save."); btn.disabled = false; } else tdLoad();
+    } catch (e) { alert("The app server is restarting; try again."); btn.disabled = false; }
   });
   $("td-list").querySelectorAll(".td-one").forEach((el) => {
     const r = all.find((x) => x.id === el.dataset.id);
