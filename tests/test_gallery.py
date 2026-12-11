@@ -66,7 +66,7 @@ def test_the_gallery_lists_the_three_folders_with_their_post_texts(site):
     assert b"<b>Alfa Studio </b>" in get(site + "/?embed=1").read()
     d = json.loads(get(site + "/api/videos").read())
     secs = {s["id"]: s for s in d["sections"]}
-    assert list(secs) == ["educational", "linkedin", "finalized"] and secs["linkedin"]["frame"] == "4:5"
+    assert list(secs) == ["educational", "linkedin", "finalized", "selfexplained"] and secs["linkedin"]["frame"] == "4:5"
     edu = secs["educational"]["videos"][0]
     assert edu["title"] == "What is RAG" and edu["run"] == "pjabc123456" and edu["duration"] == 61.5
     assert edu["text"] == "RAG in one minute.\n\n#AI #RAG"
@@ -311,3 +311,25 @@ def test_the_make_videos_menu_item_is_this_pc_only(site):
     for key in ("timeline", "today", "content", "reddit"):  # this PC only
         nxt = js[js.index(f'key: "{key}"'):]
         assert "everywhere" not in nxt[:nxt.index("icon:")], key
+
+
+def test_the_owner_marks_a_video_posted_by_hand_and_its_tile_shows_the_platforms(site):
+    """OWNER 2026-12-11: a "Mark posted" button per platform in the video window; the tile's corner shows them."""
+    edu = json.loads(get(site + "/api/videos").read())["sections"][0]["videos"][0]
+    assert not any(p.get("posted") for p in edu["review"]["platforms"])
+    for plat in ("linkedin", "x"):
+        code, out = post(site + "/api/posted", {"id": edu["id"], "platform": plat, "posted": True})
+        assert code == 200
+    marks = {p["id"]: p["posted"] for p in out["platforms"] if p.get("posted")}
+    assert set(marks) == {"linkedin", "x"} and marks["x"]["how"] == "by hand"
+    # the page's list of videos carries it (the tile badges read it), and an undo takes it off again
+    edu = json.loads(get(site + "/api/videos").read())["sections"][0]["videos"][0]
+    assert {p["id"] for p in edu["review"]["platforms"] if p.get("posted")} == {"linkedin", "x"}
+    code, out = post(site + "/api/posted", {"id": edu["id"], "platform": "x", "posted": False})
+    assert code == 200 and {p["id"] for p in out["platforms"] if p.get("posted")} == {"linkedin"}
+    # an unknown platform or video, or a plain form post from another page, is refused
+    assert post(site + "/api/posted", {"id": edu["id"], "platform": "myspace", "posted": True})[0] == 400
+    assert post(site + "/api/posted", {"id": "nope", "platform": "x", "posted": True})[0] == 404
+    assert post(site + "/api/posted", {"id": edu["id"], "platform": "x", "posted": True}, ctype="text/plain")[0] == 415
+    page = get(site + "/?embed=1").read().decode()
+    assert "Mark posted" in page and "/api/posted" in page and "function badges" in page

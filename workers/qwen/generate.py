@@ -69,14 +69,43 @@ def _paths():
     return base, hf_hub_download("city96/Qwen-Image-gguf", GGUF, revision=REV["city96/Qwen-Image-gguf"])
 
 
-def _transformer(base: str, gguf: str):
+def _gguf_to_gpu(path, return_tensors=False):
+    """diffusers' GGUF reader with one change: each tensor goes to the GPU as soon as it is read. The stock reader
+    copies the whole 16.8 GB file into system RAM (on top of the file mapping) first: OWNER 2026-12-11, that touched
+    90% RAM for a few seconds; with this the load peaked at ~64%."""
+    import gguf as gg
+    import torch
+    from diffusers.quantizers.gguf.utils import SUPPORTED_GGUF_QUANT_TYPES, GGUFParameter
+
+    reader = gg.GGUFReader(path)
+    out = {}
+    for t in reader.tensors:
+        q = t.tensor_type
+        quant = q not in (gg.GGMLQuantizationType.F32, gg.GGMLQuantizationType.F16)
+        if quant and q not in SUPPORTED_GGUF_QUANT_TYPES:
+            raise ValueError(f"{t.name} has an unsupported quantization type {q}")
+        w = torch.from_numpy(t.data.copy()).to("cuda")
+        out[t.name] = GGUFParameter(w, quant_type=q) if quant else w
+    del reader
+    return out
+
+
+def _transformer(base: str, gguf: str, device: str | None = None):
+    """device "cuda": the transformer is built straight on the GPU from tensors sent there one by one (low RAM)."""
     import torch
     from diffusers import GGUFQuantizationConfig, QwenImageTransformer2DModel
+    from diffusers.models import model_loading_utils
 
-    return QwenImageTransformer2DModel.from_single_file(
-        gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=torch.bfloat16), config=base, subfolder="transformer",
-        torch_dtype=torch.bfloat16,
-    )  # fmt: skip
+    stock = model_loading_utils.load_gguf_checkpoint
+    if device == "cuda":
+        model_loading_utils.load_gguf_checkpoint = _gguf_to_gpu
+    try:
+        return QwenImageTransformer2DModel.from_single_file(
+            gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=torch.bfloat16), config=base, subfolder="transformer",
+            torch_dtype=torch.bfloat16, **({"device": device} if device else {}),
+        )  # fmt: skip
+    finally:
+        model_loading_utils.load_gguf_checkpoint = stock
 
 
 def load(lightning: bool = True):
@@ -125,7 +154,7 @@ def load_low_ram(prompt_pairs: list[tuple[str, str | None]], lightning: bool = T
     gc.collect()
     torch.cuda.empty_cache()
     t1 = time.time()
-    pipe.transformer = _transformer(base, gguf).to("cuda")
+    pipe.transformer = _transformer(base, gguf, device="cuda")
     if lightning:
         _apply_lightning(pipe)
     pipe.vae.to("cuda")

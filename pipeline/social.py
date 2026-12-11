@@ -151,7 +151,10 @@ def next_slot(cfg, platform: str, taken: list[datetime], now: datetime | None = 
 
 
 def kind_of(run_dir: Path) -> str:
-    """podcast | project (a LinkedIn build walkthrough) | lesson (an educational short, the "Explain a topic" tab)."""
+    """podcast | project (a LinkedIn build walkthrough) | lesson (an educational short, the "Explain a topic" tab) |
+    self (OWNER 2026-12-11: the owner's own recording, the "Self-explanatory videos" tab)."""
+    if (run_dir / "selfvid.json").exists():
+        return "self"
     if not (run_dir / "project.json").exists():
         return "podcast"
     try:
@@ -882,7 +885,7 @@ def _sources(root: Path) -> dict[str, dict]:
         for v in sent.values():
             for got in v.get("postiz") or []:
                 if isinstance(got, dict) and got.get("postId"):
-                    out[got["postId"]] = {"from": {"project": "LinkedIn project short", "lesson": "Lesson short"}.get(kind, "Podcast short") + f": {title}"}
+                    out[got["postId"]] = {"from": {"project": "LinkedIn project short", "lesson": "Lesson short", "self": "Self-explanatory video"}.get(kind, "Podcast short") + f": {title}"}
     log = root / APP_RUNS / COMPOSE_LOG
     for line in log.read_text(encoding="utf-8").splitlines() if log.exists() else []:
         try:

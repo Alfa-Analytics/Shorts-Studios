@@ -1,0 +1,29 @@
+# GPU worker env for the owner's own camera recordings (OWNER 2026-12-11, "install these just in case").
+# DeepFilterNet 3 is NOT here: its Python build (deepfilterlib) has no Python 3.12 wheel for Windows and building it
+# from source is blocked by Smart App Control (2026-12-11). Robust Video Matting (GPL-3.0, own use):
+# the speaker cut out of the background, frame by frame, without a green screen (TorchScript model, so no torchvision:
+# Smart App Control blocks torchvision's _C.pyd). torch 2.6.0 cu126 like workers/asr (2.8's DLLs are blocked).
+[project]
+name = "pipeline-camera-worker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "numpy",
+    "soundfile",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-11-27T00:00:00Z"   # 14-day cooldown (set 2026-12-11)
+python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

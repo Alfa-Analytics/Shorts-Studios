@@ -71,6 +71,11 @@ No GNU make on this PC: `.\make.ps1 <target>` mirrors the Makefile.
   `workers/image` (diffusers FLUX + BiRefNet + CLIP, torch 2.8 cu126) and `workers/qwen` (Qwen-Image Q6_K GGUF +
   chroma-key cut-outs + CLIP, NO torchvision: Smart App Control blocks torchvision's _C.pyd since 2026-11-13) are separate uv projects run as subprocesses with `CUDA_VISIBLE_DEVICES` (`pipeline/gpu.py`). They pin
   incompatible torch/numpy, so never merge them into the main env.
+  `workers/camera` (OWNER 2026-12-11, "install these just in case", for a future "explain it myself" mode with the
+  owner's own recordings): Robust Video Matting (GPL-3.0, own use; TorchScript model in `workers/camera/models/`, sha256
+  pinned in `download.py`, no torchvision), `matte.py <in> <out.webm>` = the speaker cut out with an alpha channel (VP9),
+  ~25 frames/s on one 3090. DeepFilterNet is NOT installed: no Python 3.12 Windows wheel, building it is blocked by
+  Smart App Control, and its ready-made Windows .exe was not run (unsigned download).
 - **Secrets:** `.env` (HF_TOKEN, optional CLAUDE_CODE_OAUTH_TOKEN / PEXELS_API_KEY). Never print or commit it.
 - **No page numbers, title strip or progress bar in ANY video (OWNER 2026-12-07, "I don't want the pagination titles"):**
   house `look.chrome` header (title + "03 / 09" counter) and progress are retired: `house.RETIRED_CHROME` makes
@@ -174,6 +179,26 @@ pictures appear with a soft marker sweep, and `snap.drop_specks` removes loose s
 (`app.LESSONS_DIR`); the Calendar kind is "lesson" (`social.kind_of`, defaults `social.defaults.lesson`: OWNER
 2026-12-04 LinkedIn, YouTube, X). Tests: `tests/test_lesson.py`.
 
+## Self-explanatory videos (owner 2026-12-11)
+
+The app's "Self-explanatory videos" tab (after Explain a topic): the owner uploads their OWN recording (talking to camera,
+~1 min) and gets an explainer short. `pipeline/selfvid.py`, run `runs_app/sv<9 hex>/` (`selfvid.json`: name, pictures
+qwen|claude (OWNER: "pick per video"), rotate auto|none|left|right|flip), `python -m pipeline selfvid --run <id>` = app job
+kind `self` (`Studio.start_self`, routes `/api/self/create|upload|start`, GET `/api/self/list`; the upload is streamed to
+disk, <= 2 GB). Steps: 01 upright (ffmpeg applies the phone's tag; a sideways WhatsApp file is turned by the owner's pick
+or, on auto, Claude looks at one frame, `prompts/self_upright.md`), 02 words (workers/asr), 03 pauses > 0.6 s -> 0.3 s,
+start/end silence cut, -14 LUFS, 04 Robust Video Matting + `workers/camera/track_crop.py` (head centred in a square), 05
+ONE Claude plan (`prompts/self_plan.md`, `schemas/selfvid.py`: fixed layouts intro/picture/list/flow/number/compare/chips/
+closing, each element on a cue word; `plan_problems` + one repair: no number the speaker didn't say unless noted as an
+example), 06 pictures: qwen = Qwen-Image "sticker" doodles cut off their backdrop (`workers/qwen/cutout.py`, one redraw
+round for a failed cut; only with >= 24 GB free RAM, else Claude draws) | claude = SVG in the plan (`clean_svg`), 07
+HyperFrames project (speaker in a circle at the bottom, captions, scenes above), 08 render + `out/manifest.json` (title,
+caption, hashtags). OWNER 2026-12-11: NO face changes (no lip-sync, no head turning; LatentSync + LivePortrait stay in
+`C:\lipsync` for tests only). Keep -> `Desktop\Self-Explained Shorts` (`app.SELF_DIR`), reviewed in Videos (gallery tab
+"Self-Explained", approvals folder `selfexplained`, kind `self`), calendar defaults LinkedIn, YouTube, X. RAM: the Qwen
+worker now loads its GGUF straight onto the GPU (`generate._gguf_to_gpu`; the stock reader copied 17 GB into RAM and hit 90%,
+OWNER rule: RAM under 80%). Tests: `tests/test_selfvid.py`.
+
 ## Content calendar (owner 2026-12-02)
 
 **NAME (OWNER 2026-12-09, "love alfa studio, so the content calendar should be named that"): the content calendar is called ALFA STUDIO** in everything the owner sees: Desktop shortcut "Alfa Studio" (`.\make.ps1 calendar-shortcut`, was "Content Calendar"), the start page, the browser tab / window title (`postiz_nav.js` `brand()` turns "Postiz X" into "Alfa Studio · X", Postiz code untouched), messages ("Alfa Studio > Videos") and the inbound API's name. Public URL too (OWNER 2026-12-09, "even on the public url it should be called the same"): nginx `sub_filter` (`C:\postiz\make_nginx_autologin.py`, then `docker compose exec postiz nginx -s reload`) puts it in Postiz's own <title>, the gallery page is "Videos · Alfa Studio", the public /studio/ page "Make videos · Alfa Studio" (`gallery.studio_page`). Shorts Studio's own window keeps its name. Code names (calendar_app, social, Postiz) stay.
@@ -270,6 +295,9 @@ LIGHT COPY (`gallery.make_preview`: 540 px wide, x264 crf 26 maxrate 1.2 Mbit/s,
 file version in `runs_app/gallery/web/` by one low-priority background worker, `preview_later`); `/api/videos` says
 `web: true` and the page then asks `/video/...?w=1` (so a stream never switches files halfway); Download is always the
 original. Thumbnails are lazy `<img>` with a year-long cache (the URL carries the version), `/api/videos` is gzipped. Putting a video in a folder posts it; removing it takes it down.
+OWNER 2026-12-11: the video window shows the post text and every caption in full (boxes grow to their text, a Copy
+button per caption) and a "Posted on" block: Mark posted / Undo per platform (`POST /api/posted` -> `approvals.set_posted`,
+how "by hand", the same mark as Today / Timeline); each tile's bottom-left corner shows the platforms it is posted on (✓ in, YT, X, FB, IG, Reddit).
 Tests: `tests/test_gallery.py`.
 
 **PUBLIC, FULLY OPEN (OWNER 2026-12-05, "accessible for everyone, even people who don't have tailscale"; told the

@@ -325,10 +325,11 @@ class SocialCfg(_Section):
         "reddit": ["Mon-Fri 08:00"],
         "youtube": ["Mon-Fri 15:00", "Sat,Sun 11:00"],
     }
-    defaults: dict[Literal["podcast", "project", "lesson"], list[SocialPlatform]] = {
+    defaults: dict[Literal["podcast", "project", "lesson", "self"], list[SocialPlatform]] = {
         "podcast": ["instagram", "facebook", "x", "reddit"],  # OWNER 2026-12-02: podcast shorts not on LinkedIn
         "project": ["linkedin"],
         "lesson": ["linkedin", "youtube", "x"],  # OWNER 2026-12-04: educational shorts go on LinkedIn, YouTube and X
+        "self": ["linkedin", "youtube", "x"],  # OWNER 2026-12-11: self-explanatory videos, like educational shorts
     }
 
     @field_validator("agent_engine")

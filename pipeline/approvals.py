@@ -27,8 +27,9 @@ from pipeline import ROOT, llm, social
 
 DESKTOP = Path.home() / "Desktop"
 FOLDERS = {"finalized": ("Finalized Shorts", "podcast"), "educational": ("Educational Shorts", "lesson"),
-           "linkedin": ("LinkedIn Project Shorts", "project")}  # OWNER 2026-12-04: LinkedIn shorts are approved too (the gallery)
-KIND_LABEL = {"podcast": "Podcast short", "lesson": "Educational short", "project": "Project short"}
+           "linkedin": ("LinkedIn Project Shorts", "project"),  # OWNER 2026-12-04: LinkedIn shorts are approved too (the gallery)
+           "selfexplained": ("Self-Explained Shorts", "self")}  # OWNER 2026-12-11: the owner's own recordings, explained
+KIND_LABEL = {"podcast": "Podcast short", "lesson": "Educational short", "project": "Project short", "self": "Self-explanatory video"}
 STORE = "approvals.json"
 VERDICTS = {"approved": "Approved", "changes": "Needs changes", "rejected": "Rejected"}
 # OWNER 2026-12-08 ("an option for under review, so that the videos are under review first"): every video starts

@@ -11,6 +11,7 @@ def _no_real_desktop(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "APPROVED_DIR", tmp_path / "Approved")
     monkeypatch.setattr(app, "PROJECTS_DIR", tmp_path / "LinkedIn")
     monkeypatch.setattr(app, "LESSONS_DIR", tmp_path / "Educational")
+    monkeypatch.setattr(app, "SELF_DIR", tmp_path / "SelfExplained")
 
 
 @pytest.fixture(autouse=True)

@@ -11,7 +11,7 @@ ffmpeg/ffprobe and cached in runs_app/gallery/.
 OWNER 2026-12-04 ("an option for him to approve the videos; the approved ones go to my content calendar"): the
 supervisor approves, asks for changes or rejects each video here (pipeline/approvals.py, the same store as the local
 /review screen). Approved -> drafts in the Postiz calendar (approvals.add_to_calendar, in a thread); a verdict taken
-back -> those drafts are removed. The ONLY writes are POST /api/review, /api/review/calendar and /api/caption (the supervisor's caption
+back -> those drafts are removed. The ONLY writes are POST /api/review, /api/review/calendar, /api/posted (a "posted on <platform>" mark, by hand) and /api/caption (the supervisor's caption
 per platform: saved for the short, and a calendar draft of it replaced at the same time, approvals.set_caption), JSON only (a browser
 page elsewhere can't send them without a CORS preflight this server never answers). The reviewer's name is the one
 typed on the page, else the Tailscale login (tailscale serve adds Tailscale-User-Name)."""
@@ -42,6 +42,7 @@ SECTIONS = {  # id -> (Desktop folder, label, frame)
     "educational": ("Educational Shorts", "Educational", "9:16"),
     "linkedin": ("LinkedIn Project Shorts", "LinkedIn Shorts", "4:5"),
     "finalized": ("Finalized Shorts", "Finalized Shorts", "9:16"),
+    "selfexplained": ("Self-Explained Shorts", "Self-Explained", "9:16"),  # OWNER 2026-12-11: the owner's own recordings
 }
 CACHE = ROOT / "runs_app" / "gallery"
 PAGE = Path(__file__).with_name("gallery.html")
@@ -190,7 +191,10 @@ def post_text(vid: str | None, sid: str | None, root: Path = ROOT) -> str:
     try:
         s = next(x for x in json.loads((d / "scripts.json").read_text(encoding="utf-8")).get("scripts", []) if x.get("short_id") == sid)
     except (OSError, ValueError, StopIteration):
-        return ""
+        try:  # OWNER 2026-12-11: a self-explanatory video has no script, its caption is in out/manifest.json
+            s = next(x for x in json.loads((d / "out" / "manifest.json").read_text(encoding="utf-8")).get("shorts", []) if x.get("short_id") == sid)
+        except (OSError, ValueError, StopIteration):
+            return ""
     tags = " ".join(t if t.startswith("#") else f"#{t}" for t in s.get("hashtags") or [])
     return "\n\n".join(x for x in ((s.get("caption") or "").strip(), tags) if x)
 
@@ -635,7 +639,7 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
             if path == f"/{STUDIO}" or path.startswith(f"/{STUDIO}/"):
                 self._studio(urlparse(self.path))
                 return
-            if path not in ("/api/review", "/api/review/calendar", "/api/caption") and not path.startswith("/api/edit/"):
+            if path not in ("/api/review", "/api/review/calendar", "/api/caption", "/api/posted") and not path.startswith("/api/edit/"):
                 n = int(self.headers.get("Content-Length") or 0)
                 if n <= 262144:  # read it first: a refusal before the body is read resets the connection on Windows
                     self.rfile.read(n)
@@ -668,6 +672,11 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                     by = str(data.get("by") or "").strip() or self.headers.get("Tailscale-User-Name") or "Supervisor"
                     title = data.get("title")
                     self._json(200, caption(cfg, iid, str(data.get("platform", "")), data.get("text"), None if title is None else str(title), by))
+                    return
+                if path == "/api/posted":  # OWNER 2026-12-11: "a button ... that I have posted this on LinkedIn" (by hand)
+                    out = approvals.set_posted(cfg, iid, str(data.get("platform", "")), bool(data.get("posted")), root=root,
+                                               desktop=desktop, how="by hand")  # fmt: skip
+                    self._json(200, _review(out))
                     return
                 if path == "/api/review":
                     by = str(data.get("by") or "").strip() or self.headers.get("Tailscale-User-Name") or "Supervisor"

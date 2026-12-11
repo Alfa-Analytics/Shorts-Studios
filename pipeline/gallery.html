@@ -46,7 +46,7 @@
   .side { padding: 20px 20px 18px; overflow: auto; max-height: 94vh; display: flex; flex-direction: column; gap: 12px; }
   .side h2 { font-size: 18px; margin: 0 28px 0 0; line-height: 1.3; }
   .side .s { color: var(--soft); font-size: 13px; }
-  .txt { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; max-height: 42vh; overflow: auto; }
+  .txt { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; overflow-wrap: anywhere; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 13px; font: inherit; font-weight: 600;
          font-size: 13.5px; cursor: pointer; text-decoration: none; }
@@ -73,6 +73,16 @@
   .cap input, .cap textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
   .cap textarea { min-height: 110px; resize: vertical; }
   .cap .ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--soft); }
+  .pb { position: absolute; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 64px); }
+  .pb span { background: rgba(21,128,61,.92); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  .pst { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .pst h3 { margin: 0; font-size: 14px; } .pst .sum { font-weight: 600; color: #1f9d55; }
+  .pst .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; }
+  .pst .pp { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .pst .pp.on { border-color: #1f9d55; background: rgba(31,157,85,.10); }
+  .pst .pp .d { font-size: 12px; color: var(--soft); } .pst .pp.on .d { color: #1f9d55; font-weight: 600; } .pst .pp .d a { color: inherit; }
+  .pst .pp .btn { padding: 6px 9px; font-size: 12.5px; }
+  .cap .cx { overflow: hidden; }
   .cap .ft .over { color: #c53030; font-weight: 700; } .cap .msg { font-size: 12.5px; } .cap .msg.ok { color: #1f9d55; } .cap .msg.bad { color: #c53030; }
   /* the three-dot menu on the player (Edit video and more) */
   .vwrap { position: relative; min-width: 0; }
@@ -139,6 +149,9 @@
   <div class="side"><button class="x" id="close" aria-label="Close">&times;</button><h2 id="vt"></h2><div class="s" id="vs"></div>
     <div class="btns"><a class="btn p" id="dl" href="#">Download</a><button class="btn" id="cplink">Copy link</button><button class="btn" id="cptxt">Copy post text</button><button class="btn" id="edbtn">Edit video</button></div>
     <div class="txt" id="vtxt"></div>
+    <div class="pst"><h3>Posted on <span class="sum" id="pstsum"></span></h3>
+      <div class="hist">Posted it yourself? Mark it here, so it is never posted twice. The video's tile shows where it is posted.</div>
+      <div class="rows" id="pstlist"></div><div class="err" id="psterr"></div></div>
     <div class="rv"><h3>Review <span class="now" id="rnow"></span></h3><div class="listen" id="rlisten" hidden></div>
       <div id="rcal"></div>
       <input id="rby" placeholder="Your name">
@@ -171,13 +184,45 @@
     const f = $("#f").value;
     const vids = sec.videos.filter((v) => (!q || (v.title + " " + v.version + " " + v.text).toLowerCase().includes(q)) && (!f || st(v) === f));
     $("#grid").innerHTML = vids.map((v, k) => `<div class="card" data-k="${k}">
-        <div class="thumb${sec.frame === "4:5" ? " r45" : ""}"><img class="tim" loading="lazy" decoding="async" alt="" src="${url("thumb", v)}"><span class="st ${st(v)}">${esc(v.review?.status_label || "Under review")}</span><div class="play"><b></b></div>${v.duration ? `<span class="dur">${mmss(v.duration)}</span>` : ""}</div>
+        <div class="thumb${sec.frame === "4:5" ? " r45" : ""}"><img class="tim" loading="lazy" decoding="async" alt="" src="${url("thumb", v)}"><span class="st ${st(v)}">${esc(v.review?.status_label || "Under review")}</span><div class="play"><b></b></div>${badges(v)}${v.duration ? `<span class="dur">${mmss(v.duration)}</span>` : ""}</div>
         <div class="meta"><div class="t">${esc(v.title)}</div><div class="s">${day(v.added)} · ${v.size_mb} MB</div>${v.version ? `<span class="tag">${esc(v.version)}</span>` : ""}</div></div>`).join("");
     document.querySelectorAll(".card").forEach((c) => c.onclick = () => play(vids[+c.dataset.k]));
     $("#empty").hidden = vids.length > 0;
     $("#empty").textContent = q || f ? "No video matches." : "No videos here yet.";
   }
   function st(v) { return v.review?.status || "waiting"; }
+  // OWNER 2026-12-11: mark "posted on <platform>" by hand here; the tile's corner shows every platform it is posted on
+  const PLATS = [["linkedin", "LinkedIn", "in"], ["youtube", "YouTube", "YT"], ["x", "X", "X"], ["facebook", "Facebook", "FB"],
+                 ["instagram", "Instagram", "IG"], ["reddit", "Reddit", "Reddit"]];
+  function postedOn(v) { const m = {}; (v.review?.platforms || []).forEach((p) => { if (p.posted) m[p.id] = p.posted; }); return m; }
+  function badges(v) {
+    const m = postedOn(v), on = PLATS.filter(([id]) => m[id]);
+    return on.length ? `<div class="pb" title="Posted on ${esc(on.map((p) => p[1]).join(", "))}">${on.map(([, , s]) => `<span>✓ ${s}</span>`).join("")}</div>` : "";
+  }
+  function posted(v) {
+    const m = postedOn(v), n = PLATS.filter(([id]) => m[id]).length;
+    $("#pstsum").textContent = n ? `· ${n} platform${n > 1 ? "s" : ""}` : "";
+    $("#pstlist").innerHTML = PLATS.map(([id, label]) => { const p = m[id];
+      return p ? `<div class="pp on"><b>${label}</b><span class="d">✓ posted ${esc(p.at || "")}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">open</a>` : ""}</span>
+          <button class="btn" data-pp="${id}" data-on="0">Undo, not posted</button></div>`
+        : `<div class="pp"><b>${label}</b><span class="d">not posted yet</span><button class="btn ok" data-pp="${id}" data-on="1">Mark posted</button></div>`; }).join("");
+    $("#psterr").textContent = "";
+    document.querySelectorAll("#pstlist [data-pp]").forEach((b) => b.onclick = async () => {
+      if (!open) return;
+      const id = b.dataset.pp, on = b.dataset.on === "1", label = PLATS.find((p) => p[0] === id)[1];
+      if (!on && !confirm(`Mark "${open.title}" as NOT posted on ${label}?`)) return;
+      document.querySelectorAll("#pstlist .btn").forEach((x) => x.disabled = true);
+      try {
+        const r = await fetch("/api/posted", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: open.id, platform: id, posted: on})});
+        const j = await r.json();
+        if (!r.ok) { $("#psterr").textContent = j.error || "That did not work."; return; }
+        open.review = {...(open.review || {}), ...j};
+        posted(open);
+        load(false);
+      } catch { $("#psterr").textContent = "The site could not be reached."; }
+      finally { document.querySelectorAll("#pstlist .btn").forEach((x) => x.disabled = false); }
+    });
+  }
   function when(w) { return w && w.et ? w.et : ""; }  // US Eastern, the posting time
   function review(v) {
     const r = v.review || {}, cal = r.calendar || {};
@@ -227,6 +272,7 @@
     $("#cptxt").hidden = !v.text;
     $("#rby").value = localStorage.getItem("gby") || data.me || "";
     review(v);
+    posted(v);
     $("#caplist").innerHTML = "";
     $("#capbtn").hidden = false;
     history.replaceState(null, "", `#v=${enc(v.section)}/${enc(v.name)}`);
@@ -269,13 +315,16 @@
         <div class="hd"><b>${esc(c.label)}</b>${where(c)}</div>
         ${c.title !== null ? `<input class="ct" maxlength="${c.title_limit}" value="${esc(c.title)}" placeholder="${c.platform === "reddit" ? "Reddit post title" : "Video title"}">` : ""}
         ${c.text !== null ? `<textarea class="cx">${esc(c.text)}</textarea>` : ""}
-        <div class="ft"><span class="cnt"></span><button class="btn p sv">Save${c.in_calendar && !c.posted ? " + update calendar" : ""}</button></div>
+        <div class="ft"><span class="cnt"></span><span class="btns">${c.text !== null ? `<button class="btn cp">Copy</button>` : ""}<button class="btn p sv">Save${c.in_calendar && !c.posted ? " + update calendar" : ""}</button></span></div>
         <div class="msg"></div></div>`).join("");
     document.querySelectorAll("#caplist .cap").forEach((el) => {
       const c = j.platforms[+el.dataset.k], tx = el.querySelector(".cx"), ti = el.querySelector(".ct"), cnt = el.querySelector(".cnt");
       const count = () => { const n = tx ? tx.value.length : (ti ? ti.value.length : 0), lim = tx ? (c.platform === "x" ? 280 : c.limit) : c.title_limit;
         cnt.innerHTML = `<span class="${n > lim ? "over" : ""}">${n} / ${lim}</span>`; };
-      if (tx) tx.oninput = count; if (ti) ti.oninput = count; count();
+      const fit = () => { if (tx) { tx.style.height = "auto"; tx.style.height = tx.scrollHeight + 4 + "px"; } };  // the whole caption, no scrolling
+      if (tx) tx.oninput = () => { count(); fit(); }; if (ti) ti.oninput = count; count(); fit();
+      const cp = el.querySelector(".cp");
+      if (cp) cp.onclick = (e) => copy(tx.value, e.target);
       el.querySelector(".sv").onclick = async (e) => {
         const b = e.target, m = el.querySelector(".msg");
         b.disabled = true; m.className = "msg"; m.textContent = c.in_calendar ? "Saving and updating the calendar…" : "Saving…";
@@ -300,7 +349,7 @@
     if (!open) draw();
     else {  // keep the open video's review panel current (e.g. the calendar drafts arriving)
       const v = data.sections.flatMap((s) => s.videos).find((x) => x.id === open.id);
-      if (v) { open = v; review(v); }
+      if (v) { open = v; review(v); posted(v); }
       draw();
     }
     if (first && location.hash.startsWith("#v=")) {  // a shared link opens its video

@@ -463,6 +463,7 @@
     <button id="tab-make-b" class="on">Make a short</button>
     <button id="tab-project-b">LinkedIn projects</button>
     <button id="tab-lesson-b">Explain a topic</button>
+    <button id="tab-self-b">Self-explanatory videos</button>
     <button id="tab-edit-b">Edit a short</button>
     <button id="tab-colours-b">Colours</button>
     <button id="tab-models-b">Models</button>
@@ -535,6 +536,33 @@
     <div class="msg" id="ls-msg"></div>
   </div>
   <div id="ls-slot"></div>
+  </section>
+
+  <section id="tab-self" hidden>
+  <!-- OWNER 2026-12-11: the owner's OWN recording -> an explainer short (pipeline/selfvid.py) -->
+  <div class="card" id="sv-form">
+    <b style="font-size:15px">Self-explanatory video: your own recording, explained with visuals</b>
+    <div class="ed-hint" style="margin:6px 0 4px">Upload a video of yourself explaining something (about a minute, looking at the camera). The app turns it
+      upright if your phone saved it sideways, writes down your words, shortens long pauses, levels the sound, cuts you out into a circle at the bottom,
+      and Claude plans a visual for each idea you explain, timed to your words, with captions. Your face and voice are never changed. 9:16 for Reels,
+      Shorts and TikTok; you Keep or Discard it at the end.</div>
+    <label class="pj-l">Title (optional) <input id="sv-name" class="ed-in" maxlength="80" placeholder="e.g. How an LLM answers your question"></label>
+    <div class="row pj-row"><span>Pictures</span>
+      <label><input type="radio" name="sv-pics" value="qwen" checked> Qwen-Image doodles (GPU 1, ~1 min per 3 pictures)</label>
+      <label><input type="radio" name="sv-pics" value="claude"> Claude drawings (no GPU, faster, flatter look)</label></div>
+    <div class="row pj-row"><span>Turn upright</span>
+      <label><input type="radio" name="sv-rot" value="auto" checked> Automatic</label>
+      <label><input type="radio" name="sv-rot" value="none"> It's already upright</label>
+      <label><input type="radio" name="sv-rot" value="right"> My head points right</label>
+      <label><input type="radio" name="sv-rot" value="left"> My head points left</label>
+      <label><input type="radio" name="sv-rot" value="flip"> Upside down</label></div>
+    <div class="pj-drop" id="sv-drop">Drop your recording here or <label class="pj-pick">choose a file<input type="file" id="sv-file" hidden
+        accept=".mp4,.mov,.m4v,.webm,.mkv,.3gp,video/*"></label>
+      <div class="ed-hint" style="margin:4px 0 0" id="sv-picked">MP4, MOV, M4V, WEBM, MKV or 3GP, up to 2 GB.</div></div>
+    <div class="row" style="margin-top:12px"><button id="sv-go" class="primary">Make my video</button><span class="dim" id="sv-est">about 5-10 min for a one-minute recording</span></div>
+    <div class="pastrow">Made before <select id="sv-past"><option value="">Your self-explanatory videos…</option></select></div>
+    <div class="msg" id="sv-msg"></div>
+  </div>
   </section>
 
   <section id="tab-edit" hidden>
@@ -886,7 +914,7 @@ $("past").onchange = () => { const vid = $("past").value; if (vid) { $("msg").te
 loadPast();
 setTimeout(() => { const q = new URLSearchParams(location.search), v0 = q.get("v"), t0 = q.get("tab");  // ?v=<video id> opens its page, ?tab=models a tab
   if (v0) showBrief(v0).then(() => { const pb = q.get("play") && document.querySelector("#brief .playbtn"); if (pb) pb.click(); });  // &play=1: play its made short
-  if (["edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].includes(t0)) tab(t0);
+  if (["self", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].includes(t0)) tab(t0);
   if (["content", "timeline", "today", "reddit"].includes(q.get("embed"))) tab(q.get("embed")); });
 $("stop").onclick = async () => { if (confirm("Stop this job?")) await api("/api/stop", {}); };
 // OWNER 2026-12-07: inside the content calendar, opening a menu item again refreshes what it shows (postiz_nav.js)
@@ -900,7 +928,8 @@ function render(j) {
   if (!j) return;
   $("job").classList.add("show");
   $("jtitle").textContent = (j.kind === "edit" ? "Re-rendering " + j.short_id + " with your edits  ·  " : j.kind === "colours" ? "Re-colouring " + j.short_id + "  ·  "
-    : j.kind === "analyze" ? "Analysing  ·  " : j.kind === "script" ? "Writing the scripts  ·  " : j.kind === "new" ? "Making the short  ·  " : "") + (j.title || j.url);
+    : j.kind === "analyze" ? "Analysing  ·  " : j.kind === "script" ? "Writing the scripts  ·  " : j.kind === "new" ? "Making the short  ·  "
+    : j.kind === "self" ? "Your self-explanatory video  ·  " : "") + (j.title || j.url);
   const bar = $("bar"); bar.className = "bar " + (j.status === "done" ? "done" : j.status === "failed" || j.status === "stopped" ? "failed" : "");
   bar.firstElementChild.style.width = (j.status === "done" ? 100 : j.progress) + "%";
   const running = j.status === "running";
@@ -915,7 +944,7 @@ function render(j) {
   $("elapsed").textContent = fmt(j.elapsed_s);
   $("eta").textContent = running ? human(j.eta_s) : "-";
   $("readyat").textContent = running ? new Date(Date.now() + j.eta_s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "-";
-  $("go").disabled = running; $("pj-go").disabled = running; $("ls-go").disabled = running; $("ed-render").disabled = running; $("co-render").disabled = running && j.kind !== "colours"; $("stop").style.display = running ? "" : "none";
+  $("go").disabled = running; $("pj-go").disabled = running; $("ls-go").disabled = running; $("sv-go").disabled = running; $("ed-render").disabled = running; $("co-render").disabled = running && j.kind !== "colours"; $("stop").style.display = running ? "" : "none";
   $("steps").innerHTML = j.steps.map((s) => {
     const st = s.state || "waiting";
     const t = st === "running" ? fmt(s.running_s) + " so far" : st === "done" ? fmt(s.seconds) : st === "cached" ? "reused" : st === "failed" ? "failed" : "";
@@ -1319,9 +1348,10 @@ let ed = null;
 const MIN = 0.6;
 const FILTERS = [["brightness", 0.4, 1.6, 0.05, 1], ["contrast", 0.4, 1.6, 0.05, 1], ["saturation", 0, 2, 0.05, 1], ["warmth", -1, 1, 0.05, 0], ["vignette", 0, 1, 0.05, 0]];
 const tab = (which) => {
-  ["make", "project", "lesson", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].forEach((t) => { $("tab-" + t).hidden = which !== t; const b = $("tab-" + t + "-b"); if (b) b.classList.toggle("on", which === t); });
+  ["make", "project", "lesson", "self", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].forEach((t) => { $("tab-" + t).hidden = which !== t; const b = $("tab-" + t + "-b"); if (b) b.classList.toggle("on", which === t); });
   if (which === "project") pjLoadPast();
   if (which === "lesson") lsLoadPast();
+  if (which === "self") svLoadPast();
   if (which === "calendar") caLoad();
   if (which === "content") ctLoad();
   if (which === "timeline") tlLoad();
@@ -1334,6 +1364,43 @@ const tab = (which) => {
 $("tab-make-b").onclick = () => tab("make");
 $("tab-project-b").onclick = () => tab("project");
 $("tab-lesson-b").onclick = () => tab("lesson");
+$("tab-self-b").onclick = () => tab("self");
+
+/* ---------- Self-explanatory videos (OWNER 2026-12-11): the owner's own recording -> an explainer short ---------- */
+let svFile = null;
+const svPick = (f) => { if (!f) return; svFile = f; $("sv-picked").textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB`; };
+$("sv-file").onchange = (e) => svPick(e.target.files[0]);
+$("sv-drop").ondragover = (e) => { e.preventDefault(); };
+$("sv-drop").ondrop = (e) => { e.preventDefault(); svPick(e.dataTransfer.files[0]); };
+async function svLoadPast() {
+  const r = await fetch("/api/self/list"); if (!r.ok) return;
+  const list = await r.json();
+  $("sv-past").innerHTML = '<option value="">Your self-explanatory videos…</option>' + list.map((v) =>
+    `<option value="${esc(v.id)}" ${v.made ? "" : "disabled"}>${esc(v.title)}${v.made ? "" : " (not made)"} · ${v.pictures === "claude" ? "Claude drawings" : "Qwen doodles"}</option>`).join("");
+}
+$("sv-past").onchange = () => { const v = $("sv-past").value; if (v) loadList().then(() => { const it = document.querySelector(`[data-name*="(${v})"]`); if (it) it.click(); }); };
+$("sv-go").onclick = async () => {
+  const msg = $("sv-msg"); msg.textContent = "";
+  if (!svFile) { msg.textContent = "Choose your recording first."; return; }
+  const pics = document.querySelector('input[name="sv-pics"]:checked').value, rot = document.querySelector('input[name="sv-rot"]:checked').value;
+  $("sv-go").disabled = true;
+  try {
+    const [c1, d1] = await api("/api/self/create", { name: $("sv-name").value.trim(), pictures: pics, rotate: rot });
+    if (c1 !== 200) throw new Error(d1.error || "could not start");
+    await new Promise((ok, bad) => {  // the upload, with its progress (a recording can be large)
+      const x = new XMLHttpRequest();
+      x.open("POST", `/api/self/upload?s=${d1.id}&name=${encodeURIComponent(svFile.name)}`);
+      x.upload.onprogress = (e) => { if (e.lengthComputable) $("sv-est").textContent = `uploading ${Math.round(100 * e.loaded / e.total)}%`; };
+      x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (_) {} x.status === 200 ? ok(j) : bad(new Error(j.error || "upload failed")); };
+      x.onerror = () => bad(new Error("upload failed"));
+      x.send(svFile);
+    });
+    $("sv-est").textContent = "about 5-10 min for a one-minute recording";
+    const [c2, d2] = await api("/api/self/start", { id: d1.id });
+    if (c2 !== 200) throw new Error(d2.error || "could not start");
+    render(d2); svLoadPast();
+  } catch (e) { msg.textContent = String(e.message || e); $("sv-go").disabled = false; }
+};
 $("tab-edit-b").onclick = () => tab("edit");
 $("tab-colours-b").onclick = () => tab("colours");
 $("tab-models-b").onclick = () => tab("models");

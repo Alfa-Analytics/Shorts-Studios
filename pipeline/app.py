@@ -37,6 +37,7 @@ SHORTS_DIR = Path.home() / "Downloads" / "Shorts"
 APPROVED_DIR = Path.home() / "Desktop" / "Finalized Shorts"  # OWNER 2026-11-28: every new short goes here too
 PROJECTS_DIR = Path.home() / "Desktop" / "LinkedIn Project Shorts"  # OWNER 2026-11-30: LinkedIn project shorts go here instead
 LESSONS_DIR = Path.home() / "Desktop" / "Educational Shorts"  # OWNER 2026-12-04: the "Explain a topic" tab's shorts
+SELF_DIR = Path.home() / "Desktop" / "Self-Explained Shorts"  # OWNER 2026-12-11: the "Self-explanatory videos" tab's shorts
 UI_FILE = Path(__file__).with_name("app_ui.html")
 EDGE = [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"), Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe")]
 
@@ -327,9 +328,11 @@ def short_file_name(root: str, vid: str, sid: str) -> str:
 
 def final_dir(root: str, vid: str) -> Path:
     """The Desktop folder a finished short goes to: LinkedIn project shorts have their own, every other short Finalized Shorts."""
-    from pipeline import project
+    from pipeline import project, selfvid
 
     d = ROOT / root / vid
+    if selfvid.is_self(d):
+        return SELF_DIR
     return LESSONS_DIR if project.is_lesson(d) else PROJECTS_DIR if (d / "project.json").exists() else APPROVED_DIR
 
 
@@ -697,6 +700,40 @@ class Studio:
         threading.Thread(target=self._follow, args=(job, log_path, offset), daemon=True).start()
         return 200, job.view()
 
+    def start_self(self, vid: str) -> tuple[int, dict]:
+        """OWNER 2026-12-11: a self-explanatory video (pipeline/selfvid.py): the owner's own recording -> explainer short,
+        one `pipeline selfvid` run (steps 01-08), then Keep / Discard like every app job (Keep -> Desktop\\Self-Explained Shorts)."""
+        from pipeline import selfvid
+
+        try:
+            d = selfvid.run_dir(vid)
+        except ValueError:
+            return 400, {"error": "Upload your recording first."}
+        if not selfvid.is_self(d) or not selfvid.meta(d).get("source"):
+            return 400, {"error": "Upload your recording first."}
+        with self.lock:
+            if self.job and self.job.status == "running":
+                return 409, {"error": "Something is already being made. Wait for it, or press Stop."}
+            if other_pipeline_running():
+                return 409, {"error": "Another pipeline run is going right now (started outside the app). Try again when it has finished."}
+            if problem := local_model_problem("script"):
+                return 409, {"error": problem}
+            cfg = app_config()
+            m = selfvid.meta(d)
+            job = Job(url=f"self:{vid}", video_id=vid, kind="self", stage_ids=list(selfvid.STEPS), detail="Turning the recording upright",
+                      names=dict(selfvid.STEPS), title=m.get("name") or m.get("source_name") or "Your recording",
+                      mp4=d / "out" / "s01.mp4")  # fmt: skip
+            log_path = d / "pipeline.log"
+            offset = log_path.stat().st_size if log_path.exists() else 0
+            out = ROOT / APP_RUNS / f"{vid}.console.txt"
+            env = {**os.environ, "COLUMNS": "200", "PYTHONIOENCODING": "utf-8"}
+            job.proc = subprocess.Popen([PY, "-m", "pipeline", "selfvid", "--run", vid, "--config", str(cfg)], cwd=str(ROOT), env=env,
+                                        stdout=out.open("w", encoding="utf-8"), stderr=subprocess.STDOUT,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # fmt: skip
+            self.job = job
+        threading.Thread(target=self._follow, args=(job, log_path, offset), daemon=True).start()
+        return 200, job.view()
+
     def make_short(self, vid: str, shorts: list[str] | None = None, design: dict | None = None, step: str = "all") -> tuple[int, dict]:
         """After the owner read the brief, for the shorts they ticked (`shorts`; None = every short of the selection):
         step "script": write the scripts only (stage 05, ~40 s), for the owner's script check;
@@ -938,6 +975,14 @@ class Studio:
                     job.calendar = f"Watch it, then Keep it (saved to {final.name}, then reviewed and put in the calendar) or Discard it"
                 return
         mp4 = job.mp4 or ROOT / job.run_root / job.video_id / "out" / f"{job.short_id}.mp4"
+        if job.kind == "self" and job.proc.returncode == 0 and mp4.exists():
+            from pipeline import selfvid
+
+            try:
+                job.title = json.loads((mp4.parent / "manifest.json").read_text(encoding="utf-8")).get("title") or job.title
+            except (OSError, ValueError):
+                pass
+            job.dest = selfvid.final_name(job.title, job.video_id)
         if job.kind == "colours" and job.proc.returncode == 0:
             job.stages["08"] = {"state": "done", "seconds": round(time.time() - job.started, 1)}
         if job.proc.returncode == 0 and mp4.exists():
@@ -1802,6 +1847,10 @@ def make_handler(studio: Studio):
                                calendar_plan(q.get("v", [""])[0], q.get("s", [""])[0]))  # fmt: skip
                 except (CalendarError, PipelineError, ValueError, OSError, KeyError) as e:
                     self._json(400, {"error": str(e)[:400]})
+            elif u.path == "/api/self/list":  # OWNER 2026-12-11: the "Self-explanatory videos" tab's earlier videos
+                from pipeline import selfvid
+
+                self._json(200, selfvid.listing())
             elif u.path == "/api/projects":  # ?kind=lesson: the "Explain a topic" tab's lessons
                 self._json(200, projects_list("lesson" if parse_qs(u.query).get("kind", [""])[0] == "lesson" else "project"))
             elif u.path == "/api/brief":
@@ -1973,6 +2022,17 @@ def make_handler(studio: Studio):
                 except (social.CalendarError, ValueError, OSError) as e:
                     self._json(400, {"error": str(e)[:400]})
                 return
+            if u.path == "/api/self/upload":  # OWNER 2026-12-11: the owner's recording, raw bytes, ?s=<id>&name=<file name>
+                from pipeline import selfvid
+
+                q = parse_qs(u.query)
+                try:  # streamed to disk in 1 MB pieces: a recording can be a few hundred MB
+                    f = selfvid.save_upload(q.get("s", [""])[0], q.get("name", ["video.mp4"])[0], self.rfile, n)
+                    self._json(200, {"ok": True, "file": f.name, "mb": round(f.stat().st_size / 1e6, 1)})
+                except (ValueError, OSError) as e:
+                    self.close_connection = True  # the rest of the body (if any) is not read
+                    self._json(400, {"error": str(e)[:300]})
+                return
             if u.path == "/api/project/upload":  # raw file bytes, ?p=<project>&name=<file name>
                 q = parse_qs(u.query)
                 try:
@@ -1994,6 +2054,15 @@ def make_handler(studio: Studio):
                     self._json(200, create_project(data))
                 except (ValueError, OSError) as e:
                     self._json(400, {"error": str(e)[:300]})
+            elif self.path == "/api/self/create":  # OWNER 2026-12-11: a self-explanatory video: name, pictures, rotation
+                from pipeline import selfvid
+
+                try:
+                    self._json(200, {"id": selfvid.create(str(data.get("name", "")), str(data.get("pictures", "qwen")), str(data.get("rotate", "auto")))})
+                except (ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:300]})
+            elif self.path == "/api/self/start":  # ... after the upload: make it
+                self._json(*studio.start_self(str(data.get("id", ""))))
             elif self.path == "/api/project/analyse":  # read the files, Claude's project brief (then the same brief page)
                 self._json(*studio.start_project(str(data.get("project", ""))))
             elif self.path in ("/api/final/keep", "/api/final/discard"):  # OWNER 2026-12-07: a made video, Keep or Discard

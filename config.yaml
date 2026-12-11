@@ -142,6 +142,7 @@ social:                    # OWNER 2026-12-02: content calendar = self-hosted Po
     podcast: [instagram, facebook, x, reddit]
     project: [linkedin, reddit]   # OWNER 2026-12-08: LinkedIn project shorts go on Reddit too
     lesson: [linkedin, youtube, x]   # OWNER 2026-12-04: educational shorts go on LinkedIn, YouTube and X
+    self: [linkedin, youtube, x]     # OWNER 2026-12-11: self-explanatory videos (the owner's own recordings), like lessons
 
 news:                      # OWNER 2026-12-07: "Latest news" in the Reddit tab (pipeline/news.py): free public feeds only
   days: 7                  # only stories from the last 7 days

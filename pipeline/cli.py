@@ -503,3 +503,19 @@ def customers_resume() -> None:
 
     Store().put("paused", "0")
     console.print("customer videos resumed")
+
+
+@app.command("selfvid")
+def selfvid_cmd(
+    run: str = typer.Option(..., "--run", help="The self-explanatory video's id (sv + 9 hex, from the app's tab)"),
+    config: Optional[Path] = typer.Option(None),
+) -> None:
+    """Self-explanatory video (pipeline/selfvid.py): the owner's own recording -> upright, words, trimmed, cut out,
+    a visual per idea (Qwen doodles or Claude drawings), captions -> runs_app/<id>/out/s01.mp4."""
+    from pipeline import selfvid
+    from pipeline.runner import get_logger
+
+    cfg = _setup(config)
+    d = selfvid.run_dir(run)
+    mp4 = selfvid.run(cfg, run, get_logger(d))
+    console.print(f"self-explanatory video: {mp4}")
