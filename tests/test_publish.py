@@ -428,8 +428,23 @@ def test_x_refuses_long_videos_and_is_not_marked_when_x_says_it_failed(cfg, worl
     assert not any(p["id"] == "x" and p.get("posted") for p in view["platforms"])
 
 
-def test_x_text_fits_280_characters():
+def test_x_text_fits_the_shorter_x_limit():  # OWNER 2026-12-14: at most social.X_MAX (180), not 280
     v = {"title": "T", "name": "x.mp4"}
     assert publish.x_text(v, [{"platform": "x", "text": "mine"}], "other") == "mine"
-    assert publish.x_text(v, [], "w" * 300).endswith("…") and len(publish.x_text(v, [], "w" * 300)) == 280
+    assert publish.x_text(v, [], "w" * 300).endswith("…") and len(publish.x_text(v, [], "w" * 300)) <= 180
     assert publish.x_text(v, []) == "T"
+
+
+def test_today_instagram_tab_lists_approved_lessons_and_projects(cfg, world, monkeypatch):
+    """OWNER 2026-12-16: "a new tab in Today which shows me Instagram videos (educational + project) so I can post them"."""
+    root, desk, iid = world
+    monkeypatch.setattr(publish, "_ig_state", lambda v, d: "same")
+    caps = lambda i: {**captions(i), "instagram": "The Instagram caption. #ai"}  # noqa: E731
+    ig = publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["instagram"]
+    assert [v["id"] for v in ig] == [iid] and ig[0]["text"] == "The Instagram caption. #ai" and ig[0]["posted"] is None
+    assert ig[0]["ig"] == "same" and ig[0]["kind"] == "lesson"
+    approvals.set_posted(cfg, iid, "instagram", True, root=root, desktop=desk, now=NOW)  # "Mark posted on Instagram"
+    ig = publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["instagram"]
+    assert ig[0]["posted"] and ig[0]["posted"]["at"] == "2026-12-07"
+    approvals.review(cfg, iid, "waiting", root=root, desktop=desk)  # not approved -> not listed
+    assert publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["instagram"] == []

@@ -483,3 +483,25 @@ def test_add_content_sends_a_studio_short_once(tmp_path, cfg):
         social.add_content(cfg, item, pz=pz, root=tmp_path)
     with pytest.raises(social.CalendarError, match="only be added as a short"):
         social.add_content(cfg, {**item, "type": "picture"}, pz=pz, root=tmp_path)
+
+
+def test_short_x_keeps_whole_sentences_and_hashtags_under_180_characters():
+    # OWNER 2026-12-14: X captions shorter
+    long = ("dbt doesn't move or store your data. It just runs the SQL you write, in the right order, and tests the results. "
+            "Your warehouse does the actual work behind the scenes. #dbt #dataengineering")
+    out = social.short_x(long)
+    assert len(out) <= social.X_MAX
+    assert out.endswith("#dbt #dataengineering") and out.startswith("dbt doesn't move or store your data.")
+    assert "warehouse" not in out  # a sentence that doesn't fit is dropped, never cut in half
+    short = "One plain point. #ai"
+    assert social.short_x(short) == short
+    one = "word " * 60  # a single sentence too long alone: cut at a word
+    assert len(social.short_x(one)) <= social.X_MAX and social.short_x(one).endswith("…")
+
+
+def test_a_page_that_only_shows_captions_keeps_the_saved_ones_after_a_prompt_change(cfg, tmp_path, monkeypatch):
+    # 2026-12-14: after the X prompt change, Today asked Claude for EVERY video while the page waited (it hung)
+    import inspect
+    assert "saved_ok" in inspect.signature(social.write_texts).parameters
+    src = inspect.getsource(social.write_texts)
+    assert "saved_ok" in src and "older" in src

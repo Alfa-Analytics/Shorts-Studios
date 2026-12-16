@@ -32,7 +32,7 @@ audience is in the United States.
 - `linkedin`: hook line, then 3-6 short paragraphs (1-2 sentences each) with the practical takeaway for a
   professional reader, then 3 hashtags on the last line. For `kind: project` this is written for you elsewhere: still
   fill it with a good post.
-- `x`: ONE post of at most 260 characters INCLUDING hashtags and spaces. The single most surprising point, said
+- `x`: ONE short post of at most 180 characters INCLUDING hashtags and spaces. The single most surprising point, said
   plainly. At most 2 hashtags. Count the characters.
 - `reddit_title`: Reddit hates marketing. A plain, specific, honest title (10-200 characters) that states what the
   video shows, like a person sharing something interesting: no hashtags, no emoji, no clickbait, no "we made".

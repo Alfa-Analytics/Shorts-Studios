@@ -24,7 +24,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from pipeline import ROOT, analytics, approvals, youtube
+from pipeline import ROOT, analytics, approvals, social, youtube
 
 # where "Copy caption & open" goes (the page fills in the text itself where the platform allows it)
 COMPOSE = {
@@ -69,6 +69,17 @@ def _local_day(utc_iso: str) -> datetime:
     return datetime.fromisoformat(utc_iso.replace("Z", "+00:00")).astimezone()
 
 
+INSTAGRAM_KINDS = ("lesson", "project")  # OWNER 2026-12-16: Today > Instagram lists these (educational + LinkedIn project)
+
+
+def _ig_state(v: dict, desktop: Path | None) -> str | None:
+    """'same' | 'ready' | 'making' | 'none': the 9:16 copy an Instagram row downloads (pipeline/vertical.py)."""
+    from pipeline import gallery, vertical
+
+    f = gallery.find(v.get("folder") or "", v.get("name") or "", desktop) if v.get("folder") in gallery.SECTIONS else None
+    return vertical.state(f) if f else None
+
+
 def today(cfg, *, root: Path = ROOT, desktop: Path | None = None, now: datetime | None = None, captions=None) -> dict:
     """Approved videos per platform: late (planned before today, not posted), today, tomorrow, and posted today.
     Each row carries `status`: every platform of that video and whether it is posted."""
@@ -109,6 +120,7 @@ def today(cfg, *, root: Path = ROOT, desktop: Path | None = None, now: datetime 
                 "text": cap.get("text"), "post_title": cap.get("title"), "limit": cap.get("limit"),
                 "text_error": texts_cache[v["id"]].get("_error"), "compose": COMPOSE.get(p["id"], ""), "status": status,
                 "subreddits": cap.get("subreddits") if p["id"] == "reddit" else None,
+                "ig": _ig_state(v, desktop) if p["id"] == "instagram" else None,  # OWNER 2026-12-16: Instagram gets 9:16
             })  # fmt: skip
     for k in ("late", "today", "tomorrow"):
         groups[k].sort(key=lambda r: (r["when"] or {}).get("utc", ""))
@@ -148,7 +160,27 @@ def today(cfg, *, root: Path = ROOT, desktop: Path | None = None, now: datetime 
                 for v in approvals.items(cfg, root, desktop)
                 if v["present"] and v["status"] == "approved" and v["id"] not in has_x
                 and not any(p["id"] == "x" and p.get("posted") for p in v["platforms"])]  # fmt: skip
+    # OWNER 2026-12-16 ("I JUST WANT THE EDUCATIONAL AND THE PROJECT VIDEOS ... A NEW TAB IN TODAYS WHICH WOULD SHOW ME
+    # INSTAGRAM VIDEOS SO THAT I CAN POST THEM"): every approved lesson and project video, 9:16 (pipeline/vertical.py),
+    # with its Instagram caption; posted ones (newest first) can be undone
+    insta = []
+    for v in approvals.items(cfg, root, desktop):
+        if not (v["present"] and v["status"] == "approved" and v["kind"] in INSTAGRAM_KINDS):
+            continue
+        try:
+            text = captions(v["id"]).get("instagram") or ""
+        except approvals.ReviewError as e:
+            text = ""
+            err = str(e)
+        else:
+            err = None
+        mark = next((p.get("posted") for p in v["platforms"] if p["id"] == "instagram"), None)
+        insta.append({"id": v["id"], "title": v["title"], "kind": v["kind"], "kind_label": v["kind_label"], "name": v["name"],
+                      "text": text, "text_error": err, "ig": _ig_state(v, desktop), "posted": mark or None,
+                      "status": [{"platform": p["id"], "label": p["label"], "posted": bool(p.get("posted"))} for p in v["platforms"]]})  # fmt: skip
+    insta = [r for r in insta if not r["posted"]] + sorted((r for r in insta if r["posted"]), key=lambda r: r["posted"].get("at") or "", reverse=True)
     return {"day": now.strftime("%A %d %B").replace(" 0", " "), "groups": groups, "not_on_youtube": not_on_yt, "not_on_x": not_on_x,
+            "instagram": insta,
             "not_on_facebook": not_on_fb, "not_on_reddit": not_on_rd, "youtube": youtube.status(root), "views": views(root),
             "facebook": facebook_status(), "reddit": facebook_status(script=REDDIT_SCRIPT), "x": facebook_status(script=X_SCRIPT)}
 
@@ -345,10 +377,10 @@ def views(root: Path = ROOT) -> dict:
     return {"updated": d.get("fetched") or "", "by_id": by}
 
 def x_text(view: dict, caps: list[dict], extra: str = "") -> str:
-    """The short's X post (its X caption, else the X text written for it), else its title; <= 280 characters."""
+    """The short's X post (its X caption, else the X text written for it), else its title; <= social.X_MAX characters."""
     by = {c["platform"]: c for c in caps}
     text = (by.get("x") or {}).get("text") or extra or view["title"] or view["name"]
-    return text if len(text) <= 280 else text[:279].rstrip() + "…"
+    return social.short_x(text)
 
 
 def _seconds(video: Path) -> float:

@@ -291,12 +291,20 @@ def add_to_calendar(cfg, iid: str, *, pz: social.Postiz | None = None, root: Pat
                 if media is None:  # the approved file itself, uploaded once
                     up = pz.upload(Path(live["file"]))
                     media = [{"id": up["id"], "path": up["path"], "kind": "video", "name": live["name"]}]
+                use = media
+                if plat == "instagram":  # OWNER 2026-12-16: Instagram gets 9:16 (a 4:5 project short's 9:16 copy)
+                    from pipeline import vertical
+
+                    igf = vertical.for_instagram(Path(live["file"]), root=root)
+                    if igf != Path(live["file"]):
+                        up = pz.upload(igf)
+                        use = [{"id": up["id"], "path": up["path"], "kind": "video", "name": igf.name}]
                 when = social.next_slot(cfg, plat, [x["when"] for x in busy[plat]], now)
                 text = texts.get("reddit_title", "") if plat == "reddit" else texts.get(plat, "")
                 title = texts.get("reddit_title") if plat == "reddit" else texts.get("youtube_title") or live["title"] if plat == "youtube" else None
                 post = {"platform": plat, "text": text, "et": social.utc_to_et(when).strftime("%Y-%m-%dT%H:%M"),
                         "title": title, "subreddits": texts.get("subreddits")}  # fmt: skip
-                got = social.compose(cfg, [post], media, pz=pz, root=root, source=src)[plat]
+                got = social.compose(cfg, [post], use, pz=pz, root=root, source=src)[plat]
                 busy[plat].append({"when": when})
                 when_l = {k: v for k, v in got.items() if k != "postiz"}
                 done[plat] = {"when": when_l, "postiz": got.get("postiz")}
@@ -390,7 +398,7 @@ def captions(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, c
     each one is already a draft in the calendar."""
     live, video, sid = _live_link(iid, root, desktop)
     try:
-        texts = social.write_texts(cfg, video, sid, root=root, complete=complete)
+        texts = social.write_texts(cfg, video, sid, root=root, complete=complete, saved_ok=True)
     except social.CalendarError as e:
         raise ReviewError(str(e)) from e
     rec = _load(root).get(iid, {})
@@ -401,7 +409,10 @@ def captions(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, c
             continue
         tk, hk = CAPTION_FIELDS[plat]
         d = done.get(plat) or {}
-        out.append({"platform": plat, "label": social.PLATFORMS[plat]["label"], "text": texts.get(tk, "") if tk else None,
+        text = texts.get(tk, "") if tk else None
+        if plat == "x" and text:
+            text = social.short_x(text)  # OWNER 2026-12-14: X captions shorter (older ones were written up to 260)
+        out.append({"platform": plat, "label": social.PLATFORMS[plat]["label"], "text": text,
                     "title": texts.get(hk, "") if hk else None, "limit": social.PLATFORMS[plat]["limit"],
                     "title_limit": 100 if plat == "youtube" else 200 if plat == "reddit" else None,
                     "in_calendar": bool(d.get("postiz")), "when": d.get("when"), "posted": bool((rec.get("posted") or {}).get(plat)),
@@ -409,7 +420,8 @@ def captions(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, c
     # Reddit's title + subreddits even when Reddit isn't one of its kind's platforms (Today's one-click "Post on Reddit")
     reddit = {"title": texts.get("reddit_title", ""), "subreddits": list(texts.get("subreddits") or [])}
     # and X's text for the same reason (OWNER 2026-12-10, "can we have a button for twitter/ as well")
-    return {"id": iid, "platforms": out, "edits": rec.get("caption_edits", []), "reddit": reddit, "x": texts.get("x", "")}
+    return {"id": iid, "platforms": out, "edits": rec.get("caption_edits", []), "reddit": reddit, "x": texts.get("x", ""),
+            "instagram": texts.get("instagram") or texts.get("facebook") or texts.get("linkedin") or ""}  # Today > Instagram
 
 
 def set_caption(cfg, iid: str, platform: str, text: str | None = None, title: str | None = None, by: str = "", *,
@@ -431,7 +443,7 @@ def set_caption(cfg, iid: str, platform: str, text: str | None = None, title: st
         if not new[hk]:
             raise ReviewError("the title is empty")
     try:
-        texts = {**social.write_texts(cfg, video, sid, root=root, complete=complete), **new}
+        texts = {**social.write_texts(cfg, video, sid, root=root, complete=complete, saved_ok=True), **new}
     except social.CalendarError as e:
         raise ReviewError(str(e)) from e
     post = _post_for(platform, texts, "2000-01-01T00:00")
@@ -440,8 +452,8 @@ def set_caption(cfg, iid: str, platform: str, text: str | None = None, title: st
         probs.append(f"{social.PLATFORMS[platform]['label']}: the title is too long")
     if hk and "#" in texts.get(hk, ""):
         probs.append(f"{social.PLATFORMS[platform]['label']}: no hashtags in the title")
-    if platform == "x" and len(texts.get("x", "")) > 280:
-        probs.append(f"X: {len(texts['x'])} characters, the limit is 280")
+    if platform == "x" and len(texts.get("x", "")) > social.X_MAX:  # OWNER 2026-12-14: X captions shorter
+        probs.append(f"X: {len(texts['x'])} characters, keep it at most {social.X_MAX}")
     if probs:
         raise ReviewError("; ".join(probs))
     with _CAL:

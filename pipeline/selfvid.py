@@ -1,28 +1,40 @@
 """Self-explanatory videos (OWNER 2026-12-11, the app's "Self-explanatory videos" tab): the owner uploads their OWN
 talking-head recording; the app turns it into a vertical explainer short:
 
-  01 upright   ffmpeg applies the phone's rotation; a sideways recording (no rotation tag, e.g. WhatsApp) is turned by
-               the owner's choice or, on "auto", by Claude looking at one frame (which way the head points)
-  02 words     faster-whisper + wav2vec2 word times (workers/asr, GPU 1)
-  03 trim      pauses longer than PAUSE_MAX shortened, the start/end silence cut, sound levelled to -14 LUFS (ffmpeg)
-  04 cutout    Robust Video Matting cuts the speaker out (workers/camera/matte.py, GPU 1), then track_crop.py keeps the
-               head centred in a square, so they sit steady in the circle at the bottom
-  05 plan      ONE Claude call: scenes (fixed layouts, prompts/self_plan.md, schemas/selfvid.py), checked in code, one repair
-  06 pictures  "qwen": Qwen-Image doodles as stickers (workers/qwen, GPU 1, one model at a time) cut off their backdrop
-               (workers/qwen/cutout.py); "claude": Claude drew them as SVG inside the plan (no GPU)
-  07 build     the HyperFrames project: scenes on the speaker's word times, captions, the speaker in the circle
-  08 render    hyperframes render -> out/s01.mp4 + out/manifest.json (title, caption, hashtags: Videos + calendar)
+  01 upright     ffmpeg applies the phone's rotation; a sideways recording (no rotation tag, e.g. WhatsApp) is turned by
+                 the owner's choice or, on "auto", by Claude looking at one frame (which way the head points)
+  02 words       faster-whisper + wav2vec2 word times (workers/asr, GPU 1)
+  03 trim        pauses longer than PAUSE_MAX shortened, the start/end silence cut, sound levelled to -14 LUFS (ffmpeg)
+  04 gaze        OWNER 2026-12-15 ("make the eyes face towards the camera ... for every video"): LivePortrait on GPU 1
+                 pulls the speaker's eyes to the camera, frame by frame. Head, mouth, light and voice are not changed:
+                 only the five implicit keypoints LivePortrait's own pipeline treats as "the eyes" (11, 13, 15, 16, 18)
+                 are replaced with the keypoints of one anchor frame of the SAME speaker whose eyes are closest to
+                 looking at the camera (picked in code: smallest eye-keypoint expression magnitude). The animated face
+                 is pasted back into the original frame. Script: C:/lipsync/tools/eye_center.py, runner: C:/lipsync/
+                 run_eye_center.sh (Docker image liveportrait:1, built from the LatentSync base). Turned off per video
+                 with selfvid.json `gaze: "off"`; a missing Docker image or a tool failure is non-fatal: the original
+                 clip goes through, the log says why
+  05 cutout      Robust Video Matting cuts the speaker out (workers/camera/matte.py, GPU 1), then track_crop.py keeps
+                 the head centred in a wide box, so they sit steady in the box at the bottom
+  06 plan        ONE Claude call: scenes (fixed layouts, prompts/self_plan.md, schemas/selfvid.py), checked in code, one repair
+  07 pictures    "qwen": Qwen-Image doodles as stickers (workers/qwen, GPU 1, one model at a time) cut off their backdrop
+                 (workers/qwen/cutout.py); "claude": Claude drew them as SVG inside the plan (no GPU)
+  08 build       the HyperFrames project: scenes on the speaker's word times, captions, the speaker in the wide box
+  09 render      hyperframes render -> out/s01.mp4 + out/manifest.json (title, caption, hashtags: Videos + calendar)
 
-No face changes (OWNER 2026-12-11: no lip-sync, no head turning). Runs in runs_app/sv<9 hex>/ (11 chars, like a
-project, so every app route that takes a video id works). `python -m pipeline selfvid --run <id>`. Every GPU step goes
-through gpu.run_worker (waits for LM Studio, GPU 1 only); Qwen-Image only starts with >= QWEN_MIN_RAM_GB of free RAM
-(the owner's 80% RAM rule), else the pictures are drawn by Claude."""
+OWNER 2026-12-11 / 2026-12-15: no lip-sync, no head turning; eye-gaze centring (step 04) is the ONE allowed face change
+in this pipeline (LivePortrait wrapper, animation_region = "eyes" only). LatentSync and LivePortrait head-turning stay in
+C:/lipsync for tests only. Runs in runs_app/sv<9 hex>/ (11 chars, like a project, so every app route that takes a video
+id works). `python -m pipeline selfvid --run <id>`. Every GPU step goes through gpu.run_worker or gpu.require_vram
+(waits for LM Studio, GPU 1 only); Qwen-Image only starts with >= QWEN_MIN_RAM_GB of free RAM (the owner's 80% RAM
+rule), else the pictures are drawn by Claude."""
 
 from __future__ import annotations
 
 import html
 import json
 import logging
+import os
 import re
 import secrets
 import shutil
@@ -41,13 +53,30 @@ UPLOAD_MAX_MB = 2048
 PICTURES = ("qwen", "claude")
 ROTATE = {"auto": None, "none": "", "left": "transpose=1", "right": "transpose=2", "flip": "transpose=2,transpose=2"}
 # "left"/"right" = the way the top of the head points in the recording; turning it upright is the opposite turn
-STEPS = {"01": "Turn upright", "02": "Write down the words", "03": "Trim pauses + level the sound", "04": "Cut you out",
-         "05": "Plan the scenes", "06": "Make the pictures", "07": "Build the video", "08": "Render"}  # fmt: skip
+GAZE_MODES = ("fix", "off")  # OWNER 2026-12-15: default "fix" = centre the speaker's eyes on the camera; "off" skips it
+STEPS = {"01": "Turn upright", "02": "Write down the words", "03": "Trim pauses + level the sound",
+         "04": "Centre your eyes on the camera", "05": "Cut you out", "06": "Plan the scenes",
+         "07": "Make the pictures", "08": "Build the video", "09": "Render"}  # fmt: skip
+# LivePortrait tools live at C:/lipsync (see CLAUDE.md "self-explanatory videos"); the gaze step is non-fatal
+LIPSYNC_ROOT = Path("C:/lipsync")
+GAZE_VRAM_GB = 5.0  # LivePortrait wrapper peaks around 3.5-4.5 GB on this PC; the check adds 0.5 GB headroom
+GAZE_TIMEOUT_S = 3600
 PAUSE_MAX, PAUSE_KEEP = 0.6, 0.3  # a pause longer than PAUSE_MAX s is shortened to PAUSE_KEEP s
 FPS = 25
 W, H = 1080, 1920
-CX, CY, CR = 540, 1565, 320  # the speaker's circle
-HOLD_END = 2.0  # the closing scene holds this long after the voice
+# OWNER 2026-12-12 ("remove the round background and make it wide square"): the speaker in a wide rounded box at the
+# bottom, no disc behind them (the page shows through the cut-out), the chest cut fading out at the box's bottom edge
+BX, BY, BW, BH = 60, 1215, 960, 640
+HOLD_END = 0.4  # the closing scene holds this long after the voice before the brand outro
+# OWNER 2026-12-15 ("use the same violet background the one we decided"): the violet-blue gradient panel behind the speaker
+SPEAKER_BG = "linear-gradient(135deg, #7b6cf6 0%, #5b8def 100%)"
+# OWNER 2026-12-15 ("fit my face inside the box, it looks big"; then "too zoomed out ... still blurry part above the
+# head"): the speaker is shown at this share of the full box size; the box itself is as tall as the speaker (kept on the
+# same bottom line), so a recording that cuts through the hair is cut by the box's own top edge, never faded; the
+# gradient shows at the sides, where the cut-out's left/right edges fade out softly
+SPEAKER_SCALE = 0.84
+OUTRO_SEC = 3.0  # "Follow Alfa Analytics for more" with the logo, after HOLD_END (OWNER 2026-12-15)
+OUTRO_TEXT = "Follow Alfa Analytics for more"
 QWEN_MIN_RAM_GB = 24.0  # Qwen-Image's load peaks ~16 GB of RAM above idle: start it only with this much free
 INK, ACCENT, TINT, BG = "#17181f", "#5b3df5", "#e4ddf7", "#f4efe6"
 STICKER_STYLE = ("A clean hand-drawn marker doodle in crisp flat vector style, as a die-cut sticker: thick smooth dark navy outlines of one "
@@ -75,16 +104,25 @@ def meta(d: Path) -> dict:
     return json.loads((d / META).read_text(encoding="utf-8"))
 
 
-def create(name: str = "", pictures: str = "qwen", rotate: str = "auto", root: Path = ROOT) -> str:
+def create(name: str = "", pictures: str = "qwen", rotate: str = "auto", gaze: str = "fix",
+           root: Path = ROOT) -> str:  # fmt: skip
     if pictures not in PICTURES:
         raise ValueError(f"pictures must be one of {PICTURES}")
     if rotate not in ROTATE:
         raise ValueError(f"rotate must be one of {tuple(ROTATE)}")
+    if gaze not in GAZE_MODES:
+        raise ValueError(f"gaze must be one of {GAZE_MODES}")
     vid = "sv" + secrets.token_hex(5)[:9]
     d = run_dir(vid, root)
     (d / "src").mkdir(parents=True)
-    (d / META).write_text(json.dumps({"name": name.strip()[:80], "pictures": pictures, "rotate": rotate, "source": None,
-                                      "created": time.time()}, indent=1), encoding="utf-8")  # fmt: skip
+    (d / META).write_text(
+        json.dumps(
+            {"name": name.strip()[:80], "pictures": pictures, "rotate": rotate, "gaze": gaze,
+             "source": None, "created": time.time()},
+            indent=1,
+        ),
+        encoding="utf-8",
+    )
     return vid
 
 
@@ -387,6 +425,63 @@ def step_trim(d: Path, words: list[dict], total: float, log) -> tuple[list[dict]
     return new, speech
 
 
+def step_gaze(cfg, d: Path, log) -> None:
+    """OWNER 2026-12-15: centre the speaker's eyes on the camera (LivePortrait wrapper on GPU 1). Non-fatal: a missing
+    Docker image or a tool failure leaves the original clip in place and the pipeline keeps going. Writes a backup to
+    work/cut_pre_gaze.mp4 so the owner can A/B the look."""
+    from pipeline import lmturn
+    from pipeline.gpu import _local_cfg, require_vram
+
+    m = meta(d)
+    if m.get("gaze", "fix") == "off":
+        log.info("gaze: 'off' in selfvid.json — skipping")
+        return
+    work = d / "work"
+    cut = work / "cut.mp4"
+    if not cut.exists():
+        raise RuntimeError("step_gaze needs work/cut.mp4 (step_trim first)")
+    tools = LIPSYNC_ROOT / "tools" / "eye_center.py"
+    lp_weights = LIPSYNC_ROOT / "LivePortrait" / "pretrained_weights" / "liveportrait"
+    if not tools.exists() or not lp_weights.exists():
+        log.warning("gaze: skipping — %s or LivePortrait weights are missing", tools)
+        return
+    require_vram(cfg.gpus.transcribe, GAZE_VRAM_GB, stage="self gaze", log=log)
+    backup = work / "cut_pre_gaze.mp4"
+    if not backup.exists():
+        shutil.copy2(cut, backup)
+    out = work / "cut_eye.mp4"
+    out.unlink(missing_ok=True)
+    cmd = [
+        "docker", "run", "--rm", "--gpus", "all",
+        "-e", f"CUDA_VISIBLE_DEVICES={cfg.gpus.transcribe}",
+        "-e", "LIPSYNC_VRAM_FRACTION=0.75",
+        "--shm-size=4g",
+        "-v", f"{LIPSYNC_ROOT / 'LivePortrait'}:/lp",
+        "-v", f"{LIPSYNC_ROOT / 'tools'}:/tools",
+        "-v", f"{work}:/work",
+        "-w", "/lp", "liveportrait:1",
+        "python", "/tools/eye_center.py", "/work/cut_pre_gaze.mp4", "/work/cut_eye.mp4",
+    ]
+    env = {**os.environ, "MSYS_NO_PATHCONV": "1"}
+    log.info("gaze: LivePortrait eye-centre on GPU %d (liveportrait:1)", cfg.gpus.transcribe)
+    with lmturn.gpu_turn(_local_cfg(), "LivePortrait eye-center (self gaze)", log, strict=True):
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=GAZE_TIMEOUT_S, env=env)  # fmt: skip
+    for line in (r.stdout or "").splitlines()[-6:]:
+        log.info("gaze: %s", line)
+    if r.returncode != 0:
+        tail = ((r.stdout or "") + "\n" + (r.stderr or "")).strip().splitlines()[-25:]
+        log.warning("gaze: LivePortrait failed (%d) — keeping the original clip. Last lines:\n%s",
+                    r.returncode, "\n".join(tail))  # fmt: skip
+        out.unlink(missing_ok=True)
+        return
+    if not out.exists() or out.stat().st_size == 0:
+        log.warning("gaze: no output file — keeping the original clip")
+        return
+    shutil.move(out, cut)
+    log.info("gaze: eyes centred on the camera (backup at %s)", backup.name)
+
+
 def step_cutout(cfg, d: Path, log) -> None:
     from pipeline.gpu import run_worker
 
@@ -394,7 +489,7 @@ def step_cutout(cfg, d: Path, log) -> None:
     raw = work / "presenter_raw.webm"
     run_worker("camera", "matte.py", [str(work / "cut.mp4"), str(raw)], gpu=cfg.gpus.transcribe, stage="self cutout", log=log, timeout_s=3600)
     py = ROOT / "workers" / "camera" / ".venv" / "Scripts" / "python.exe"
-    r = subprocess.run([str(py), "-I", str(ROOT / "workers" / "camera" / "track_crop.py"), str(raw), str(d / "project" / "assets" / "presenter.webm"), "640"],
+    r = subprocess.run([str(py), "-I", str(ROOT / "workers" / "camera" / "track_crop.py"), str(raw), str(d / "project" / "assets" / "presenter.webm"), str(BW), str(BH)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")  # fmt: skip
     if r.returncode != 0:
         raise RuntimeError(f"centring the speaker failed: {(r.stdout + r.stderr).strip()[-300:]}")
@@ -560,6 +655,7 @@ CSS = f"""
   .chip {{ white-space: nowrap; font-size: 46px; font-weight: 700; padding: 12px 24px; border: 5px solid; border-radius: 18px; background: #fff; }}
   .strike {{ position: relative; font-size: 44px; font-weight: 700; color: #6b6f78; }}
   .final {{ background: {ACCENT}; color: #fff; font-size: 64px; font-weight: 700; line-height: 1.08; text-align: center; padding: 36px 44px; border-radius: 28px; max-width: 900px; }}
+  .final .v {{ color: #fff6cc; }}  /* OWNER 2026-12-15: the highlighted word on the violet closing card, not violet (which would be invisible) */
 """
 HELPERS = """
       const tl = gsap.timeline({ paused: true });
@@ -649,8 +745,11 @@ def scene_html(s, k: int, pics: dict[str, str]) -> tuple[str, list[tuple[str, st
         add(f'<div id="{p}-chips" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:940px">{chips}</div>', f"#{p}-chips .chip", "chips", s.cue)
     if lay == "closing":
         if s.strike:
-            add(f'<div class="card strike" id="{p}-st">{_e(s.strike)}<svg style="position:absolute;left:20px;top:50%" width="94%" height="14">'
-                f'<line class="ln" x1="0" y1="7" x2="100%" y2="7" stroke="#d64545" stroke-width="10" stroke-linecap="round"/></svg></div>', f"#{p}-st", "strike")  # fmt: skip
+            add(f'<div class="card strike" id="{p}-sk">{_e(s.strike)}<svg style="position:absolute;left:20px;top:50%" width="94%" height="14">'
+                f'<line class="ln" x1="0" y1="7" x2="100%" y2="7" stroke="#d64545" stroke-width="10" stroke-linecap="round"/></svg></div>', f"#{p}-sk", "strike")  # fmt: skip
+            # OWNER 2026-12-15 end-of-video blur fix: the strike card id was `{p}-st`, same as the stage wrapper below
+            # in scene_html's template; that collision let the strike's "rise" / "fade-in" animations hit the whole
+            # scene, and read as subtle double-bounce on the closing card. `-sk` disambiguates the two.
         pic = _pic(pics, s.picture, 600, 300)
         if pic:
             add(f'<div id="{p}-pic">{pic}</div>', f"#{p}-pic", "pop")
@@ -693,15 +792,24 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     fonts.mkdir(exist_ok=True)
     for w in (400, 500, 700):
         shutil.copy2(ROOT / "assets" / "fonts" / "inter" / f"inter-latin-{w}-normal.woff2", fonts / f"inter-{w}.woff2")
+    shutil.copy2(ROOT / "assets" / "brand" / "alfaanalytics-mark.svg", proj / "assets" / "brand-mark.svg")
     sents = sentences(words)
     times = scene_times(plan, sents, speech)
-    dur = round(speech + HOLD_END, 2)
+    dur = round(speech + HOLD_END + OUTRO_SEC, 2)
+    outro_at = round(speech + HOLD_END, 2)
     hosts = []
     for k, (s, (a, b)) in enumerate(zip(plan.scenes, times)):
         body, anim = scene_html(s, k, pics)
         texts = {sel: _text_words(body, sel) for sel, _, _ in anim}
         js = _anim_js(anim, a, b, words, texts)
-        fade_out = "" if b >= dur - 0.01 else f'tl.to("#s{k}-st", {{opacity: 0, duration: .25, ease: "power2.in"}}, {max(0.3, b - a - 0.28):.2f});'
+        # OWNER 2026-12-15 end-of-video blur fix: the fade-out used to fire for the closing scene too, so it faded to
+        # the dotted beige background while the purple outro was still popping in — the frame around outro_at looked
+        # washed out. Scenes that end right at outro_at (the closing scene) now stay opaque; the z-index-5 outro
+        # covers them in one clean cut. Between scenes nothing changes — they still crossfade through the shared
+        # backdrop as before.
+        last_before_outro = b >= outro_at - 0.01
+        fade_out = ("" if b >= dur - 0.01 or last_before_outro
+                    else f'tl.to("#s{k}-st", {{opacity: 0, duration: .25, ease: "power2.in"}}, {max(0.3, b - a - 0.28):.2f});')
         (proj / "compositions" / f"s{k}.html").write_text(f"""<template>
   <style>#root {{ position: absolute; inset: 0; }} {CSS}</style>
   <div id="root" data-composition-id="s{k}" data-width="{W}" data-height="{H}">
@@ -718,14 +826,15 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
 </template>
 """, encoding="utf-8")
         hosts.append((f"s{k}", a, b))
-    _captions(proj, words, dur)
+    _outro(proj, OUTRO_SEC)
+    _captions(proj, words, outro_at)  # captions stop before the brand outro starts
     host_html = "".join(f'      <div id="{s}" data-composition-id="{s}" data-composition-src="compositions/{s}.html" data-start="{a}" '
                         f'data-duration="{round(b - a, 2)}" data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{H}" '
                         f'style="z-index:3"></div>\n' for s, a, b in hosts)  # fmt: skip
     faces = "".join(f'@font-face {{ font-family: "Inter"; src: url("assets/fonts/inter-{w}.woff2") format("woff2"); font-weight: {w}; }}\n      '
                     for w in (400, 500, 700))  # fmt: skip
     (proj / "index.html").write_text(f"""<!doctype html>
-<!-- A self-explanatory video: the speaker's own recording, cut out in a circle, with a visual per idea and captions. -->
+<!-- A self-explanatory video: the speaker's own recording, cut out in a wide box, with a visual per idea and captions. -->
 <html lang="en" data-resolution="portrait">
   <head>
     <meta charset="UTF-8" /><meta name="viewport" content="width={W}, height={H}" />
@@ -733,24 +842,29 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     <style>
       {faces}body {{ margin: 0; background: {BG}; font-family: Inter, sans-serif; }}
       #bg {{ position: absolute; inset: 0; background: {BG}; background-image: radial-gradient(#d9d1c3 2px, transparent 2px); background-size: 44px 44px; }}
-      #glow {{ position: absolute; left: {CX - CR - 10}px; top: {CY - CR - 10}px; width: {2 * CR + 20}px; height: {2 * CR + 20}px;
-               border-radius: 50%; background: {ACCENT}; opacity: .14; }}
-      #pwrap {{ position: absolute; left: {CX - CR}px; top: {CY - CR}px; width: {2 * CR}px; height: {2 * CR}px; border-radius: 50%;
-                overflow: hidden; background: {TINT}; z-index: 2; }}
-      #pwrap video {{ position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }}
+      #pwrap {{ position: absolute; left: {BX}px; top: {BY + round(BH * (1 - SPEAKER_SCALE))}px; width: {BW}px; height: {round(BH * SPEAKER_SCALE)}px; border-radius: 36px; overflow: hidden; z-index: 2;
+                background: {SPEAKER_BG}; box-shadow: 0 18px 40px rgba(23,24,31,.18); }}
+      #pwrap video {{ position: absolute; left: {round(BW * (1 - SPEAKER_SCALE) / 2)}px; top: 0; width: {round(BW * SPEAKER_SCALE)}px;
+                     height: 100%; object-fit: cover;
+                     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%);
+                     mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%); }}
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{dur}" data-width="{W}" data-height="{H}">
-      <div id="bg"></div><div id="glow"></div>
+      <div id="bg"></div>
       <div id="pwrap"><video id="presenter" class="clip" src="assets/presenter.webm" data-start="0" data-duration="{speech:.2f}" data-track-index="0" muted playsinline data-layout-allow-occlusion data-layout-allow-overflow></video></div>
       <audio id="voice" class="clip" src="assets/voice.m4a" data-start="0" data-duration="{speech:.2f}" data-track-index="2" data-volume="1"></audio>
-{host_html}      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{dur}"
+{host_html}      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html"
+        data-start="{outro_at}" data-duration="{OUTRO_SEC}" data-track-index="1" data-track-kind="graphics"
+        data-width="{W}" data-height="{H}" style="z-index:5"></div>
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{outro_at}"
         data-track-index="3" data-track-kind="captions" data-width="{W}" data-height="{H}" style="z-index:4"></div>
     </div>
     <script>
       const tl = gsap.timeline({{ paused: true }});
-      tl.to("#pwrap, #glow", {{opacity: 0, duration: .5, ease: "power2.in"}}, {max(0.0, speech - 0.55):.2f});
+      tl.to("#pwrap", {{opacity: 0, duration: .4, ease: "power2.in"}}, {max(0.0, outro_at - 0.45):.2f});
+      tl.to("#bg", {{opacity: 0, duration: .4, ease: "power2.in"}}, {max(0.0, outro_at - 0.1):.2f});
       window.__timelines["main"] = tl;
     </script>
   </body>
@@ -772,6 +886,37 @@ def _text_words(body: str, sel: str) -> int:
     end = body.find("\n", i)
     chunk = body[i:end if end > 0 else None]
     return max(1, len(re.sub(r"<[^>]+>", " ", chunk.split(">", 1)[-1]).split()))
+
+
+def _outro(proj: Path, dur: float) -> None:
+    """OWNER 2026-12-15: the end card every self-explanatory video closes on. The Alfa Analytics square mark grows in,
+    then "Follow Alfa Analytics for more" rises under it. Full-screen brand tile with the brand gradient; no voice."""
+    (proj / "compositions" / "outro.html").write_text(f"""<template>
+  <style>
+    #root {{ position: absolute; inset: 0; background: #5b3df5; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 48px; }}
+    #mark {{ width: 360px; height: 360px; border-radius: 80px; box-shadow: 0 30px 80px rgba(0,0,0,.25); }}
+    #tx {{ color: #fff; font-family: Inter, sans-serif; font-weight: 700; font-size: 72px; letter-spacing: -0.5px;
+          text-align: center; max-width: 920px; line-height: 1.15; margin: 0; }}
+    #handle {{ color: #e4ddf7; font-family: Inter, sans-serif; font-weight: 500; font-size: 42px;
+              text-align: center; margin-top: -18px; }}
+  </style>
+  <div id="root" data-composition-id="outro" data-width="{W}" data-height="{H}">
+    <img id="mark" src="../assets/brand-mark.svg" alt="Alfa Analytics" />
+    <div id="tx">{OUTRO_TEXT}</div>
+    <div id="handle">@alfaanalytics</div>
+  </div>
+  <script>
+    (function () {{
+      const tl = gsap.timeline({{ paused: true }});
+      tl.fromTo("#mark", {{opacity: 0, scale: .6}}, {{opacity: 1, scale: 1, duration: .55, ease: "back.out(1.6)"}}, 0.10);
+      tl.fromTo("#tx", {{opacity: 0, y: 40}}, {{opacity: 1, y: 0, duration: .45, ease: "power3.out"}}, 0.55);
+      tl.fromTo("#handle", {{opacity: 0, y: 30}}, {{opacity: 1, y: 0, duration: .40, ease: "power3.out"}}, 0.85);
+      window.__timelines["outro"] = tl;
+    }})();
+  </script>
+</template>
+""", encoding="utf-8")
 
 
 def _captions(proj: Path, words: list[dict], dur: float) -> None:
@@ -855,8 +1000,9 @@ def run(cfg, vid: str, log: logging.Logger) -> Path:
     turn = _stage(log, "01", "upright", lambda: step_upright(cfg, d, log))
     words, total = _stage(log, "02", "words", lambda: step_words(cfg, d, turn, log))
     words, speech = _stage(log, "03", "trim", lambda: step_trim(d, words, total, log))
-    _stage(log, "04", "cutout", lambda: step_cutout(cfg, d, log))
-    plan = _stage(log, "05", "plan", lambda: step_plan(cfg, d, words, speech, log))
-    pics = _stage(log, "06", "pictures", lambda: step_pictures(cfg, d, plan, log))
-    proj = _stage(log, "07", "build", lambda: build(d, plan, pics, words, speech, log))
-    return _stage(log, "08", "render", lambda: render(d, proj, plan, words, speech, log))
+    _stage(log, "04", "gaze", lambda: step_gaze(cfg, d, log))
+    _stage(log, "05", "cutout", lambda: step_cutout(cfg, d, log))
+    plan = _stage(log, "06", "plan", lambda: step_plan(cfg, d, words, speech, log))
+    pics = _stage(log, "07", "pictures", lambda: step_pictures(cfg, d, plan, log))
+    proj = _stage(log, "08", "build", lambda: build(d, plan, pics, words, speech, log))
+    return _stage(log, "09", "render", lambda: render(d, proj, plan, words, speech, log))

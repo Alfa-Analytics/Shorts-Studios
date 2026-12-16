@@ -41,7 +41,7 @@ def main(argv: list[str]) -> int:
     model = torch.jit.load(str(MODEL), map_location=dev).eval()
     dec = ["ffmpeg", "-v", "error", "-i", src] + (["-t", str(limit)] if limit else []) + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     enc = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-r", f"{fps}", "-i", "-",
-           "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30", "-row-mt", "1", "-deadline", "good",
+           "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "18", "-row-mt", "1", "-deadline", "good",
            "-cpu-used", "4", "-auto-alt-ref", "0", dst]  # fmt: skip
     rd = subprocess.Popen(dec, stdout=subprocess.PIPE)
     wr = subprocess.Popen(enc, stdin=subprocess.PIPE)

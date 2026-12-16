@@ -186,7 +186,11 @@
   .td-st span.on { border-color: var(--ok); color: var(--ok); font-weight: 600; }
   .td-st a { color: inherit; font-weight: 700; text-decoration: none; } .td-st a:hover { text-decoration: underline; }
   .td-st i { font-style: normal; color: var(--dim); align-self: center; }  /* OWNER 2026-12-09: the badges are THIS video's, not more posts */
-  .td-vid { grid-template-columns: 84px minmax(0, 1fr); }  /* one card per video; its platforms inside */
+  .td-vid { grid-template-columns: 84px minmax(0, 1fr); }
+  .td-tabs { display: flex; gap: 6px; margin-top: 12px; }  /* OWNER 2026-12-16: Today > All platforms | Instagram */
+  .td-tabs button.on { background: #e1306c; border-color: #e1306c; color: #fff; }
+  a.td-dl { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; text-decoration: none; }
+  a.td-dl:hover { border-color: #e1306c; }  /* one card per video; its platforms inside */
   .td-pl { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   @media (max-width: 760px) { .td-pl { grid-template-columns: 1fr; } }
   .td-sum { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--dim); }
@@ -755,6 +759,7 @@
       YouTube, Facebook, Reddit and X can also go up with one click: <b>Post on YouTube</b> / <b>Facebook</b> / <b>Reddit</b> / <b>X</b> (asks first, posts that
       ONE video, then marks it posted). LinkedIn and the rest you post yourself.</div>
     <div class="td-sum" id="td-sum"></div>
+    <div class="td-tabs" id="td-tabs"><button class="small" data-tdtab="all">All platforms</button><button class="small" data-tdtab="instagram">Instagram</button></div>
   </div>
   <div id="td-list"></div>
   </section>
@@ -1839,7 +1844,9 @@ function tdCard(r, grp) {
   const acts = done ? `<div class="td-done">Posted on ${esc(r.label)} ✓${r.posted && r.posted.url ? ` · <a href="${esc(r.posted.url)}" target="_blank" rel="noopener">view</a>` : ""}</div>
       <button class="small" data-undo="1">Undo, not posted</button>`
     : ytBtn + fbBtn + `<button class="small" data-open="1">Copy caption &amp; open ${esc(r.label)}</button>
-      <a href="/api/review/video?id=${encodeURIComponent(r.id)}" download="${esc(r.name)}">Download video</a>
+      ${r.ig === "ready" ? `<a href="/api/review/video?id=${encodeURIComponent(r.id)}&ig=1" download="${esc(r.name.replace(/\.mp4$/i, " (9x16).mp4"))}">Download 9:16 video</a>`
+        : r.ig === "making" ? `<span class="wh" style="margin:0" title="A 9:16 copy for Instagram is being made (about a minute)">9:16 copy being made…</span>`
+        : `<a href="/api/review/video?id=${encodeURIComponent(r.id)}" download="${esc(r.name)}">Download video</a>`}
       <button class="small primary" data-mark="1">Mark posted on ${esc(r.label)}</button>`;
   const cap = r.text_error ? `<div class="td-cap">${esc(r.text_error)}</div>` :
     (r.post_title ? `<div class="td-cap title" title="${r.platform === "youtube" ? "YouTube title" : "Reddit title"}">${esc(r.post_title)}</div>` : "")
@@ -1850,7 +1857,60 @@ function tdCard(r, grp) {
       ${done ? "" : cap}</div>
     <div class="td-acts">${acts}</div></div>`;
 }
+let tdTab = localStorage.getItem("tdTab") || "all";
+function tdTabs() {
+  const n = (tdData.instagram || []).filter((v) => !v.posted).length;
+  $("td-tabs").querySelectorAll("[data-tdtab]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.tdtab === tdTab);
+    if (b.dataset.tdtab === "instagram") b.textContent = `Instagram${n ? " (" + n + " to post)" : ""}`;
+    b.onclick = () => { tdTab = b.dataset.tdtab; localStorage.setItem("tdTab", tdTab); tdShow(); };
+  });
+}
+// OWNER 2026-12-16 ("A NEW TAB IN TODAYS WHICH WOULD SHOW ME INSTAGRAM VIDEOS SO THAT I CAN POST THEM"): every approved
+// educational and project video, as a 9:16 video (a project's 9:16 copy: pipeline/vertical.py), its Instagram caption,
+// Copy caption & open Instagram, Download 9:16 video, Mark posted on Instagram
+function tdIgShow() {
+  const L = tdData.instagram || [], todo = L.filter((v) => !v.posted), done = L.filter((v) => v.posted);
+  const card = (v) => {
+    const q = v.ig === "ready" ? "&ig=1" : "", src = `/api/review/video?id=${encodeURIComponent(v.id)}${q}`;
+    const dl = v.ig === "ready" || v.ig === "same" ? `<a class="td-dl" href="${src}" download="${esc(v.ig === "ready" ? v.name.replace(/\.mp4$/i, " (9x16).mp4") : v.name)}">Download 9:16 video</a>`
+      : v.ig === "making" ? `<span class="ed-hint" style="margin:0">9:16 copy being made… (about a minute each; press Refresh)</span>`
+      : `<span class="ed-hint" style="margin:0">This video has no 9:16 version</span>`;
+    const st = (v.status || []).map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("");
+    const acts = v.posted ? `<div class="td-done">Posted on Instagram ✓ ${esc(v.posted.at || "")}</div><button class="small" data-igundo="1">Undo, not posted</button>`
+      : `<button class="small" data-igopen="1">Copy caption &amp; open Instagram</button>${dl}<button class="small primary" data-igmark="1">Mark posted on Instagram</button>`;
+    const cap = v.posted ? "" : v.text_error ? `<div class="td-cap">${esc(v.text_error)}</div>` : v.text ? `<div class="td-cap">${esc(v.text)}</div>` : "";
+    return `<div class="td-post td-vid" data-id="${esc(v.id)}">
+      <video src="${src}#t=1" preload="metadata" muted controls></video>
+      <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(v.title)}</span><span class="chip">${esc(v.kind_label)}</span></div>
+        ${st ? `<div class="td-st">${st}</div>` : ""}${cap}
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${acts}</div></div></div>`;
+  };
+  $("td-list").innerHTML = (todo.length ? `<div class="td-sec">Instagram: not posted yet (${todo.length})</div>` + todo.map(card).join("")
+    : `<div class="card"><div class="ed-hint" style="margin:0">Every approved educational and project video is on Instagram. New ones show up here once approved.</div></div>`)
+    + (done.length ? `<div class="td-sec">Posted on Instagram</div>` + done.map(card).join("") : "");
+  const mark = async (v, yes, btn) => {
+    if (yes && !confirm(`Mark "${v.title}" as posted on Instagram today?`)) return;
+    btn.disabled = true;
+    try {
+      const [c, d] = await api("/api/timeline/posted", { id: v.id, platform: "instagram", posted: yes, at: yes ? tlToday() : null });
+      if (c !== 200) { alert(d.error || "Could not save."); btn.disabled = false; } else tdLoad();
+    } catch (e) { alert("The app server is restarting; try again."); btn.disabled = false; }
+  };
+  $("td-list").querySelectorAll(".td-vid[data-id]").forEach((el) => {
+    const v = L.find((x) => x.id === el.dataset.id); if (!v) return;
+    const b = (sel, fn) => { const x = el.querySelector(sel); if (x) x.onclick = fn; };
+    b("[data-igopen]", async () => {
+      try { await navigator.clipboard.writeText(v.text || ""); } catch (e) { /* the page may not have clipboard access */ }
+      window.open("https://www.instagram.com/", "_blank", "noopener");
+    });
+    b("[data-igmark]", (ev) => mark(v, true, ev.target));
+    b("[data-igundo]", (ev) => mark(v, false, ev.target));
+  });
+}
 function tdShow() {
+  tdTabs();
+  if (tdTab === "instagram") { tdIgShow(); return; }
   const g = tdData.groups, byVideo = (rows) => {  // keep the order, one group per video
     const out = []; for (const r of rows) { const last = out.find((x) => x[0].id === r.id); if (last) last.push(r); else out.push([r]); } return out;
   };

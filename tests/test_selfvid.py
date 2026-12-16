@@ -51,7 +51,7 @@ def plan(**over):
 def test_a_good_plan_has_no_problems_and_scene_times_follow_the_sentences():
     p = plan()
     assert selfvid.plan_problems(p, 3, "Have you wondered? It predicts the next word. Over and over.") == []
-    assert selfvid.scene_times(p, selfvid.sentences(WORDS), 4.8) == [(0.0, 2.45), (2.45, 3.85), (3.85, 6.8)]
+    assert selfvid.scene_times(p, selfvid.sentences(WORDS), 4.8) == [(0.0, 2.45), (2.45, 3.85), (3.85, 5.2)]
 
 
 def test_plan_problems_catch_order_rows_pictures_and_made_up_numbers():
@@ -84,15 +84,44 @@ def test_build_writes_a_hyperframes_project(tmp_path):
     (d / "project" / "assets").mkdir(parents=True)
     selfvid.build(d, plan(), {"bulb": "<b>pic</b>"}, WORDS, 4.8, __import__("logging").getLogger("t"))
     idx = (d / "project" / "index.html").read_text(encoding="utf-8")
-    assert 'data-duration="6.8"' in idx and "assets/presenter.webm" in idx and 'compositions/s2.html' in idx
+    assert 'data-duration="8.2"' in idx and "assets/presenter.webm" in idx and 'compositions/s2.html' in idx
+    assert 'data-composition-id="outro"' in idx and 'Follow Alfa Analytics for more' in (d / "project" / "compositions" / "outro.html").read_text(encoding="utf-8")
     assert (d / "project" / "compositions" / "captions.html").exists() and (d / "project" / "assets" / "fonts" / "inter-700.woff2").exists()
+    assert (d / "project" / "assets" / "brand-mark.svg").exists()
     s0 = (d / "project" / "compositions" / "s0.html").read_text(encoding="utf-8")
     assert "How does it answer?" in s0 and "<b>pic</b>" in s0
 
 
+def test_the_closing_scene_does_not_fade_before_the_outro_covers_it(tmp_path):
+    # OWNER 2026-12-15: the blur-at-the-end bug was a 0.25s fade on the closing scene while the outro was still
+    # popping in. The closing scene (last one before the outro) must stay opaque; the z-index-5 outro covers it.
+    # Intermediate scenes still crossfade.
+    d = tmp_path / "runs_app" / "sv0123456ab"
+    (d / "project" / "assets").mkdir(parents=True)
+    selfvid.build(d, plan(), {"bulb": "<b>pic</b>"}, WORDS, 4.8, __import__("logging").getLogger("t"))
+    s2 = (d / "project" / "compositions" / "s2.html").read_text(encoding="utf-8")  # closing scene (from_sentence=2)
+    assert 'tl.to("#s2-st", {opacity: 0' not in s2, "the closing scene must not fade out before the outro"
+    s0 = (d / "project" / "compositions" / "s0.html").read_text(encoding="utf-8")  # intermediate scene
+    assert 'tl.to("#s0-st", {opacity: 0' in s0, "intermediate scenes should still crossfade"
+
+
+def test_the_strike_card_id_does_not_collide_with_the_stage_id(tmp_path):
+    # OWNER 2026-12-15: the strike card used to share the stage wrapper's id `s{k}-st`, so its rise / fade
+    # animations hit the whole stage. The strike now has its own id `s{k}-sk`.
+    p = plan(scenes=[SvScene(layout="intro", from_sentence=0, headline="How?", picture="bulb"),
+                     SvScene(layout="list", from_sentence=1, rows=[SvRow(text="A"), SvRow(text="B")]),
+                     SvScene(layout="closing", from_sentence=2, headline="X", strike="Y")])
+    d = tmp_path / "runs_app" / "sv0123456ab"
+    (d / "project" / "assets").mkdir(parents=True)
+    selfvid.build(d, p, {"bulb": "<b>pic</b>"}, WORDS, 4.8, __import__("logging").getLogger("t"))
+    s2 = (d / "project" / "compositions" / "s2.html").read_text(encoding="utf-8")
+    assert 'id="s2-sk"' in s2 and s2.count('id="s2-st"') == 1, "the strike card must have its own id"
+
+
 def test_create_upload_and_listing(tmp_path):
     vid = selfvid.create("My talk", "claude", "right", root=tmp_path)
-    assert selfvid.ID_RE.match(vid) and selfvid.meta(tmp_path / "runs_app" / vid)["rotate"] == "right"
+    m = selfvid.meta(tmp_path / "runs_app" / vid)
+    assert selfvid.ID_RE.match(vid) and m["rotate"] == "right" and m["gaze"] == "fix"  # OWNER 2026-12-15: default on
     f = selfvid.save_upload(vid, "clip.MOV", io.BytesIO(b"x" * 3000), 3000, root=tmp_path, chunk=1000)
     assert f.name == "original.mov" and f.stat().st_size == 3000
     with pytest.raises(ValueError):
@@ -101,7 +130,50 @@ def test_create_upload_and_listing(tmp_path):
         selfvid.save_upload(vid, "clip.mp4", io.BytesIO(b"x" * 10), 100, root=tmp_path)
     with pytest.raises(ValueError):
         selfvid.create(pictures="flux", root=tmp_path)
+    with pytest.raises(ValueError):
+        selfvid.create(gaze="warp", root=tmp_path)
     assert [v["id"] for v in selfvid.listing(tmp_path)] == [vid]
+
+
+def test_gaze_step_is_before_the_cutout_and_the_default_is_on():
+    # OWNER 2026-12-15: a new step centres the speaker's eyes on the camera, between the trim and the cut-out
+    assert list(selfvid.STEPS) == ["01", "02", "03", "04", "05", "06", "07", "08", "09"]
+    assert "eyes on the camera" in selfvid.STEPS["04"].lower()
+    assert "cut you out" in selfvid.STEPS["05"].lower()
+    assert selfvid.GAZE_MODES == ("fix", "off")
+
+
+def test_gaze_step_is_skipped_when_meta_says_off(tmp_path, monkeypatch):
+    """OWNER 2026-12-15: a video the owner marked `gaze: off` must not touch Docker, the GPU or the clip."""
+    import logging
+    vid = selfvid.create("", gaze="off", root=tmp_path)
+    d = tmp_path / "runs_app" / vid
+    (d / "work").mkdir(parents=True)
+    (d / "work" / "cut.mp4").write_bytes(b"\0\0\0\x18ftypmp42")
+    def _no_run(*a, **k):
+        raise AssertionError("step_gaze must not spawn a subprocess when gaze is 'off'")
+    monkeypatch.setattr(selfvid.subprocess, "run", _no_run)
+    class _Cfg:
+        class gpus:
+            transcribe = 1
+    selfvid.step_gaze(_Cfg(), d, logging.getLogger("t"))
+    assert (d / "work" / "cut.mp4").read_bytes().startswith(b"\0\0\0\x18")
+
+
+def test_gaze_step_skips_when_lipsync_is_missing(tmp_path, monkeypatch):
+    """A VM without C:/lipsync weights must not fail the pipeline; the clip is left alone, nothing is backed up."""
+    import logging
+    vid = selfvid.create("", gaze="fix", root=tmp_path)
+    d = tmp_path / "runs_app" / vid
+    (d / "work").mkdir(parents=True)
+    (d / "work" / "cut.mp4").write_bytes(b"\0\0\0\x18ftypmp42")
+    monkeypatch.setattr(selfvid, "LIPSYNC_ROOT", tmp_path / "nope")
+    class _Cfg:
+        class gpus:
+            transcribe = 1
+    selfvid.step_gaze(_Cfg(), d, logging.getLogger("t"))
+    assert (d / "work" / "cut.mp4").read_bytes().startswith(b"\0\0\0\x18")
+    assert not (d / "work" / "cut_pre_gaze.mp4").exists()
 
 
 def test_a_self_video_has_its_own_folder_kind_and_calendar_platforms(tmp_path, monkeypatch):

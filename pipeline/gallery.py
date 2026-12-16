@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from pipeline import ROOT, approvals, social
+from pipeline import ROOT, approvals, social, vertical
 from pipeline.approvals import parse_name
 
 PORT = 8766
@@ -235,6 +235,7 @@ def videos(desktop: Path | None = None, root: Path = ROOT, cache: Path = CACHE, 
                 **_probe(f, cache), "text": post_text(p["vid"], p["sid"], root), "id": approvals.item_id(sec, f.name),
                 "review": _review(reviews.get(approvals.item_id(sec, f.name))) if cfg is not None else None,
                 "web": preview(f, cache) is not None,
+                "ig": vertical.state(f, cache, root),  # OWNER 2026-12-16: a 9:16 copy for Instagram (same|ready|making|none)
             })  # fmt: skip
             if not items[-1]["web"]:
                 preview_later(f, cache)
@@ -447,6 +448,14 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                 else:
                     q = parse_qs(u.query)
                     dl = parts[0] == "download" or "dl" in q
+                    if "ig" in q:  # ?ig=1: the 9:16 copy for Instagram (OWNER 2026-12-16)
+                        ig = vertical.ready(f, cache)
+                        if ig is None:
+                            vertical.later(f, cache, root)
+                            self._send(409, b"the 9:16 copy is still being made, try again in a minute", "text/plain")
+                        else:
+                            self._file(ig, "video/mp4", (f.stem + " (9x16).mp4" if ig != f else f.name) if dl else None)
+                        return
                     light = None if dl or "w" not in q else preview(f, cache)  # ?w=1: the light copy for watching
                     self._file(light or f, "video/mp4", f.name if dl else None)
             elif parts and parts[0] == "api" and parts[1:2] == ["edit"]:  # the supervisor's video editor (pipeline/video_edit.py)
@@ -718,6 +727,7 @@ def warm(desktop: Path | None = None, cache: Path = CACHE) -> None:
                 _probe(f, cache)
                 thumbnail(f, cache)
                 preview_later(f, cache)
+                vertical.later(f, cache)  # Instagram's 9:16 copy of a 4:5 video
             except OSError:
                 continue
 
@@ -731,6 +741,8 @@ def start(port: int = PORT, studio=None) -> ThreadingHTTPServer | None:
         print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shorts gallery not started on {port}: {e}", flush=True)
         return None
     srv.daemon_threads = True
+    if studio is not None:  # the 9:16 Instagram copies wait while a Shorts Studio job runs
+        vertical.BUSY = lambda: bool(studio.busy())
     threading.Thread(target=srv.serve_forever, name="gallery", daemon=True).start()
     threading.Thread(target=warm, name="gallery-thumbs", daemon=True).start()
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shorts gallery on http://127.0.0.1:{port}/ (tailnet: tailscale serve --https={TAILSCALE_PORT})", flush=True)

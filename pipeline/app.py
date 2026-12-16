@@ -1612,10 +1612,22 @@ def make_handler(studio: Studio):
                 self.end_headers()
                 self.wfile.write(body)
             elif u.path == "/api/review/video":
+                q = parse_qs(u.query)
                 try:
-                    self._mp4(approvals.video_path(parse_qs(u.query).get("id", [""])[0], ROOT))
+                    f = approvals.video_path(q.get("id", [""])[0], ROOT)
                 except approvals.ReviewError as e:
                     self._json(404, {"error": str(e)})
+                    return
+                if "ig" in q:  # OWNER 2026-12-16: Instagram's 9:16 copy of a 4:5 video (pipeline/vertical.py)
+                    from pipeline import vertical
+
+                    ig = vertical.ready(f)
+                    if ig is None:
+                        vertical.later(f)
+                        self._json(409, {"error": "the 9:16 copy is still being made, try again in a minute"})
+                        return
+                    f = ig
+                self._mp4(f)
             else:  # /api/review/items
                 views = approvals.items(load_config(app_config()), ROOT)
                 self._json(200, {"items": views, "summary": approvals.summary(views),
@@ -2058,7 +2070,8 @@ def make_handler(studio: Studio):
                 from pipeline import selfvid
 
                 try:
-                    self._json(200, {"id": selfvid.create(str(data.get("name", "")), str(data.get("pictures", "qwen")), str(data.get("rotate", "auto")))})
+                    self._json(200, {"id": selfvid.create(str(data.get("name", "")), str(data.get("pictures", "qwen")),
+                                                          str(data.get("rotate", "auto")), str(data.get("gaze", "fix")))})
                 except (ValueError, OSError) as e:
                     self._json(400, {"error": str(e)[:300]})
             elif self.path == "/api/self/start":  # ... after the upload: make it

@@ -223,11 +223,40 @@ class SocialTexts(Strict):
     instagram: str = Field(description="Instagram Reels caption: hook line, 2-4 short lines, a question, then 3-5 hashtags")
     facebook: str = Field(description="Facebook Reels post: 2-4 short sentences and a question, at most 2 hashtags")
     linkedin: str = Field(description="LinkedIn post: hook line, 3-6 short paragraphs, a takeaway, 3 hashtags")
-    x: str = Field(description="X post, at most 260 characters INCLUDING hashtags, at most 2 hashtags, no links")
+    x: str = Field(description="X post, at most 180 characters INCLUDING hashtags, at most 2 hashtags, no links")
     reddit_title: str = Field(description="Reddit post title: plain, specific, no hashtags, no emoji, at most 200 characters")
     subreddits: list[str] = Field(description="2-4 subreddit names (no r/) where this video is on-topic")
     youtube_title: str = Field(description="YouTube Shorts title: specific, plain, at most 90 characters, no hashtags")
     youtube: str = Field(description="YouTube description: 2-4 short lines on what the viewer learns, then 3 hashtags")
+
+
+# OWNER 2026-12-14 ("for x i want captions little shorter because they only allow less characters"): an X post is
+# written at most X_MAX characters (hashtags included), and any longer X text (an older one, or the fallback from
+# another platform) is shortened by short_x before it is shown, copied or posted
+X_MAX = 180
+
+
+def short_x(text: str, limit: int = X_MAX) -> str:
+    """An X post of at most `limit` characters: whole sentences that fit, then up to 2 of its hashtags; a first
+    sentence that is too long alone is cut at a word with an ellipsis."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    tags = re.findall(r"#\w+", text)[:2]
+    body = re.sub(r"\s*#\w+", "", text).strip()
+    tail = (" " + " ".join(tags)) if tags else ""
+    if limit - len(tail) < 60:  # no room for both: the words matter more than the tags
+        tail = ""
+    room = limit - len(tail)
+    out = ""
+    for sent in re.split(r"(?<=[.!?])\s+", body):
+        cand = (out + " " + sent).strip()
+        if len(cand) > room:
+            break
+        out = cand
+    if not out:
+        out = body[: room - 1].rsplit(" ", 1)[0].rstrip(",;:-") + "…"
+    return out + tail
 
 
 def text_problems(t: SocialTexts) -> list[str]:
@@ -240,8 +269,8 @@ def text_problems(t: SocialTexts) -> list[str]:
             probs.append(f"{name}: {len(txt)} characters, the limit is {PLATFORMS[name]['limit']}")
         if re.search(r"https?://|www\.", txt):
             probs.append(f"{name}: has a link (no links: X charges extra for them and they hurt reach)")
-    if len(t.x) > 260:
-        probs.append(f"x: {len(t.x)} characters, keep it at most 260")
+    if len(t.x) > X_MAX:
+        probs.append(f"x: {len(t.x)} characters, keep it at most {X_MAX}")
     if len(re.findall(r"#\w+", t.instagram)) > 5:
         probs.append("instagram: more than 5 hashtags")
     if len(re.findall(r"#\w+", t.x)) > 2:
@@ -287,8 +316,11 @@ def project_post(run_dir: Path, short: dict) -> str:
     return (short["caption"].strip() + ("\n\n" + tags if tags else "")).strip()
 
 
-def write_texts(cfg, video: str, sid: str, *, root: Path = ROOT, log=None, complete: Callable = llm.complete) -> dict:
-    """The post text for every platform (cached). Returns {platform: text, reddit_title, subreddits, problems}."""
+def write_texts(cfg, video: str, sid: str, *, root: Path = ROOT, log=None, complete: Callable = llm.complete,
+                saved_ok: bool = False) -> dict:
+    """The post text for every platform (cached). Returns {platform: text, reddit_title, subreddits, problems}.
+    saved_ok: a page that only SHOWS captions (Today, Videos) takes the saved texts of the same short even after a prompt
+    change, instead of asking Claude for every video while the page waits (2026-12-14: Today hung after the X change)."""
     d = run_dir_for(video, root)
     short, kind = _short(d, sid), kind_of(d)
     inp = _texts_input(short, kind)
@@ -296,7 +328,9 @@ def write_texts(cfg, video: str, sid: str, *, root: Path = ROOT, log=None, compl
     f = d / "social" / f"{sid}.texts.json"
     if f.exists():
         got = json.loads(f.read_text(encoding="utf-8"))
-        if got.get("key") == key or (got.get("edited") and got.get("inp_key") == _inp_key(inp)):
+        same_short = got.get("inp_key") == _inp_key(inp)
+        older = saved_ok and "inp_key" not in got  # saved before inp_key existed: still fine to SHOW
+        if got.get("key") == key or older or (same_short and (got.get("edited") or saved_ok)):
             return got["texts"]  # a hand edit survives a prompt change, not a change of the short
     engine = llm.engine_for(cfg, "script")
     text_in = json.dumps(inp, ensure_ascii=False, indent=1)
@@ -541,8 +575,17 @@ def send(cfg, video: str, sid: str, items: list[dict], *, pz: Postiz | None = No
         raise CalendarError(f"no Postiz channel for {', '.join(missing)} yet (calendar setup not finished)")
     texts_f = d / "social" / f"{sid}.texts.json"
     texts = json.loads(texts_f.read_text(encoding="utf-8"))["texts"] if texts_f.exists() else {}
-    media = pz.upload(mp4_for(d, sid))
+    mp4 = mp4_for(d, sid)
+    media = pz.upload(mp4)
     image = [{"id": media["id"], "path": media["path"]}]
+    ig_image = image
+    if any(it["platform"] == "instagram" for it in todo):  # OWNER 2026-12-16: Instagram gets 9:16 (pipeline/vertical.py)
+        from pipeline import vertical
+
+        igf = vertical.for_instagram(mp4, d, sid)
+        if igf != mp4:
+            m = pz.upload(igf)
+            ig_image = [{"id": m["id"], "path": m["path"]}]
     group = uuid.uuid4().hex[:12]
     for it in todo:
         plat, text = it["platform"], str(it.get("text") or "").strip()
@@ -566,7 +609,7 @@ def send(cfg, video: str, sid: str, items: list[dict], *, pz: Postiz | None = No
             title = str(it.get("title") or texts.get("youtube_title") or _short(d, sid)["title"]).strip()[:100]
             t.update(youtube=text, youtube_title=title)
         body = {"type": "draft", "date": _iso(when), "shortLink": False, "tags": [],
-                "posts": [{"integration": {"id": ch["id"]}, "group": group, "value": [{"content": to_html(content), "image": image}],
+                "posts": [{"integration": {"id": ch["id"]}, "group": group, "value": [{"content": to_html(content), "image": ig_image if plat == "instagram" else image}],
                            "settings": settings_for(plat, ch["identifier"], t)}]}  # fmt: skip
         try:
             got = pz.create(body)
