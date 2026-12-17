@@ -548,10 +548,13 @@
   <div class="card" id="sv-form">
     <b style="font-size:15px">Self-explanatory video: your own recording, explained with visuals</b>
     <div class="ed-hint" style="margin:6px 0 4px">Upload a video of yourself explaining something (about a minute, looking at the camera). The app turns it
-      upright if your phone saved it sideways, writes down your words, shortens long pauses, levels the sound, cuts you out into a circle at the bottom,
+      upright if your phone saved it sideways, writes down your words, shortens long pauses, levels the sound, puts you at the bottom (cut out in a box, or your own video in the split-screen template),
       and Claude plans a visual for each idea you explain, timed to your words, with captions. Your face and voice are never changed. 9:16 for Reels,
       Shorts and TikTok; you Keep or Discard it at the end.</div>
     <label class="pj-l">Title (optional) <input id="sv-name" class="ed-in" maxlength="80" placeholder="e.g. How an LLM answers your question"></label>
+    <div class="row pj-row"><span>Template</span>
+      <label><input type="radio" name="sv-tpl" value="box" checked> Speaker box: you cut out in the violet box at the bottom, visuals above</label>
+      <label><input type="radio" name="sv-tpl" value="split"> Split screen: visuals on a grid on top, your own video (background kept) below, captions on the line</label></div>
     <div class="row pj-row"><span>Pictures</span>
       <label><input type="radio" name="sv-pics" value="qwen" checked> Qwen-Image doodles (GPU 1, ~1 min per 3 pictures)</label>
       <label><input type="radio" name="sv-pics" value="claude"> Claude drawings (no GPU, faster, flatter look)</label></div>
@@ -1382,16 +1385,17 @@ async function svLoadPast() {
   const r = await fetch("/api/self/list"); if (!r.ok) return;
   const list = await r.json();
   $("sv-past").innerHTML = '<option value="">Your self-explanatory videos…</option>' + list.map((v) =>
-    `<option value="${esc(v.id)}" ${v.made ? "" : "disabled"}>${esc(v.title)}${v.made ? "" : " (not made)"} · ${v.pictures === "claude" ? "Claude drawings" : "Qwen doodles"}</option>`).join("");
+    `<option value="${esc(v.id)}" ${v.made ? "" : "disabled"}>${esc(v.title)}${v.made ? "" : " (not made)"} · ${v.pictures === "claude" ? "Claude drawings" : "Qwen doodles"}${v.template === "split" ? " · split screen" : ""}</option>`).join("");
 }
 $("sv-past").onchange = () => { const v = $("sv-past").value; if (v) loadList().then(() => { const it = document.querySelector(`[data-name*="(${v})"]`); if (it) it.click(); }); };
 $("sv-go").onclick = async () => {
   const msg = $("sv-msg"); msg.textContent = "";
   if (!svFile) { msg.textContent = "Choose your recording first."; return; }
   const pics = document.querySelector('input[name="sv-pics"]:checked').value, rot = document.querySelector('input[name="sv-rot"]:checked').value;
+  const tpl = document.querySelector('input[name="sv-tpl"]:checked').value;
   $("sv-go").disabled = true;
   try {
-    const [c1, d1] = await api("/api/self/create", { name: $("sv-name").value.trim(), pictures: pics, rotate: rot });
+    const [c1, d1] = await api("/api/self/create", { name: $("sv-name").value.trim(), pictures: pics, rotate: rot, template: tpl });
     if (c1 !== 200) throw new Error(d1.error || "could not start");
     await new Promise((ok, bad) => {  // the upload, with its progress (a recording can be large)
       const x = new XMLHttpRequest();

@@ -193,3 +193,26 @@ def test_the_app_refuses_to_start_without_a_recording(tmp_path, monkeypatch):
     code, body = app.Studio().start_self(vid)
     assert code == 400 and "Upload" in body["error"]
     assert app.Studio().start_self("../etc")[0] == 400
+
+
+def test_the_split_screen_template_puts_the_visuals_on_top_and_the_speakers_own_video_below(tmp_path):
+    """OWNER 2026-12-17: a second template, picked before the video is made: visuals on a grid panel on top, the
+    speaker's own recording (background kept, no cut-out) below, captions in a dark box on the line between."""
+    vid = selfvid.create("Split", "claude", "none", root=tmp_path, template="split")
+    d = tmp_path / "runs_app" / vid
+    assert selfvid.meta(d)["template"] == "split" and selfvid.listing(tmp_path)[0]["template"] == "split"
+    with pytest.raises(ValueError):
+        selfvid.create(template="wavy", root=tmp_path)
+    (d / "work").mkdir()
+    (d / "work" / "cut.mp4").write_bytes(b"video")
+    (d / "project" / "assets").mkdir(parents=True)
+    selfvid.build(d, plan(), {"bulb": "<b>pic</b>"}, WORDS, 4.8, __import__("logging").getLogger("t"))
+    idx = (d / "project" / "index.html").read_text(encoding="utf-8")
+    assert "assets/speaker.mp4" in idx and "presenter.webm" not in idx and f"height: {selfvid.SPLIT_Y}px" in idx
+    assert (d / "project" / "assets" / "speaker.mp4").read_bytes() == b"video"
+    s0 = (d / "project" / "compositions" / "s0.html").read_text(encoding="utf-8")
+    assert '<div class="fit">' in s0 and selfvid.SPLIT_FIT in s0  # the scenes are scaled into the top panel
+    cap = (d / "project" / "compositions" / "captions.html").read_text(encoding="utf-8")
+    assert f"top: {selfvid.SPLIT_Y - 44}px" in cap and 'class="bx"' in cap
+    # the default stays the speaker box
+    assert selfvid.meta(tmp_path / "runs_app" / selfvid.create(root=tmp_path))["template"] == "box"

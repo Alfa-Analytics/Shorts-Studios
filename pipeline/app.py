@@ -2071,7 +2071,8 @@ def make_handler(studio: Studio):
 
                 try:
                     self._json(200, {"id": selfvid.create(str(data.get("name", "")), str(data.get("pictures", "qwen")),
-                                                          str(data.get("rotate", "auto")), str(data.get("gaze", "fix")))})
+                                                          str(data.get("rotate", "auto")), str(data.get("gaze", "fix")),
+                                                          template=str(data.get("template", "box")))})
                 except (ValueError, OSError) as e:
                     self._json(400, {"error": str(e)[:300]})
             elif self.path == "/api/self/start":  # ... after the upload: make it

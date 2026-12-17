@@ -222,7 +222,7 @@ the speaker is shown at `selfvid.SPEAKER_SCALE` (0.84) of the box size, and the 
 line), so hair cut off by the recording meets the box's top edge (no faded top); the cut-out's left/right edges fade into the gradient. `selfvid.json` `gaze` (`fix` default, `off` turns it off); skipped silently when the Docker image or
 weights are missing. Backup at `work/cut_pre_gaze.mp4`; GPU 1 share held by `lmturn.gpu_turn(..., strict=True)` (same
 rule as the picture workers). This is the ONE allowed face change here — no lip-sync, no head turning (LatentSync +
-LivePortrait head-turning stay in `C:/lipsync` for tests only). Tests: `tests/test_selfvid.py`.
+LivePortrait head-turning stay in `C:/lipsync` for tests only). TEMPLATES (OWNER 2026-12-17, "i want that as a template as well ... it asks for the template"): the tab asks Template first, `selfvid.json` `template` box|split (`selfvid.TEMPLATES`): `box` = the speaker box above; `split` = the owner's reference "Comment LINKS" layout: scenes on a light grid panel in the top 860 px (`SPLIT_Y`, scenes scaled by `SPLIT_FIT`), the speaker's OWN video below with its background kept (`work/cut.mp4` -> `assets/speaker.mp4`, no cut-out step), 1-3 word captions in a dark box on the dividing line, same outro. Tests: `tests/test_selfvid.py`.
 
 ## Content calendar (owner 2026-12-02)
 

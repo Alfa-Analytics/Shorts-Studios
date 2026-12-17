@@ -75,6 +75,13 @@ SPEAKER_BG = "linear-gradient(135deg, #7b6cf6 0%, #5b8def 100%)"
 # same bottom line), so a recording that cuts through the hair is cut by the box's own top edge, never faded; the
 # gradient shows at the sides, where the cut-out's left/right edges fade out softly
 SPEAKER_SCALE = 0.84
+# OWNER 2026-12-17 ("analyze that for the self explanatory videos i want that as a template as well ... it asks for the
+# template"): the owner picks the layout before a video is made. "box" = the speaker cut out in the gradient box at the
+# bottom (above). "split" = the reference split screen: the visuals on a light grid panel on top, the speaker's own full
+# recording (background kept, no cut-out) filling the bottom, and short captions in a dark box on the line between them.
+TEMPLATES = ("box", "split")
+SPLIT_Y = 860  # split: the line between the visuals (above) and the speaker (below)
+SPLIT_FIT = "translateY(-60px) scale(.84)"  # split: the scenes' 960x900 stage, scaled into the top panel (ends at y ~822)
 OUTRO_SEC = 3.0  # "Follow Alfa Analytics for more" with the logo, after HOLD_END (OWNER 2026-12-15)
 OUTRO_TEXT = "Follow Alfa Analytics for more"
 QWEN_MIN_RAM_GB = 24.0  # Qwen-Image's load peaks ~16 GB of RAM above idle: start it only with this much free
@@ -105,7 +112,9 @@ def meta(d: Path) -> dict:
 
 
 def create(name: str = "", pictures: str = "qwen", rotate: str = "auto", gaze: str = "fix",
-           root: Path = ROOT) -> str:  # fmt: skip
+           root: Path = ROOT, template: str = "box") -> str:  # fmt: skip
+    if template not in TEMPLATES:
+        raise ValueError(f"template must be one of {TEMPLATES}")
     if pictures not in PICTURES:
         raise ValueError(f"pictures must be one of {PICTURES}")
     if rotate not in ROTATE:
@@ -117,7 +126,7 @@ def create(name: str = "", pictures: str = "qwen", rotate: str = "auto", gaze: s
     (d / "src").mkdir(parents=True)
     (d / META).write_text(
         json.dumps(
-            {"name": name.strip()[:80], "pictures": pictures, "rotate": rotate, "gaze": gaze,
+            {"name": name.strip()[:80], "pictures": pictures, "rotate": rotate, "gaze": gaze, "template": template,
              "source": None, "created": time.time()},
             indent=1,
         ),
@@ -171,7 +180,7 @@ def listing(root: Path = ROOT) -> list[dict]:
                 title = json.loads(man.read_text(encoding="utf-8")).get("title") or title
             except ValueError:
                 pass
-        out.append({"id": d.name, "title": title or m.get("source_name") or d.name, "pictures": m.get("pictures"),
+        out.append({"id": d.name, "title": title or m.get("source_name") or d.name, "pictures": m.get("pictures"), "template": m.get("template", "box"),
                     "made": (d / "out" / "s01.mp4").exists(), "created": m.get("created", 0)})  # fmt: skip
     return sorted(out, key=lambda x: -x["created"])
 
@@ -793,6 +802,9 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     for w in (400, 500, 700):
         shutil.copy2(ROOT / "assets" / "fonts" / "inter" / f"inter-latin-{w}-normal.woff2", fonts / f"inter-{w}.woff2")
     shutil.copy2(ROOT / "assets" / "brand" / "alfaanalytics-mark.svg", proj / "assets" / "brand-mark.svg")
+    split = (meta(d) if is_self(d) else {}).get("template", "box") == "split"
+    if split:  # the speaker's own (trimmed, gaze-fixed) recording, background kept; the voice plays from voice.m4a
+        shutil.copy2(d / "work" / "cut.mp4", proj / "assets" / "speaker.mp4")
     sents = sentences(words)
     times = scene_times(plan, sents, speech)
     dur = round(speech + HOLD_END + OUTRO_SEC, 2)
@@ -808,12 +820,15 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
         # covers them in one clean cut. Between scenes nothing changes — they still crossfade through the shared
         # backdrop as before.
         last_before_outro = b >= outro_at - 0.01
+        fit_css = (f" .fit {{ position: absolute; left: 0; top: 0; width: {W}px; height: {H}px; transform-origin: 50% 0; transform: {SPLIT_FIT}; }}"
+                   if split else "")
+        fit_open, fit_close = ('<div class="fit">', "</div>") if split else ("", "")
         fade_out = ("" if b >= dur - 0.01 or last_before_outro
                     else f'tl.to("#s{k}-st", {{opacity: 0, duration: .25, ease: "power2.in"}}, {max(0.3, b - a - 0.28):.2f});')
         (proj / "compositions" / f"s{k}.html").write_text(f"""<template>
-  <style>#root {{ position: absolute; inset: 0; }} {CSS}</style>
+  <style>#root {{ position: absolute; inset: 0; }} {CSS}{fit_css}</style>
   <div id="root" data-composition-id="s{k}" data-width="{W}" data-height="{H}">
-    <div class="stage" id="s{k}-st">{body}</div>
+    {fit_open}<div class="stage" id="s{k}-st">{body}</div>{fit_close}
   </div>
   <script>
     (function () {{{HELPERS}
@@ -827,10 +842,12 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
 """, encoding="utf-8")
         hosts.append((f"s{k}", a, b))
     _outro(proj, OUTRO_SEC)
-    _captions(proj, words, outro_at)  # captions stop before the brand outro starts
-    host_html = "".join(f'      <div id="{s}" data-composition-id="{s}" data-composition-src="compositions/{s}.html" data-start="{a}" '
-                        f'data-duration="{round(b - a, 2)}" data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{H}" '
-                        f'style="z-index:3"></div>\n' for s, a, b in hosts)  # fmt: skip
+    _captions(proj, words, outro_at, split=split)  # captions stop before the brand outro starts
+    if split:
+        _index_split(proj, d, host_html_of(hosts), speech, dur, outro_at)
+        log.info("built %d scenes (%.1f s, split screen)", len(hosts), dur)
+        return proj
+    host_html = host_html_of(hosts)
     faces = "".join(f'@font-face {{ font-family: "Inter"; src: url("assets/fonts/inter-{w}.woff2") format("woff2"); font-weight: {w}; }}\n      '
                     for w in (400, 500, 700))  # fmt: skip
     (proj / "index.html").write_text(f"""<!doctype html>
@@ -873,6 +890,55 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     (proj / "hyperframes.json").write_text(json.dumps({"name": d.name}), encoding="utf-8")
     log.info("built %d scenes (%.1f s)", len(hosts), dur)
     return proj
+
+
+def host_html_of(hosts: list[tuple[str, float, float]]) -> str:
+    return "".join(f'      <div id="{s}" data-composition-id="{s}" data-composition-src="compositions/{s}.html" data-start="{a}" '
+                   f'data-duration="{round(b - a, 2)}" data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{H}" '
+                   f'style="z-index:3"></div>\n' for s, a, b in hosts)  # fmt: skip
+
+
+def _index_split(proj: Path, d: Path, host_html: str, speech: float, dur: float, outro_at: float) -> None:
+    """The split-screen template (OWNER 2026-12-17): the visuals on a light grid panel above SPLIT_Y, the speaker's own
+    full recording below it (cropped to fill, the head near the top), captions on the line between."""
+    faces = "".join(f'@font-face {{ font-family: "Inter"; src: url("assets/fonts/inter-{w}.woff2") format("woff2"); font-weight: {w}; }}\n      '
+                    for w in (400, 500, 700))  # fmt: skip
+    (proj / "index.html").write_text(f"""<!doctype html>
+<!-- A self-explanatory video, split screen: the visuals on top, the speaker's own recording below, captions on the line between. -->
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width={W}, height={H}" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      {faces}body {{ margin: 0; background: #0d0d10; font-family: Inter, sans-serif; }}
+      #top {{ position: absolute; left: 0; top: 0; width: {W}px; height: {SPLIT_Y}px; background-color: #fafafa;
+              background-image: linear-gradient(#e7e7ea 2px, transparent 2px), linear-gradient(90deg, #e7e7ea 2px, transparent 2px);
+              background-size: 90px 90px; background-position: -1px -1px; }}
+      #spk {{ position: absolute; left: 0; top: {SPLIT_Y}px; width: {W}px; height: {H - SPLIT_Y}px; overflow: hidden; background: #0d0d10; z-index: 2; }}
+      #spk video {{ position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }}
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{dur}" data-width="{W}" data-height="{H}">
+      <div id="top"></div>
+      <div id="spk"><video id="speaker" class="clip" src="assets/speaker.mp4" data-start="0" data-duration="{speech:.2f}" data-track-index="0" muted playsinline data-layout-allow-occlusion data-layout-allow-overflow></video></div>
+      <audio id="voice" class="clip" src="assets/voice.m4a" data-start="0" data-duration="{speech:.2f}" data-track-index="2" data-volume="1"></audio>
+{host_html}      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html"
+        data-start="{outro_at}" data-duration="{OUTRO_SEC}" data-track-index="1" data-track-kind="graphics"
+        data-width="{W}" data-height="{H}" style="z-index:5"></div>
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{outro_at}"
+        data-track-index="3" data-track-kind="captions" data-width="{W}" data-height="{H}" style="z-index:4"></div>
+    </div>
+    <script>
+      const tl = gsap.timeline({{ paused: true }});
+      tl.to("#spk", {{opacity: 0, duration: .4, ease: "power2.in"}}, {max(0.0, outro_at - 0.45):.2f});
+      tl.to("#top", {{opacity: 0, duration: .4, ease: "power2.in"}}, {max(0.0, outro_at - 0.1):.2f});
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
+""", encoding="utf-8")
+    (proj / "hyperframes.json").write_text(json.dumps({"name": d.name}), encoding="utf-8")
 
 
 def _text_words(body: str, sel: str) -> int:
@@ -919,11 +985,13 @@ def _outro(proj: Path, dur: float) -> None:
 """, encoding="utf-8")
 
 
-def _captions(proj: Path, words: list[dict], dur: float) -> None:
-    """Captions: groups of up to 4 words / 24 characters, broken at punctuation; each word lights up as it is said."""
+def _captions(proj: Path, words: list[dict], dur: float, split: bool = False) -> None:
+    """Captions: groups of up to 4 words / 24 characters, broken at punctuation; each word lights up as it is said.
+    split: up to 3 words / 18 characters, white in a dark box on the line between the visuals and the speaker."""
+    n_max, c_max = (3, 18) if split else (4, 24)
     groups, cur = [], []
     for w in words:
-        if cur and (len(cur) >= 4 or sum(len(x["text"]) + 1 for x in cur) + len(w["text"]) > 24):
+        if cur and (len(cur) >= n_max or sum(len(x["text"]) + 1 for x in cur) + len(w["text"]) > c_max):
             groups.append(cur)
             cur = []
         cur.append(w)
@@ -938,14 +1006,20 @@ def _captions(proj: Path, words: list[dict], dur: float) -> None:
         nxt = groups[gi + 1][0]["start"] - 0.08 if gi + 1 < len(groups) else dur - 0.05
         g1 = min(max(g[-1]["end"] + 0.25, g0 + 0.5), nxt, dur - 0.05)
         spans = " ".join(f'<span id="cw{gi}_{k}">{_e(w["text"])}</span>' for k, w in enumerate(g))
-        cap_html += f'    <div class="grp" id="cg{gi}">{spans}</div>\n'
+        cap_html += f'    <div class="grp" id="cg{gi}">{f'<span class="bx">{spans}</span>' if split else spans}</div>\n'
         cap_js += f'      tl.fromTo("#cg{gi}", {{opacity: 0, y: 16}}, {{opacity: 1, y: 0, duration: .12}}, {g0:.2f});\n'
-        cap_js += "".join(f'      tl.to("#cw{gi}_{k}", {{color: "{ACCENT}", duration: .06}}, {w["start"]:.2f});\n' for k, w in enumerate(g))
+        hi = "#ffd84a" if split else ACCENT  # split: the spoken word in yellow on the dark box
+        cap_js += "".join(f'      tl.to("#cw{gi}_{k}", {{color: "{hi}", duration: .06}}, {w["start"]:.2f});\n' for k, w in enumerate(g))
         cap_js += f'      tl.to("#cg{gi}", {{opacity: 0, duration: .1}}, {g1 - 0.1:.2f}); tl.set("#cg{gi}", {{visibility: "hidden"}}, {g1:.2f});\n'
+    grp_css = (f".grp {{ position: absolute; left: 0; right: 0; top: {SPLIT_Y - 44}px; text-align: center; font-family: Inter, sans-serif; "
+               f"font-weight: 700; font-size: 56px; line-height: 1.1; color: #fff; opacity: 0; padding: 0 70px; }} "
+               ".grp .bx { display: inline-block; background: rgba(16,16,20,.86); padding: 10px 26px 14px; border-radius: 14px; }"
+               if split else
+               f".grp {{ position: absolute; left: 0; right: 0; top: 1100px; text-align: center; font-family: Inter, sans-serif; font-weight: 700; "
+               f"font-size: 64px; line-height: 1.1; color: {INK}; opacity: 0; padding: 0 70px; }}")
     (proj / "compositions" / "captions.html").write_text(f"""<template>
   <style>#root {{ position: absolute; inset: 0; }}
-    .grp {{ position: absolute; left: 0; right: 0; top: 1100px; text-align: center; font-family: Inter, sans-serif; font-weight: 700;
-           font-size: 64px; line-height: 1.1; color: {INK}; opacity: 0; padding: 0 70px; }}</style>
+    {grp_css}</style>
   <div id="root" data-composition-id="captions" data-width="{W}" data-height="{H}">
 {cap_html}  </div>
   <script>
@@ -1001,7 +1075,8 @@ def run(cfg, vid: str, log: logging.Logger) -> Path:
     words, total = _stage(log, "02", "words", lambda: step_words(cfg, d, turn, log))
     words, speech = _stage(log, "03", "trim", lambda: step_trim(d, words, total, log))
     _stage(log, "04", "gaze", lambda: step_gaze(cfg, d, log))
-    _stage(log, "05", "cutout", lambda: step_cutout(cfg, d, log))
+    if m.get("template", "box") == "box":  # split shows the speaker's own frame: no cut-out
+        _stage(log, "05", "cutout", lambda: step_cutout(cfg, d, log))
     plan = _stage(log, "06", "plan", lambda: step_plan(cfg, d, words, speech, log))
     pics = _stage(log, "07", "pictures", lambda: step_pictures(cfg, d, plan, log))
     proj = _stage(log, "08", "build", lambda: build(d, plan, pics, words, speech, log))
