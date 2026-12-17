@@ -116,7 +116,7 @@
   .tl-item::before { content: ""; position: absolute; left: -22px; top: 22px; width: 12px; height: 12px; border-radius: 50%; background: var(--line); border: 2px solid var(--bg); }
   .tl-item.st-approved::before { background: var(--ok); } .tl-item.st-changes::before { background: var(--accent2); } .tl-item.st-rejected::before { background: var(--bad); }
   .tl-item.done::before { background: var(--run); }
-  .tl-item video { width: 84px; height: 150px; object-fit: cover; border-radius: 8px; background: #000; }
+  .tl-item video { width: 84px; height: 150px; object-fit: contain; border-radius: 8px; background: #000; }
   .tl-title { font-weight: 600; } .tl-ver { color: var(--dim); font-size: 12px; }
   .tl-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 12px; color: var(--dim); }
   .tl-badge { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; }
@@ -172,7 +172,7 @@
   .td-sec.late { color: var(--bad); }
   .td-post { display: grid; grid-template-columns: 84px minmax(0, 1fr) 210px; gap: 14px; background: var(--panel); border: 1px solid var(--line);
              border-left: 4px solid var(--pc, var(--line)); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-  .td-post video { width: 84px; height: 150px; object-fit: cover; border-radius: 8px; background: #000; }
+  .td-post video { width: 84px; height: 150px; object-fit: contain; border-radius: 8px; background: #000; }
   .td-post .hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .td-post .hd b { font-size: 14px; }
   .td-post .tt { font-weight: 600; margin-top: 2px; } .td-post .wh { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
   .td-post .late { color: var(--bad); font-weight: 600; font-size: 12px; }
@@ -190,7 +190,8 @@
   .td-tabs { display: flex; gap: 6px; margin-top: 12px; }  /* OWNER 2026-12-16: Today > All platforms | Instagram */
   .td-tabs button.on { background: #e1306c; border-color: #e1306c; color: #fff; }
   a.td-dl { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; text-decoration: none; }
-  a.td-dl:hover { border-color: #e1306c; }  /* one card per video; its platforms inside */
+  a.td-dl:hover { border-color: #e1306c; }
+  .td-st span.no { border-color: #e1306c; color: #e1306c; font-weight: 600; }  /* Instagram not posted */  /* one card per video; its platforms inside */
   .td-pl { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   @media (max-width: 760px) { .td-pl { grid-template-columns: 1fr; } }
   .td-sum { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--dim); }
@@ -1479,6 +1480,7 @@ let tlData = null;
 const tlDay = (iso) => { const d = new Date(iso); return { key: d.toDateString(), big: d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }), small: d.getFullYear() !== new Date().getFullYear() ? String(d.getFullYear()) : "" }; };
 const tlToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 async function tlLoad() {
+  if (window.__ssPublic) document.querySelectorAll(".tl-open").forEach((a) => { a.hidden = true; });  // /review is this PC only (Videos approves)
   $("tl-status").className = "ca-status"; $("tl-status").textContent = "reading…";
   try {
     const [c, d] = await api("/api/review/items");
@@ -1783,6 +1785,9 @@ async function tdLoad() {
     const [c, d] = await api("/api/today");
     if (c !== 200) { $("td-status").className = "ca-status bad"; $("td-status").textContent = d.error || "error"; return; }
     tdData = d;
+    if (window.__ssPublic) {  // OWNER 2026-12-16: on the public link Today has no one-click posting (your own sign-ins)
+      tdData.youtube = {}; tdData.facebook = { ready: false }; tdData.reddit = { ready: false }; tdData.x = { ready: false };
+    }
     const n = d.groups.today.length + d.groups.late.length;
     $("td-status").className = "ca-status ok"; $("td-status").textContent = `${d.day}: ${n ? n + " to post" : "nothing left to post"}`;
     // OWNER 2026-12-09 ("it showed 3 videos posted on YouTube"): one count per video per platform, said once at the top
@@ -1873,11 +1878,15 @@ function tdIgShow() {
   const L = tdData.instagram || [], todo = L.filter((v) => !v.posted), done = L.filter((v) => v.posted);
   const card = (v) => {
     const q = v.ig === "ready" ? "&ig=1" : "", src = `/api/review/video?id=${encodeURIComponent(v.id)}${q}`;
+    // OWNER 2026-12-16 ("should be a downloads button over there and it should tell us if the video is posted or not"):
+    // a Download button on every card (the 9:16 copy; while it is being made the button says so), and Instagram's own
+    // posted / not posted badge first in the status line
     const dl = v.ig === "ready" || v.ig === "same" ? `<a class="td-dl" href="${src}" download="${esc(v.ig === "ready" ? v.name.replace(/\.mp4$/i, " (9x16).mp4") : v.name)}">Download 9:16 video</a>`
-      : v.ig === "making" ? `<span class="ed-hint" style="margin:0">9:16 copy being made… (about a minute each; press Refresh)</span>`
-      : `<span class="ed-hint" style="margin:0">This video has no 9:16 version</span>`;
-    const st = (v.status || []).map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("");
-    const acts = v.posted ? `<div class="td-done">Posted on Instagram ✓ ${esc(v.posted.at || "")}</div><button class="small" data-igundo="1">Undo, not posted</button>`
+      : v.ig === "making" ? `<button class="small" data-igwait="1" title="The 9:16 copy is being made (about a minute)">Download 9:16 video (being made…)</button>`
+      : `<a class="td-dl" href="${src}" download="${esc(v.name)}" title="This video has no 9:16 version: this is the original">Download video</a>`;
+    const igSt = v.posted ? `<span class="on">Instagram ✓ posted${v.posted.at ? " " + esc(v.posted.at) : ""}</span>` : `<span class="no">Instagram not posted</span>`;
+    const st = igSt + (v.status || []).filter((x) => x.platform !== "instagram").map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("");
+    const acts = v.posted ? `<div class="td-done">Posted on Instagram ✓ ${esc(v.posted.at || "")}</div>${dl}<button class="small" data-igundo="1">Undo, not posted</button>`
       : `<button class="small" data-igopen="1">Copy caption &amp; open Instagram</button>${dl}<button class="small primary" data-igmark="1">Mark posted on Instagram</button>`;
     const cap = v.posted ? "" : v.text_error ? `<div class="td-cap">${esc(v.text_error)}</div>` : v.text ? `<div class="td-cap">${esc(v.text)}</div>` : "";
     return `<div class="td-post td-vid" data-id="${esc(v.id)}">
@@ -1906,6 +1915,7 @@ function tdIgShow() {
     });
     b("[data-igmark]", (ev) => mark(v, true, ev.target));
     b("[data-igundo]", (ev) => mark(v, false, ev.target));
+    b("[data-igwait]", () => alert("The 9:16 copy of this video is still being made (about a minute per video). Press Refresh in a minute and the Download button will work."));
   });
 }
 function tdShow() {
@@ -1926,12 +1936,12 @@ function tdShow() {
   const noYt = [];
   for (const v of [...(tdData.not_on_youtube || []), ...(tdData.not_on_facebook || []), ...(tdData.not_on_reddit || []), ...(tdData.not_on_x || [])])
     if (!above.has(v.id) && !noYt.some((x) => x.id === v.id)) noYt.push(v);
-  const ytBtnFor = () => yt.connected ? `<button class="small primary" data-yt="1">Post on YouTube</button>`
+  const ytBtnFor = () => window.__ssPublic ? "" : yt.connected ? `<button class="small primary" data-yt="1">Post on YouTube</button>`
     : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : `<span class="ed-hint">YouTube is not set up</span>`;
-  const fbBtnFor = () => fb.ready ? `<button class="small primary" data-fb="1">Post on Facebook</button>` : `<span class="ed-hint">${esc(fb.why || "Facebook is not set up")}</span>`;
+  const fbBtnFor = () => window.__ssPublic ? "" : fb.ready ? `<button class="small primary" data-fb="1">Post on Facebook</button>` : `<span class="ed-hint">${esc(fb.why || "Facebook is not set up")}</span>`;
   const rdBtnFor = () => rd.ready ? `<button class="small primary" data-rd="1">Post on Reddit</button>` : "";
   const xBtnFor = () => xx.ready ? `<button class="small primary" data-x="1">Post on X</button>` : "";
-  const ytSec = () => !noYt.length ? "" : `<div class="td-sec">Not on YouTube, Facebook, Reddit or X yet: one click each</div>` + noYt.map((v) => {
+  const ytSec = () => !noYt.length ? "" : `<div class="td-sec">Not on YouTube, Facebook, Reddit or X yet${window.__ssPublic ? "" : ": one click each"}</div>` + noYt.map((v) => {
     const st = first(v.id) ? (v.status || []).map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("") : "";
     return `<div class="td-post td-vid td-yt" data-id="${esc(v.id)}">
       <video src="/api/review/video?id=${encodeURIComponent(v.id)}#t=1" preload="metadata" muted controls></video>

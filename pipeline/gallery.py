@@ -278,10 +278,19 @@ STUDIO = "studio"
 STUDIO_ADDR = ("127.0.0.1", 8765)
 STUDIO_MAX_BODY = 200_000_000  # an upload (project file, picture, clip) is far smaller; nothing bigger is read
 STUDIO_GET = {"/", "/favicon.ico", "/video", "/api/status", "/api/videos", "/api/scripts", "/api/models", "/api/looks",
-              "/api/look-thumb", "/api/analysed", "/api/projects", "/api/brief", "/api/reddit", "/api/reddit/item", "/api/news"}  # fmt: skip
+              "/api/look-thumb", "/api/analysed", "/api/projects", "/api/brief", "/api/reddit", "/api/reddit/item", "/api/news",
+              "/api/self/list",
+              # OWNER 2026-12-16 ("make sure this is accessed by everyone ... the approved videos, Today ... and everything";
+              # chose: Today without the one-click Post buttons, + Timeline, Content, Reddit, Make videos for everyone)
+              "/api/today", "/api/review/items", "/api/review/video", "/api/content", "/api/content/media"}  # fmt: skip
 STUDIO_POST = {"/api/generate", "/api/project/create", "/api/project/upload", "/api/project/analyse", "/api/final/keep",
                "/api/final/discard", "/api/reanalyze", "/api/make", "/api/models", "/api/scripts/save", "/api/scripts/revert",
-               "/api/stop", "/api/reddit/write", "/api/reddit/calendar", "/api/news/refresh", "/api/news/make"}  # fmt: skip
+               "/api/stop", "/api/reddit/write", "/api/reddit/calendar", "/api/news/refresh", "/api/news/make",
+               "/api/self/create", "/api/self/upload", "/api/self/start",
+               "/api/timeline/posted", "/api/content/add", "/api/calendar/media"}  # fmt: skip
+# NEVER passed, whatever the lists above say: Today's one-click posting with the owner's own sign-ins (YouTube API,
+# Facebook / Reddit / X browser), the calendar inbound API, the Qwen gate, the customer overview
+STUDIO_NEVER = ("/api/today/", "/calendar/", "/qwen-gate", "/api/customers")
 STUDIO_BOTH = ("/api/edit/", "/api/colours/")  # the Edit a short and Colours tabs
 # app_ui.html asks for root paths (/api/..., /video?f=); on this site they live under /studio/
 _STUDIO_PATHS = re.compile(rb"""(["'`])/(api/|video\?|favicon\.ico)""")
@@ -289,6 +298,8 @@ _STUDIO_PATHS = re.compile(rb"""(["'`])/(api/|video\?|favicon\.ico)""")
 
 def studio_allowed(method: str, path: str) -> bool:
     """May this Shorts Studio route be used from the website? (Only what the Make videos tabs need.)"""
+    if any(path.startswith(p) for p in STUDIO_NEVER):
+        return False
     if any(path.startswith(p) and re.fullmatch(r"[a-z0-9_/-]+", path[len(p):]) for p in STUDIO_BOTH):
         return True
     return path in (STUDIO_GET if method in ("GET", "HEAD") else STUDIO_POST if method == "POST" else ())
@@ -298,6 +309,9 @@ def studio_page(html: bytes) -> bytes:
     """Shorts Studio's page with its own links pointed at /studio/ on this site. OWNER 2026-12-09 ("even on the public
     url it should be called the same"): its tab title is "Make videos · Alfa Studio"."""
     html = html.replace(b"<title>Shorts Studio</title>", "<title>Make videos · Alfa Studio</title>".encode(), 1)
+    # not the owner's PC: the page hides what only works there (Today's one-click Post / Connect YouTube buttons)
+    flag = b"<script>window.__ssPublic = true;</script>"
+    html = html.replace(b"<head>", b"<head>" + flag, 1) if b"<head>" in html else flag + html
     return _STUDIO_PATHS.sub(rb"\1/" + STUDIO.encode() + rb"/\2", html)
 
 
@@ -419,11 +433,22 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                 body = videos(desktop, root, cache, cfg_fn())
                 body["me"] = self.headers.get("Tailscale-User-Name") or ""
                 body["postiz"] = _web(cfg_fn)
+                body["can_post"] = self._this_pc()  # OWNER 2026-12-17: one-click Post buttons in the video window, this PC only
                 raw = json.dumps(body).encode()
                 if "gzip" in (self.headers.get("Accept-Encoding") or ""):  # ~70 KB -> ~12 KB over the slow tunnel
                     self._send(200, gzip.compress(raw, 6), "application/json", {"Cache-Control": "no-cache", "Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
                 else:
                     self._send(200, raw, "application/json", {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"})
+            elif parts == ["api", "post", "subs"]:  # the short's suggested subreddits for "Post on Reddit" (this PC only)
+                iid = (parse_qs(u.query).get("id") or [""])[0]
+                if not self._this_pc():
+                    self._json(403, {"error": "posting only works on this PC"})
+                elif not self._known(iid):
+                    self._json(404, {"error": "that video is no longer on the site"})
+                else:
+                    rd = approvals.captions(cfg_fn(), iid, root=root, desktop=desktop).get("reddit")
+                    subs = rd.get("subreddits") if isinstance(rd, dict) else None
+                    self._json(200, {"subreddits": [str(x).strip().removeprefix("r/") for x in (subs or []) if str(x).strip()]})
             elif parts == ["api", "captions"]:  # the per-platform captions of one video (Claude writes them the first time)
                 iid = (parse_qs(u.query).get("id") or [""])[0]
                 if not self._known(iid):
@@ -587,7 +612,7 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
             import http.client
 
             path = u.path[len(STUDIO) + 1:] or "/"
-            if path == "/" and self.command in ("GET", "HEAD") and "embed=studio" not in u.query:
+            if path == "/" and self.command in ("GET", "HEAD") and "embed=" not in u.query:
                 self._send(302, b"", "text/plain", {"Location": f"/{STUDIO}/?embed=studio", "Cache-Control": "no-cache"})
                 return
             body = None
@@ -598,9 +623,6 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                     self._json(413, {"error": "that file is too large"})
                     return
                 body = self.rfile.read(n) if n else b""
-            if self.headers.get("Tailscale-Funnel-Request"):  # OWNER 2026-12-09: customers have their own site (/app/)
-                self._json(403, {"error": "Make videos is no longer open to the public: sign up at /app/ to make videos"})
-                return
             if not studio_allowed(self.command, path):
                 self._json(403, {"error": "that part of Alfa Studio only works on the owner's PC"})
                 return
@@ -648,7 +670,7 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
             if path == f"/{STUDIO}" or path.startswith(f"/{STUDIO}/"):
                 self._studio(urlparse(self.path))
                 return
-            if path not in ("/api/review", "/api/review/calendar", "/api/caption", "/api/posted") and not path.startswith("/api/edit/"):
+            if path not in ("/api/review", "/api/review/calendar", "/api/caption", "/api/posted", "/api/post") and not path.startswith("/api/edit/"):
                 n = int(self.headers.get("Content-Length") or 0)
                 if n <= 262144:  # read it first: a refusal before the body is read resets the connection on Windows
                     self.rfile.read(n)
@@ -676,6 +698,9 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                     self._edit_post(path, data, iid)
                 return
             cfg = cfg_fn()
+            if path == "/api/post":  # OWNER 2026-12-17: "an option for posting in the platforms" in the video window
+                self._post(cfg, iid, data)
+                return
             try:
                 if path == "/api/caption":  # the supervisor's caption: saved, and the calendar draft (if any) replaced
                     by = str(data.get("by") or "").strip() or self.headers.get("Tailscale-User-Name") or "Supervisor"
@@ -702,6 +727,33 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                     out = {"ok": True}
                 self._json(200, out)
             except approvals.ReviewError as e:
+                self._json(400, {"error": str(e)})
+
+        def _post(self, cfg, iid: str, data: dict) -> None:
+            """One-click posting, the same as Today's buttons (pipeline/publish.py): approved + not posted only, one video
+            per click. ONLY from a browser on this PC: it posts with the owner's own sign-ins, so the public link (Funnel)
+            and other tailnet devices are refused (OWNER 2026-12-16 kept the Post buttons off the public pages)."""
+            from pipeline import publish, youtube
+
+            if not self._this_pc():
+                self._json(403, {"error": "posting only works on this PC (it uses your own sign-ins)"})
+                return
+            plat = str(data.get("platform", ""))
+            try:
+                if plat == "youtube":
+                    out = publish.post_youtube(cfg, iid, root=root, desktop=desktop)
+                elif plat == "facebook":
+                    out = publish.post_facebook(cfg, iid, root=root, desktop=desktop)
+                elif plat == "reddit":
+                    out = publish.post_reddit(cfg, iid, str(data.get("subreddit", "")), root=root, desktop=desktop)
+                elif plat == "x":
+                    out = publish.post_x(cfg, iid, root=root, desktop=desktop)
+                else:
+                    self._json(400, {"error": "Post works for YouTube, Facebook, Reddit and X; mark the rest posted by hand"})
+                    return
+                view = next((v for v in approvals.items(cfg, root, desktop) if v["id"] == iid), None)
+                self._json(200, {**out, "review": _review(view) if view else None})
+            except (publish.PublishError, youtube.YouTubeError, approvals.ReviewError, OSError) as e:
                 self._json(400, {"error": str(e)})
 
         def do_PUT(self) -> None:  # noqa: N802

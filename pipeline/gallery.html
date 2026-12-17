@@ -132,6 +132,7 @@
     .ebody { grid-template-columns: 1fr; } .ebody video { max-height: 30vh; }
     .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; } .bar { padding-top: 10px; } .search { flex-basis: 100%; }
     .pl { grid-template-columns: 1fr; overflow: auto; } .pl video { max-width: 100%; max-height: 70vh; margin: 0 auto; } .side { max-height: none; }
+    .kebab { right: auto; left: 10px; }  /* on a phone the Close x sits top right over the video: keep the menu button clear of it */
   }
 </style>
 </head>
@@ -151,6 +152,7 @@
     <div class="txt" id="vtxt"></div>
     <div class="pst"><h3>Posted on <span class="sum" id="pstsum"></span></h3>
       <div class="hist">Posted it yourself? Mark it here, so it is never posted twice. The video's tile shows where it is posted.</div>
+      <div class="hist" id="psthint" hidden>Post on YouTube, Facebook, Reddit or X with one click (this PC only, one video at a time); post LinkedIn and Instagram yourself, then Mark posted.</div>
       <div class="rows" id="pstlist"></div><div class="err" id="psterr"></div></div>
     <div class="rv"><h3>Review <span class="now" id="rnow"></span></h3><div class="listen" id="rlisten" hidden></div>
       <div id="rcal"></div>
@@ -199,14 +201,46 @@
     const m = postedOn(v), on = PLATS.filter(([id]) => m[id]);
     return on.length ? `<div class="pb" title="Posted on ${esc(on.map((p) => p[1]).join(", "))}">${on.map(([, , s]) => `<span>✓ ${s}</span>`).join("")}</div>` : "";
   }
+  // OWNER 2026-12-17: "an option for posting in the platforms" in the video window. The same one-click posting as
+  // Today (YouTube by its API, Facebook / Reddit / X in Chrome with your saved sign-in), ONLY on this PC (data.can_post)
+  // and only for an approved video. One post at a time; it asks first.
+  const POSTABLE = ["youtube", "facebook", "reddit", "x"];
+  function canPost(v, id) { return !!data.can_post && POSTABLE.includes(id) && st(v) === "approved"; }
+  let posting = false;
+  async function postNow(id) {
+    if (!open || posting) return;
+    const v = open, label = PLATS.find((p) => p[0] === id)[1];
+    let sub = "";
+    if (id === "reddit") {
+      let subs = [];
+      try { subs = (await (await fetch(`/api/post/subs?id=${encodeURIComponent(v.id)}`)).json()).subreddits || []; } catch {}
+      sub = prompt(`Post "${v.title}" on Reddit: which subreddit?\n\n${subs.length ? "Suggested: " + subs.map((x) => "r/" + x).join(", ") + "\n" : ""}Type one name (no r/), or profile for your own Reddit profile.\n\nMany subreddits ban AI-made content or self-promotion: check its rules. It stops (nothing posted) if the rules ban AI content, it needs a flair, or it takes no videos.`, subs[0] || "profile");
+      if (!sub || !sub.trim()) return;
+      sub = sub.trim().replace(/^r\//, "");
+    } else if (!confirm(`Post "${v.title}" on ${label} now?${id === "youtube" ? "\n\nIt uploads as Private; switch it to Public in YouTube Studio." : "\n\nChrome opens with your saved sign-in and posts it (about a minute)."}`)) return;
+    posting = true;
+    document.querySelectorAll("#pstlist .btn").forEach((x) => x.disabled = true);
+    $("#psterr").textContent = `Posting on ${label}… keep this window open.`; $("#psterr").style.color = "var(--soft)";
+    try {
+      const r = await fetch("/api/post", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: v.id, platform: id, subreddit: sub})});
+      const j = await r.json();
+      if (!r.ok) { $("#psterr").style.color = ""; $("#psterr").textContent = j.error || "That did not work."; return; }
+      if (j.review) v.review = {...(v.review || {}), ...j.review};
+      if (open === v) { posted(v); $("#psterr").style.color = "#1f9d55"; $("#psterr").textContent = `Posted on ${label}.` + (j.note ? " " + j.note : ""); }
+      load(false);
+    } catch { $("#psterr").textContent = "The site could not be reached."; }
+    finally { posting = false; document.querySelectorAll("#pstlist .btn").forEach((x) => x.disabled = false); }
+  }
   function posted(v) {
     const m = postedOn(v), n = PLATS.filter(([id]) => m[id]).length;
     $("#pstsum").textContent = n ? `· ${n} platform${n > 1 ? "s" : ""}` : "";
     $("#pstlist").innerHTML = PLATS.map(([id, label]) => { const p = m[id];
       return p ? `<div class="pp on"><b>${label}</b><span class="d">✓ posted ${esc(p.at || "")}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">open</a>` : ""}</span>
           <button class="btn" data-pp="${id}" data-on="0">Undo, not posted</button></div>`
-        : `<div class="pp"><b>${label}</b><span class="d">not posted yet</span><button class="btn ok" data-pp="${id}" data-on="1">Mark posted</button></div>`; }).join("");
-    $("#psterr").textContent = "";
+        : `<div class="pp"><b>${label}</b><span class="d">not posted yet</span>${canPost(v, id) ? `<button class="btn p" data-post="${id}">Post on ${label}</button>` : ""}<button class="btn ok" data-pp="${id}" data-on="1">Mark posted</button></div>`; }).join("");
+    $("#psterr").textContent = ""; $("#psterr").style.color = "";
+    $("#psthint").hidden = !(data.can_post && st(v) === "approved");
+    document.querySelectorAll("#pstlist [data-post]").forEach((b) => b.onclick = () => postNow(b.dataset.post));
     document.querySelectorAll("#pstlist [data-pp]").forEach((b) => b.onclick = async () => {
       if (!open) return;
       const id = b.dataset.pp, on = b.dataset.on === "1", label = PLATS.find((p) => p[0] === id)[1];

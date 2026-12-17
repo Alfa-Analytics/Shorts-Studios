@@ -38,8 +38,10 @@
     // short, LinkedIn projects, explain a topic, edit, colours, models, the player with Keep / Discard) right here
     // OWNER 2026-12-09: THIS PC only again (was "Everyone with the link" 2026-12-07): outside users sign up on the
     // customer site (/app/ on the gallery's public address) instead; the gallery refuses /studio/ to the public
-    { key: "studio", label: "Make videos", title: "Make videos: make a short, check it, then Keep it (it goes to Videos for approval) or Discard it",
-      url: STUDIO + "/?embed=studio",
+    // OWNER 2026-12-16 ("make sure this is accessed by everyone ... and everything"): Make videos, Timeline, Today,
+    // Content and Reddit are on every device again, through the gallery's /studio/ pass-through (Today without its
+    // one-click Post buttons: those post with the owner's own sign-ins, so they stay on this PC)
+    { key: "studio", label: "Make videos", title: "Make videos: make a short, check it, then Keep it (it goes to Videos for approval) or Discard it", everywhere: true,
       icon: SVG('<rect x="2.5" y="4.5" width="11" height="11" rx="2.5" stroke="currentColor" stroke-width="1.5"/>' +
                 '<path d="M13.5 8.5l4-2.5v8l-4-2.5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
                 '<path d="M8 7.5v5M5.5 10h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') },
@@ -47,20 +49,20 @@
       url: GALLERY + "/?embed=1", everywhere: true,
       icon: SVG('<rect x="2.5" y="4" width="15" height="13" rx="2.5" stroke="currentColor" stroke-width="1.5"/>' +
                 '<path d="M8.5 8.2v4.6l4-2.3z" fill="currentColor"/>') },
-    { key: "timeline", label: "Timeline", title: "Timeline: what was approved, when it is planned, and what you have posted",
+    { key: "timeline", label: "Timeline", title: "Timeline: what was approved, when it is planned, and what you have posted", everywhere: true,
       icon: SVG('<path d="M5 3v15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
                 '<circle cx="5" cy="6" r="2" fill="currentColor"/><circle cx="5" cy="14" r="2" stroke="currentColor" stroke-width="1.5" fill="#000"/>' +
                 '<path d="M9.5 6h7.5M9.5 14h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') },
     // OWNER 2026-12-07: "Today": what to post today + a Publish button per platform (this PC only: it really posts)
-    { key: "today", label: "Today", title: "Today: what you have to post today: copy the caption, post it yourself, then mark it posted",
+    { key: "today", label: "Today", title: "Today: what you have to post today: copy the caption, post it yourself, then mark it posted", everywhere: true,
       icon: SVG('<rect x="3" y="4" width="14" height="13.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/>' +
                 '<path d="M3 8h14M7 2.5v3M13 2.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
                 '<path d="M7.2 12.6l1.9 1.9 3.8-3.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>') },
-    { key: "content", label: "Content", title: "Content: every post per platform, with its caption",
+    { key: "content", label: "Content", title: "Content: every post per platform, with its caption", everywhere: true,
       icon: SVG('<path d="M3 4.5h14M3 10.5h14M3 16.5h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
                 '<rect x="13.5" y="13" width="4" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/>') },
     // OWNER 2026-12-07: "Reddit": engineering notes -> screen-recording script + Reddit post, under the owner's Reddit rules
-    { key: "reddit", label: "Reddit", title: "Reddit: turn engineering notes into a screen-recording script and a Reddit post (your Reddit rules, checked)",
+    { key: "reddit", label: "Reddit", title: "Reddit: turn engineering notes into a screen-recording script and a Reddit post (your Reddit rules, checked)", everywhere: true,
       icon: SVG('<path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
                 '<path d="M6.5 8.5h7M6.5 11h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') },
   ];  // prettier-ignore
@@ -109,7 +111,7 @@
       w.id = "ss-" + key + "-panel";
       Object.assign(w.style, { position: "fixed", zIndex: 999, borderRadius: "12px", overflow: "hidden", background: "#101114" });
       const it = ITEMS.find((x) => x.key === key);
-      const src = (it.url || STUDIO + "/?embed=" + key) + (deep ? "#v=" + deep : "");
+      const src = (it.url || (LOCAL ? STUDIO + "/?embed=" : GALLERY + "/studio/?embed=") + key) + (deep ? "#v=" + deep : "");
       w.innerHTML = `<iframe src="${src}" title="${key}" allow="clipboard-write" style="border:0;width:100%;height:100%;display:block"></iframe>`;
       document.body.appendChild(w);
       wraps[key] = w;

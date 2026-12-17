@@ -241,16 +241,20 @@ def studio_up(monkeypatch):
     srv.shutdown()
 
 
-def test_make_videos_is_not_public_any_more(site, studio_up):
-    """OWNER 2026-12-09: customers have their own site, so a public (Funnel) request never reaches Make videos."""
+def test_make_videos_today_and_the_rest_are_public_again(site, studio_up):
+    """OWNER 2026-12-16 ("make sure this is accessed by everyone ... and everything"): a public (Funnel) request reaches
+    Make videos, Today, Timeline, Content and Reddit, and the page knows it is not the owner's PC."""
     funnel = {"Tailscale-Funnel-Request": "?1"}
     host = site.split("//")[1]
-    for p in ("/studio/?embed=studio", "/studio/api/status", "/studio/video?f=a.mp4"):
-        with pytest.raises(urllib.error.HTTPError) as e:
-            get(site + p, funnel)
-        assert e.value.code == 403 and b"/app/" in e.value.read(), p
-    assert post(site + "/studio/api/generate", {"url": "x"}, headers={"Origin": f"https://{host}", **funnel})[0] == 403
-    assert studio_up == []
+    page = get(site + "/studio/?embed=today", funnel).read()
+    assert b"window.__ssPublic = true" in page
+    for p in ("/studio/api/status", "/studio/api/today", "/studio/api/review/items", "/studio/api/content?platform=x"):
+        assert get(site + p, funnel).status == 200, p
+    assert post(site + "/studio/api/timeline/posted", {"id": "x", "platform": "instagram", "posted": True},
+                headers={"Origin": f"https://{host}", **funnel})[0] == 200
+    # Today's one-click posting (the owner's own sign-ins) never, from anywhere
+    for p in ("/api/today/youtube", "/api/today/youtube/connect", "/api/today/facebook", "/api/today/reddit", "/api/today/x"):
+        assert post(site + "/studio" + p, {"id": "x"}, headers={"Origin": f"https://{host}", **funnel})[0] == 403, p
 
 
 def test_make_videos_is_on_the_tailnet_through_an_allowlist(site, studio_up):
@@ -281,13 +285,13 @@ def test_make_videos_is_on_the_tailnet_through_an_allowlist(site, studio_up):
     # another website's page, or no Origin at all: refused before Shorts Studio sees it
     assert post(site + "/studio/api/generate", {"url": "x"}, headers={"Origin": "https://evil.example"})[0] == 403
     assert post(site + "/studio/api/generate", {"url": "x"})[0] == 403
-    # what really posts, the calendar's inbound API, the Agent's gate, the Timeline / Review / Content screens: never
-    for p in ("/api/today/publish", "/api/today/signin", "/calendar/v1/posts", "/qwen-gate/v1/chat/completions", "/api/timeline/posted",
-              "/api/review/verdict", "/api/calendar/send", "/api/calendar/compose", "/api/calendar/auto", "/api/calendar/agent",
-              "/api/content/add", "/api/calendar/media", "/api/edit/../today/publish", "/api/edit/%2e%2e/today"):
+    # what really posts (Today's one-click buttons), the calendar's inbound API, the Agent's gate, the review verdict
+    # (Videos has its own) and the calendar switches: never (OWNER 2026-12-16: Today / Timeline / Content are passed)
+    for p in ("/api/today/publish", "/api/today/youtube", "/api/today/facebook", "/api/today/x", "/calendar/v1/posts",
+              "/qwen-gate/v1/chat/completions", "/api/review/verdict", "/api/calendar/send", "/api/calendar/compose",
+              "/api/calendar/auto", "/api/calendar/agent", "/api/edit/../today/publish", "/api/edit/%2e%2e/today"):
         assert post(site + "/studio" + p, {}, headers={"Origin": "http://" + host})[0] == 403, p
-    for p in ("/api/today", "/calendar/v1", "/api/review/items", "/api/review/video?id=x", "/review", "/api/content", "/api/calendar",
-              "/agent-picker", "/postiz-nav.js", "/qwen-gate/v1/models"):
+    for p in ("/calendar/v1", "/review", "/api/calendar", "/api/customers", "/agent-picker", "/postiz-nav.js", "/qwen-gate/v1/models"):
         with pytest.raises(urllib.error.HTTPError) as e:
             get(site + "/studio" + p, funnel)
         assert e.value.code == 403, p
@@ -304,13 +308,13 @@ def test_make_videos_says_so_when_shorts_studio_is_off(site, monkeypatch):
     assert e.value.code == 503 and b"not running" in e.value.read()
 
 
-def test_the_make_videos_menu_item_is_this_pc_only(site):
+def test_every_menu_item_is_on_every_device(site):
+    """OWNER 2026-12-16: Make videos, Timeline, Today, Content and Reddit open for everyone (through /studio/)."""
     js = get(site + "/postiz-nav.js", {"Tailscale-Funnel-Request": "?1"}).read().decode()
-    item = js[js.index('key: "studio"'):js.index('key: "videos"')]
-    assert "everywhere" not in item[:item.index("icon:")] and 'GALLERY + "/studio"' not in item
-    for key in ("timeline", "today", "content", "reddit"):  # this PC only
+    for key in ("studio", "timeline", "today", "content", "reddit"):
         nxt = js[js.index(f'key: "{key}"'):]
-        assert "everywhere" not in nxt[:nxt.index("icon:")], key
+        assert "everywhere: true" in nxt[:nxt.index("icon:")], key
+    assert 'GALLERY + "/studio/?embed="' in js
 
 
 def test_the_owner_marks_a_video_posted_by_hand_and_its_tile_shows_the_platforms(site):
@@ -333,3 +337,29 @@ def test_the_owner_marks_a_video_posted_by_hand_and_its_tile_shows_the_platforms
     assert post(site + "/api/posted", {"id": edu["id"], "platform": "x", "posted": True}, ctype="text/plain")[0] == 415
     page = get(site + "/?embed=1").read().decode()
     assert "Mark posted" in page and "/api/posted" in page and "function badges" in page
+
+
+def test_post_buttons_in_the_video_window_work_on_this_pc_only(site, monkeypatch):
+    """OWNER 2026-12-17: "an option for posting in the platforms" when a video is opened in Videos: the same one-click
+    posting as Today, from this PC only (it uses the owner's sign-ins); the public link and other devices are refused."""
+    from pipeline import publish
+
+    calls = []
+    monkeypatch.setattr(publish, "post_x", lambda cfg, iid, **k: calls.append(("x", iid)) or {"url": "https://x.com/i/1"})
+    monkeypatch.setattr(publish, "post_reddit", lambda cfg, iid, sub, **k: calls.append(("reddit", iid, sub)) or {"url": ""})
+    edu = json.loads(get(site + "/api/videos").read())["sections"][0]["videos"][0]
+    assert json.loads(get(site + "/api/videos").read())["can_post"] is True  # the test client is 127.0.0.1 = this PC
+    assert post(site + "/api/post", {"id": edu["id"], "platform": "x"})[0] == 200
+    assert post(site + "/api/post", {"id": edu["id"], "platform": "reddit", "subreddit": "dataengineering"})[0] == 200
+    assert calls == [("x", edu["id"]), ("reddit", edu["id"], "dataengineering")]
+    # LinkedIn / Instagram are posted by hand; unknown videos and non-JSON posts are refused
+    assert post(site + "/api/post", {"id": edu["id"], "platform": "linkedin"})[0] == 400
+    assert post(site + "/api/post", {"id": "nope", "platform": "x"})[0] == 404
+    assert post(site + "/api/post", {"id": edu["id"], "platform": "x"}, ctype="text/plain")[0] == 415
+    # the public link (Funnel) and another tailnet device never post, and are not offered the buttons
+    for hdr in ({"Tailscale-Funnel-Request": "?1"}, {"X-Forwarded-For": "100.64.0.99"}):
+        assert post(site + "/api/post", {"id": edu["id"], "platform": "x"}, headers=hdr)[0] == 403
+        assert json.loads(get(site + "/api/videos", hdr).read())["can_post"] is False
+    assert len(calls) == 2
+    page = get(site + "/?embed=1").read().decode()
+    assert "data-post" in page and "/api/post" in page and "can_post" in page

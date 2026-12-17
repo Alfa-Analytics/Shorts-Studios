@@ -81,6 +81,10 @@ No GNU make on this PC: `.\make.ps1 <target>` mirrors the Makefile.
   house `look.chrome` header (title + "03 / 09" counter) and progress are retired: `house.RETIRED_CHROME` makes
   `structure()` render them as none (old plans too, on any re-render or edit); the design prompts only offer none or
   frame. Already-finished videos keep theirs until they are re-rendered.
+- **No captions at the bottom of a 9:16 video (OWNER 2026-12-17, "when i post them and on mobile it cuts the words"):**
+  Instagram / YouTube Shorts cut a Reel's feed preview to 4:5 and lay their own caption + buttons over the bottom, so
+  `house.root_css` renders a 9:16 short's `caption_position: bottom` (y 1640) at `low` (y 1300); the 4:5 LinkedIn frame
+  keeps its bottom captions. Old videos keep theirs until rebuilt (`house.make(..., keep=True)`).
 - **Keep or Discard before a video is final (OWNER 2026-12-07, "after the video is made it should ask us before saving it
   as a finalized product"):** an app job (make, re-make, edit, re-colour) copies the video to Downloads\Shorts only and
   records it in `runs_app/pending_final.json` (`app.deliver(ask=True)` / `hold`); the player shows "Not saved yet" with
@@ -318,7 +322,7 @@ file version in `runs_app/gallery/web/` by one low-priority background worker, `
 original. Thumbnails are lazy `<img>` with a year-long cache (the URL carries the version), `/api/videos` is gzipped. Putting a video in a folder posts it; removing it takes it down.
 OWNER 2026-12-11: the video window shows the post text and every caption in full (boxes grow to their text, a Copy
 button per caption) and a "Posted on" block: Mark posted / Undo per platform (`POST /api/posted` -> `approvals.set_posted`,
-how "by hand", the same mark as Today / Timeline); each tile's bottom-left corner shows the platforms it is posted on (✓ in, YT, X, FB, IG, Reddit).
+how "by hand", the same mark as Today / Timeline); each tile's bottom-left corner shows the platforms it is posted on (✓ in, YT, X, FB, IG, Reddit). OWNER 2026-12-17 ("when i click the videos there should be an option for posting in the platforms"): an APPROVED video's "Posted on" block also has Post on YouTube / Facebook / Reddit / X (the same `publish.post_*` as Today; Reddit asks for the subreddit, suggestions from `GET /api/post/subs`) -> gallery `POST /api/post`, ONLY when the browser is this PC (`_this_pc`, `/api/videos` `can_post`): the public link and other tailnet devices get 403 and no buttons.
 Tests: `tests/test_gallery.py`.
 
 **PUBLIC, FULLY OPEN (OWNER 2026-12-05, "accessible for everyone, even people who don't have tailscale"; told the
@@ -334,8 +338,7 @@ finds the link can make videos on this PC, spending Claude usage + GPU time and 
 passes `/studio/*` through to the app server (`gallery._studio`, `STUDIO_GET` / `STUDIO_POST` / `STUDIO_BOTH` allowlist =
 only the Make videos tabs: make, projects, lessons, edit, colours, models, Reddit + news, Keep / Discard), rewrites the
 page's root links to /studio/ (`studio_page`), refuses POSTs whose Origin is another site, and forwards as the app's own
-page so `publish.allowed` passes. NEVER add Today (`/api/today/*`), `/calendar/v1`, `/qwen-gate`, Timeline / Review /
-Content / calendar switches to that allowlist. `postiz_nav.js` studio item: `everywhere`, 127.0.0.1:8765 on this PC, else
+page so `publish.allowed` passes. **OWNER 2026-12-16 ("make sure this is accessed by everyone ... the approved videos, Today ... and everything"; chose: Today without its one-click Post buttons + Timeline, Content, Reddit, Make videos for everyone; told the risks):** the Funnel 403 on `/studio/*` is gone, the allowlist has Today (`/api/today`, `/api/timeline/posted`, `/api/review/items`, `/api/review/video`), Content (`/api/content*`, `/api/content/add`, `/api/calendar/media`) and the self-video routes; `studio_page` adds `window.__ssPublic = true`, so the page hides Post on YouTube/Facebook/Reddit/X, Connect YouTube and the /review link; every `postiz_nav.js` item is `everywhere` (`<gallery>/studio/?embed=<key>` off this PC). NEVER pass `STUDIO_NEVER` (`/api/today/*` one-click posting with the owner's sign-ins, `/calendar/v1`, `/qwen-gate`, `/api/customers`), the review verdict or the calendar switches. `postiz_nav.js` studio item: `everywhere`, 127.0.0.1:8765 on this PC, else
 `<gallery>/studio/?embed=studio`. Tests: `tests/test_gallery.py`. Still NEVER publish the app server (8765) itself, :5443 stays tailnet only, the calendar
 inbound API keeps its key. Postiz stores each upload's FULL address at upload time: OWNER 2026-12-07 ("it isn't loading
 the pictures") the 17 media / 38 posts saved as http://localhost:4007/uploads/... before the move were rewritten in Postiz's

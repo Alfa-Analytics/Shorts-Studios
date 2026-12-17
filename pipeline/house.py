@@ -2418,6 +2418,11 @@ def root_css(look: dict) -> str:
     st = structure(look)
     if look["background"] == "panorama":  # the panorama lives in the bottom third
         st["caption_position"] = "low"
+    # OWNER 2026-12-17 ("when i post them and on mobile it cuts the words"): 9:16 captions at the bottom (y 1640) sit where
+    # Instagram / YouTube Shorts cut the feed preview to 4:5 and lay their own caption + buttons over the video, so a 9:16
+    # short always puts them at the low position (y 1300). The 4:5 LinkedIn frame keeps its bottom captions.
+    if not is_4x5() and st["caption_position"] == "bottom":
+        st["caption_position"] = "low"
     geo = GEOMETRY[st["caption_position"]]
     # the "who is this" card: in the empty band below the captions (top captions: below the content), never over the scene
     who_top = {"low": 1450, "bottom": 1390, "top": 1620}[st["caption_position"]]

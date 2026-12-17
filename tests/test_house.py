@@ -503,7 +503,10 @@ def test_every_structure_and_variant_builds(tmp_path, struct):
     audio.write_bytes(b"RIFF0000WAVE")
     proj = house.build_project(tmp_path / "run", "s01", plan, ART, words, audio, duration)
     index = (proj / "index.html").read_text(encoding="utf-8")
-    assert f"text-align: {struct['align']}" in index and f"top: {house.GEOMETRY[struct['caption_position']]['cap']}px" in index
+    # OWNER 2026-12-17: a 9:16 short never puts its captions at the bottom (Instagram / Shorts cut and cover it there)
+    pos = "low" if struct["caption_position"] == "bottom" else struct["caption_position"]
+    assert f"text-align: {struct['align']}" in index and f"top: {house.GEOMETRY[pos]['cap']}px" in index
+    assert "top: 1640px" not in index
     bg = (proj / "compositions" / "bg.html").read_text(encoding="utf-8")
     if struct["chrome"] == "frame":
         assert "chrome-frame" in bg
