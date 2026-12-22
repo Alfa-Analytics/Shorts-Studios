@@ -442,6 +442,24 @@
   .pj-l { display: grid; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--dim); }
   .pj-l textarea { resize: vertical; }
   .pj-row { margin-top: 10px; font-size: 13px; color: var(--dim); gap: 14px; } .pj-row label { display: flex; gap: 6px; align-items: center; color: var(--text); }
+  .ns-card { margin-top: 12px; }
+  .ns-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .ns-meta { font-size: 12px; color: var(--dim); }
+  .ns-title { font-size: 15px; font-weight: 700; margin: 4px 0 6px; }
+  .ns-pill { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--panel2); color: var(--dim); white-space: nowrap; }
+  .ns-pill.ok { background: #2bb67322; color: var(--ok); } .ns-pill.run { background: #ff8c2a22; color: var(--accent); }
+  .ns-pill.bad { background: #e5484d22; color: var(--bad); }
+  .ns-text { white-space: pre-wrap; background: var(--panel2); border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  .ns-src { font-size: 12px; color: var(--dim); } .ns-src a { color: var(--dim); }
+  .ns-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+  .ns-drop { margin-top: 10px; border: 2px dashed var(--line); border-radius: 12px; padding: 22px 14px; text-align: center; cursor: pointer; display: block; }
+  .ns-drop:hover, .ns-drop.over { border-color: var(--accent); background: #ff8c2a11; }
+  .ns-drop b { display: block; font-size: 15px; color: var(--text); margin-bottom: 4px; }
+  .ns-drop span { font-size: 12px; color: var(--dim); }
+  .ns-bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .ns-bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .ns-video { display: block; max-width: 100%; width: 320px; max-height: 70vh; border-radius: 10px; background: #000; margin-top: 10px; }
+  .ns-row select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
   .pj-drop { margin-top: 12px; border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; font-size: 13px; color: var(--dim); }
   .pj-drop.over { border-color: var(--accent); background: #ff8c2a11; }
   .pj-drop .pj-pick { color: var(--accent); cursor: pointer; text-decoration: underline; }
@@ -455,7 +473,7 @@
 </head>
 <body>
 <script>{ const e = new URLSearchParams(location.search).get("embed");
-  if (["content", "timeline", "today", "reddit", "studio"].includes(e)) document.body.classList.add("embed");
+  if (["content", "timeline", "today", "reddit", "news", "studio"].includes(e)) document.body.classList.add("embed");
   if (e === "studio") document.body.classList.add("studio"); }</script>
 <header>
   <h1><img src="/favicon.ico" alt="">Shorts <span>Studio</span></h1>
@@ -469,6 +487,7 @@
     <button id="tab-project-b">LinkedIn projects</button>
     <button id="tab-lesson-b">Explain a topic</button>
     <button id="tab-self-b">Self-explanatory videos</button>
+    <button id="tab-news-b">News scripts</button>
     <button id="tab-edit-b">Edit a short</button>
     <button id="tab-colours-b">Colours</button>
     <button id="tab-models-b">Models</button>
@@ -571,6 +590,19 @@
     <div class="pastrow">Made before <select id="sv-past"><option value="">Your self-explanatory videos…</option></select></div>
     <div class="msg" id="sv-msg"></div>
   </div>
+  </section>
+
+  <section id="tab-news" hidden>
+  <!-- OWNER 2026-12-18: the daily news scripts (runs_app/news_scripts/<date>/) -> record one -> the Self-explanatory pipeline -->
+  <div class="card">
+    <b style="font-size:15px">News scripts: record one, the video makes itself</b>
+    <div class="ed-hint" style="margin:6px 0 4px">The scripts written for you each weekday. Read one to camera, then upload the recording next to it:
+      it goes through the Self-explanatory pipeline by itself (one video at a time, the next one starts when the last is done). When it's made it plays right here:
+      Keep it or Discard it. A script you handled another way can be marked done.</div>
+    <div class="ns-row"><span>Show</span><select id="ns-show"><option value="todo">Not done yet</option><option value="all">All scripts</option>
+      <option value="done">Done</option></select><button class="small" id="ns-refresh">Refresh</button><span class="ca-status" id="ns-status"></span></div>
+  </div>
+  <div id="ns-list"></div>
   </section>
 
   <section id="tab-edit" hidden>
@@ -923,8 +955,8 @@ $("past").onchange = () => { const vid = $("past").value; if (vid) { $("msg").te
 loadPast();
 setTimeout(() => { const q = new URLSearchParams(location.search), v0 = q.get("v"), t0 = q.get("tab");  // ?v=<video id> opens its page, ?tab=models a tab
   if (v0) showBrief(v0).then(() => { const pb = q.get("play") && document.querySelector("#brief .playbtn"); if (pb) pb.click(); });  // &play=1: play its made short
-  if (["self", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].includes(t0)) tab(t0);
-  if (["content", "timeline", "today", "reddit"].includes(q.get("embed"))) tab(q.get("embed")); });
+  if (["self", "news", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].includes(t0)) tab(t0);
+  if (["content", "timeline", "today", "reddit", "news"].includes(q.get("embed"))) tab(q.get("embed")); });
 $("stop").onclick = async () => { if (confirm("Stop this job?")) await api("/api/stop", {}); };
 // OWNER 2026-12-07: inside the content calendar, opening a menu item again refreshes what it shows (postiz_nav.js)
 window.addEventListener("message", (e) => {
@@ -1357,10 +1389,11 @@ let ed = null;
 const MIN = 0.6;
 const FILTERS = [["brightness", 0.4, 1.6, 0.05, 1], ["contrast", 0.4, 1.6, 0.05, 1], ["saturation", 0, 2, 0.05, 1], ["warmth", -1, 1, 0.05, 0], ["vignette", 0, 1, 0.05, 0]];
 const tab = (which) => {
-  ["make", "project", "lesson", "self", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].forEach((t) => { $("tab-" + t).hidden = which !== t; const b = $("tab-" + t + "-b"); if (b) b.classList.toggle("on", which === t); });
+  ["make", "project", "lesson", "self", "news", "edit", "colours", "models", "calendar", "content", "timeline", "today", "reddit"].forEach((t) => { $("tab-" + t).hidden = which !== t; const b = $("tab-" + t + "-b"); if (b) b.classList.toggle("on", which === t); });
   if (which === "project") pjLoadPast();
   if (which === "lesson") lsLoadPast();
   if (which === "self") svLoadPast();
+  if (which === "news") nsLoad();
   if (which === "calendar") caLoad();
   if (which === "content") ctLoad();
   if (which === "timeline") tlLoad();
@@ -1411,6 +1444,99 @@ $("sv-go").onclick = async () => {
     render(d2); svLoadPast();
   } catch (e) { msg.textContent = String(e.message || e); $("sv-go").disabled = false; }
 };
+$("tab-news-b").onclick = () => tab("news");
+
+/* ---------- News scripts (OWNER 2026-12-18): a script's recording -> the Self-explanatory pipeline, one at a time ---------- */
+let nsData = [], nsTimer = null, nsJob = null;
+const NS_STATE = { uploading: ["Uploading…", "run"], queued: ["Waiting its turn", "run"], making: ["Video being made", "run"],
+  made: ["Video made", "ok"], failed: ["Failed", "bad"] };
+async function nsLoad() {
+  const [c, d] = await api("/api/news-scripts");
+  if (c !== 200) { $("ns-status").className = "ca-status bad"; $("ns-status").textContent = d.error || "Could not read the scripts."; return; }
+  nsData = d.scripts || []; nsJob = d.job || null;
+  const line = nsData.filter((s) => s.status === "queued").length;
+  $("ns-status").className = "ca-status";
+  $("ns-status").textContent = `${nsData.length} script${nsData.length === 1 ? "" : "s"}` + (line ? ` · ${line} waiting to be made` : "") + (d.busy ? ` · ${d.busy}` : "");
+  nsShow();
+  clearTimeout(nsTimer);
+  if (!$("tab-news").hidden && nsData.some((s) => ["queued", "making"].includes(s.status))) nsTimer = setTimeout(nsLoad, 15000);
+}
+function nsShow() {
+  const show = $("ns-show").value;
+  const list = nsData.filter((s) => show === "all" || (show === "done" ? s.done : !s.done));
+  if (!list.length) { $("ns-list").innerHTML = `<div class="card ns-card dim">${show === "done" ? "Nothing marked done yet." : "No scripts to record. New ones arrive each weekday morning."}</div>`; return; }
+  const queued = nsData.filter((s) => s.status === "queued").sort((a, b) => a.queued_at - b.queued_at);
+  $("ns-list").innerHTML = list.map((s) => {
+    const [label, cls] = NS_STATE[s.status] || [s.done ? "Done" : "Script ready", s.done ? "ok" : ""];
+    const secs = Math.round(s.words / 2.5);
+    const busy = ["queued", "making", "uploading"].includes(s.status);
+    const pos = s.status === "queued" ? ` (${queued.findIndex((q) => q.key === s.key) + 1} in line)` : "";
+    let state = "";
+    const job = nsJob && nsJob.video_id === s.run ? nsJob : null;
+    if (s.status === "making") state = `<span class="dim">${job ? `${esc(job.detail || "Working")} · ${Math.round(job.progress || 0)}%${job.eta_s ? ` · about ${Math.max(1, Math.round(job.eta_s / 60))} min left` : ""}` : "about 5-10 minutes"}</span>`;
+    if (s.status === "failed") state = `<span class="bad">${esc(s.error)}</span>`;
+    let made = "";
+    if (s.status === "made" && s.output) made = `<video class="ns-video" controls playsinline preload="metadata" src="/video?f=${encodeURIComponent(s.output)}"></video>
+      <div class="ns-row">${s.waiting_ok ? `<button class="primary small" data-keep="${esc(s.output)}">Keep</button> <button class="small danger" data-discard="${esc(s.output)}">Discard</button>
+        <span class="dim">Keep saves it to Self-Explained Shorts (then review and the calendar)</span>` : `<span class="dim">Kept or discarded</span>`}</div>`;
+    const upload = busy || s.status === "made" ? "" : `
+      <label class="ns-drop" data-drop="${esc(s.key)}"><b>${s.status === "failed" ? "Upload the recording again" : "Upload my recording"}</b>
+        <span>Tap to pick a video from your phone or computer, or drop the file here · MP4, MOV, WEBM, up to ${location.pathname.startsWith("/studio") ? "200 MB" : "2 GB"}</span>
+        <input type="file" hidden data-up="${esc(s.key)}" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.3gp">
+        <div class="ns-bar" hidden data-bar="${esc(s.key)}"><i></i></div><span class="dim" data-prog="${esc(s.key)}"></span></label>`;
+    return `<div class="card ns-card">
+      <div class="ns-head"><span class="ns-meta">${esc(s.date)} · ${esc(s.domain)} · ${s.words} words (~${secs} s)</span>
+        <span class="ns-pill ${cls}">${label}${pos}</span></div>
+      <div class="ns-title">${esc(s.title)}</div>
+      <div class="ns-text">${esc(s.script)}</div>
+      <div class="ns-row"><button class="small" data-copy="${esc(s.key)}">Copy script</button>
+        ${s.done ? `<span class="ok">✓ Done${s.done_at ? " " + esc(s.done_at) : ""}</span> <button class="small" data-done="0" data-key="${esc(s.key)}">Undo</button>`
+                 : `<button class="small" data-done="1" data-key="${esc(s.key)}">Mark as done</button>`} ${state}</div>
+      ${made}${upload}
+      ${s.sources.length ? `<details class="ns-src"><summary>Sources (${s.sources.length})</summary>${s.sources.map((x) => `<div>${esc(x.source)}: <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></div>`).join("")}</details>` : ""}
+    </div>`;
+  }).join("");
+  const L = $("ns-list");
+  L.querySelectorAll("[data-copy]").forEach((b) => { b.onclick = () => { const s = nsData.find((x) => x.key === b.dataset.copy); navigator.clipboard.writeText(s.script).then(() => { b.textContent = "Copied ✓"; }); }; });
+  L.querySelectorAll("[data-done]").forEach((b) => { b.onclick = async () => { await api("/api/news-scripts/mark", { key: b.dataset.key, done: b.dataset.done === "1" }); nsLoad(); }; });
+  L.querySelectorAll("[data-up]").forEach((inp) => { inp.onchange = () => nsUpload(inp.dataset.up, inp.files[0]); });
+  L.querySelectorAll("[data-drop]").forEach((z) => {
+    z.ondragover = (e) => { e.preventDefault(); z.classList.add("over"); };
+    z.ondragleave = () => z.classList.remove("over");
+    z.ondrop = (e) => { e.preventDefault(); z.classList.remove("over"); nsUpload(z.dataset.drop, e.dataTransfer.files[0]); };
+  });
+  L.querySelectorAll("[data-keep],[data-discard]").forEach((b) => { b.onclick = async () => {
+    const keep = !!b.dataset.keep, name = b.dataset.keep || b.dataset.discard;
+    if (!keep && !confirm("Discard this video? The recording stays; you can upload it again.")) return;
+    b.disabled = true;
+    const [c, d] = await api("/api/final/" + (keep ? "keep" : "discard"), { name });
+    if (c !== 200) { alert(d.error || "Could not do that."); b.disabled = false; return; }
+    nsLoad(); }; });
+}
+async function nsUpload(key, file) {
+  if (!file) return;
+  const prog = document.querySelector(`[data-prog="${CSS.escape(key)}"]`);
+  const tpl = "box", pics = "qwen";  // OWNER 2026-12-18: no Look choice here: the speaker box + Qwen pictures
+  try {
+    const [c1, d1] = await api("/api/news-scripts/attach", { key, template: tpl, pictures: pics });
+    if (c1 !== 200) throw new Error(d1.error || "could not start");
+    await new Promise((ok, bad) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", `/api/self/upload?s=${d1.id}&name=${encodeURIComponent(file.name)}`);
+      const bar = document.querySelector(`[data-bar="${CSS.escape(key)}"]`); if (bar) bar.hidden = false;
+      x.upload.onprogress = (e) => { if (!e.lengthComputable) return; const pc = Math.round(100 * e.loaded / e.total);
+        if (prog) prog.textContent = `uploading ${pc}%`; if (bar) bar.firstElementChild.style.width = pc + "%"; };
+      x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (_) {} x.status === 200 ? ok(j) : bad(new Error(j.error || "upload failed")); };
+      x.onerror = () => bad(new Error("upload failed"));
+      x.send(file);
+    });
+    const [c2, d2] = await api("/api/news-scripts/queue", { key });
+    if (c2 !== 200) throw new Error(d2.error || "could not queue it");
+    nsLoad();
+  } catch (e) { if (prog) { prog.className = "bad"; prog.textContent = String(e.message || e); } }
+}
+$("ns-show").onchange = nsShow;
+$("ns-refresh").onclick = nsLoad;
 $("tab-edit-b").onclick = () => tab("edit");
 $("tab-colours-b").onclick = () => tab("colours");
 $("tab-models-b").onclick = () => tab("models");

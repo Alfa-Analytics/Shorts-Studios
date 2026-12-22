@@ -1598,6 +1598,40 @@ def make_handler(studio: Studio):
             code, out = calendar_api.handle(load_config(app_config()), method, u.path, parse_qs(u.query), self.headers, body, root=ROOT)
             self._json(code, out)
 
+        def _news_scripts_run(self, body: bytes) -> None:
+            """OWNER 2026-12-17: the n8n weekday trigger (Docker -> host.docker.internal:8765). Writes today's one
+            ~1-minute news script (pipeline/newsscripts.py) and saves it to runs_app/news_scripts/<date>/. Protected by
+            the calendar API key; makes no videos and posts nothing."""
+            from pipeline import calendar_api, newsscripts
+            from pipeline.config import load_config
+
+            try:
+                ok = calendar_api.authorized(self.headers)
+            except calendar_api.ApiError as e:  # no key configured
+                self._json(e.code, {"error": str(e)})
+                return
+            if not ok:
+                self._json(401, {"error": f"missing or wrong key: Authorization: Bearer <{calendar_api.KEY_ENV} from .env>"})
+                return
+            try:
+                data = json.loads(body or b"{}")
+                if not isinstance(data, dict):
+                    raise ValueError
+            except ValueError:
+                self._json(400, {"error": "the body must be a JSON object"})
+                return
+            picked = data.get("domains") or None
+            if isinstance(picked, str):
+                picked = [d.strip() for d in picked.split(",") if d.strip()]
+            daily = bool(data.get("daily", not picked))  # default: today's one category (weekends do nothing)
+            try:
+                rec = newsscripts.run(load_config(app_config()), daily=daily, domains=picked, per_domain=data.get("per_domain"))
+            except newsscripts.NewsScriptError as e:
+                self._json(409, {"error": str(e)})
+                return
+            self._json(200, {"total": rec["total"], "folder": rec.get("folder"), "skipped": rec.get("skipped"),
+                             "areas": [d["domain"] for d in rec["domains"]]})  # fmt: skip
+
         def _review_get(self, u) -> None:
             """OWNER 2026-12-04: the supervisor's Review screen and the owner's Timeline (pipeline/approvals.py)."""
             from pipeline import approvals, social
@@ -1859,6 +1893,17 @@ def make_handler(studio: Studio):
                                calendar_plan(q.get("v", [""])[0], q.get("s", [""])[0]))  # fmt: skip
                 except (CalendarError, PipelineError, ValueError, OSError, KeyError) as e:
                     self._json(400, {"error": str(e)[:400]})
+            elif u.path == "/api/news-scripts":  # OWNER 2026-12-18: the "News scripts" tab (pipeline/newsvideos.py)
+                from pipeline import newsvideos
+
+                waiting = pending()
+                items = newsvideos.scripts()
+                for it in items:
+                    it["waiting_ok"] = bool(it["output"]) and it["output"] in waiting
+                j = studio.job
+                job = ({"video_id": j.video_id, "detail": j.detail, "progress": j.view().get("progress", 0), "eta_s": j.view().get("eta_s", 0)}
+                       if j and j.status == "running" else None)  # fmt: skip
+                self._json(200, {"scripts": items, "busy": studio.busy() or "", "job": job})
             elif u.path == "/api/self/list":  # OWNER 2026-12-11: the "Self-explanatory videos" tab's earlier videos
                 from pipeline import selfvid
 
@@ -1985,6 +2030,9 @@ def make_handler(studio: Studio):
             if u.path.startswith("/api/reddit/") or u.path in ("/api/news/refresh", "/api/news/make"):
                 self._reddit("POST", u, self.rfile.read(n) if n else b"")
                 return
+            if u.path == "/api/news-scripts/run":  # OWNER 2026-12-17: the n8n weekday trigger
+                self._news_scripts_run(self.rfile.read(n) if n else b"")
+                return
             if u.path.startswith("/api/edit/"):
                 self._edit_post(u.path[len("/api/edit/"):], parse_qs(u.query), self.rfile.read(n) if n else b"")
                 return
@@ -2073,6 +2121,20 @@ def make_handler(studio: Studio):
                     self._json(200, {"id": selfvid.create(str(data.get("name", "")), str(data.get("pictures", "qwen")),
                                                           str(data.get("rotate", "auto")), str(data.get("gaze", "fix")),
                                                           template=str(data.get("template", "box")))})
+                except (ValueError, OSError) as e:
+                    self._json(400, {"error": str(e)[:300]})
+            elif self.path in ("/api/news-scripts/attach", "/api/news-scripts/queue", "/api/news-scripts/mark"):
+                # OWNER 2026-12-18: a news script's recording -> the Self-explanatory pipeline, one at a time
+                from pipeline import newsvideos
+
+                key = str(data.get("key", ""))
+                try:
+                    if self.path.endswith("attach"):
+                        self._json(200, {"id": newsvideos.attach(key, str(data.get("template", "box")), str(data.get("pictures", "qwen")))})
+                    elif self.path.endswith("queue"):
+                        self._json(200, newsvideos.queue(key))
+                    else:
+                        self._json(200, newsvideos.mark(key, bool(data.get("done"))))
                 except (ValueError, OSError) as e:
                     self._json(400, {"error": str(e)[:300]})
             elif self.path == "/api/self/start":  # ... after the upload: make it
@@ -2226,6 +2288,16 @@ def serve(port: int = 8765) -> None:
             customer_app.start(studio=studio)
         except Exception as e:  # noqa: BLE001 - the owner's app must start even if the customer site can't
             print(f"customer site not started: {e!r}", flush=True)
+        # OWNER 2026-12-18: news-script recordings wait their turn and are made one by one (pipeline/newsvideos.py)
+        from pipeline import newsvideos
+
+        newsvideos.worker(studio)
+        # OWNER 2026-12-18 ("add the catch up"): a daily news script missed at 7:00 New York time (PC off / not signed
+        # in, so n8n could not ask) is written when the app is up again
+        from pipeline import newsscripts
+        from pipeline.config import load_config
+
+        newsscripts.catch_up(lambda: load_config(app_config()), log=lambda m: print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {m}", flush=True))
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} Shorts Studio server on http://127.0.0.1:{port}/", flush=True)
     try:
         srv.serve_forever()

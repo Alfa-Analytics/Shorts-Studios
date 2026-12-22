@@ -519,3 +519,31 @@ def selfvid_cmd(
     d = selfvid.run_dir(run)
     mp4 = selfvid.run(cfg, run, get_logger(d))
     console.print(f"self-explanatory video: {mp4}")
+
+
+@app.command("news-scripts")
+def news_scripts_cmd(
+    daily: bool = typer.Option(False, "--daily", help="One category for today's weekday only (Mon=Data Eng, Tue=AI Agents, Wed=RAG, Thu=Cloud Cost, Fri=IT Automation), 1 script; weekends do nothing. The n8n trigger uses this."),
+    domains: Optional[str] = typer.Option(None, help="Comma-separated areas; default all five (Data Engineering, AI Agents, RAG, Cloud Cost, IT Automation)"),
+    per_domain: Optional[int] = typer.Option(None, help="Scripts per area (default config news.per_domain = 5)"),
+    engine: Optional[str] = typer.Option(None, help="LLM engine; default the Reddit-tab model (llm.reddit_engine)"),
+    config: Optional[Path] = typer.Option(None),
+) -> None:
+    """Weekly ~1-minute news scripts (pipeline/newsscripts.py): read this week's free feeds, write up to N scripts per
+    area, save them to runs_app/news_scripts/<date>/ (one Markdown file each + all.md + index.json). Makes no videos.
+    With --daily it writes only today's weekday category (5 scripts a week, one a day)."""
+    from pipeline import newsscripts
+
+    cfg = _setup(config)
+    picked = [d.strip() for d in domains.split(",") if d.strip()] if domains else None
+    rec = newsscripts.run(cfg, daily=daily, domains=picked, per_domain=per_domain, engine=engine)
+    if rec.get("skipped"):
+        console.print(f"news scripts: nothing to do ({rec['weekday']} is {rec['skipped']}; one category runs Mon-Fri)")
+        return
+    table = Table(title=f"news scripts — {rec['total']} written ({rec['engine']})")
+    for col in ("area", "scripts", "dropped"):
+        table.add_column(col)
+    for d in rec["domains"]:
+        table.add_row(d["domain"], str(len(d["scripts"])), str(len(d["dropped"])) or "")
+    console.print(table)
+    console.print(f"folder: {rec['folder']}")

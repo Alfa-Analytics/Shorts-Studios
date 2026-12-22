@@ -147,13 +147,15 @@ social:                    # OWNER 2026-12-02: content calendar = self-hosted Po
 news:                      # OWNER 2026-12-07: "Latest news" in the Reddit tab (pipeline/news.py): free public feeds only
   days: 7                  # only stories from the last 7 days
   per_feed: 20             # newest stories per feed
-  max_stories: 160         # what the model reads at most
+  max_stories: 220         # what the model reads at most (raised from 160 for the new community feeds)
   topics: 6                # topic cards it suggests
   refresh_hours: 12        # opening the Reddit tab gets fresh news when the last fetch is older (0 = only with Refresh)
-  # feeds: name -> URL (RSS / Atom, or the Hacker News search API; {since} = unix time `days` ago). Leave out to use
-  # the built-in list in pipeline/config.py NewsCfg (Hacker News, arXiv, Hugging Face, Simon Willison, OpenAI,
-  # Google AI, Databricks, dbt Labs, DuckDB, AWS Big Data, AWS Cloud Financial Management, Azure, GitHub, InfoQ,
-  # The New Stack). Reddit's own feeds refuse automated reads, so they are not in it.
+  # feeds: name -> URL (RSS / Atom, the Hacker News search API, or the GitHub repo search API; {since} = unix time
+  # `days` ago, {since_date} = that day as YYYY-MM-DD for GitHub). Leave out to use the built-in list in
+  # pipeline/config.py NewsCfg (Hacker News + Show HN + rising, GitHub new repos, Lobsters, arXiv, Hugging Face,
+  # Simon Willison, OpenAI, Google AI, Databricks, dbt Labs, DuckDB, AWS Big Data, AWS Cloud Financial Management,
+  # Azure, GitHub blog, InfoQ, The New Stack). OWNER 2026-12-17: GitHub new repos + Show HN + rising catch new models
+  # and reverse-engineered / open alternatives early. Reddit's own feeds refuse automated reads, so they are not in it.
 
 customers:                 # OWNER 2026-12-09: the customer site (pipeline/customer_app.py, 127.0.0.1:8767): email + password logins, Free + Premium, a video queue on this PC
   enabled: true

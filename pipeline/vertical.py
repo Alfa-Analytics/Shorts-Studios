@@ -7,11 +7,29 @@ rendered as it is, with the edit's cut (house/<sid>/overrides.json) applied the 
 Claude: about a minute of CPU per video. Copies live in runs_app/gallery/ig/, one per file version (gallery._key), made
 by one low-priority background worker that waits while a Shorts Studio job runs (`BUSY`). Videos that are already 9:16
 are used as they are.
+
+OWNER 2026-12-21 (first "make sure the videos are not zooming in or out", then "i dont want to remove the zoom in or out
+... on mobile phones the text dont cut since when it zooms ... the text go towards the border"): the zooms stay; the
+Instagram copy is rendered with every page shrunk into a SAFE box (`safe_frame()`: each scene at SAFE_SCALE, a little left
+of centre, away from Instagram's buttons on the right), so even at the furthest point of a zoom the words keep clear of the
+edges. The captions go in the same box (kept at their own height); the background and a full-screen picture page stay full size. That goes for every
+short with a 9:16 HyperFrames project, so an educational (lesson) video that is already 9:16 also gets its own safe copy;
+a video without a project (no house design) is still used as it is.
+
+OWNER 2026-12-22 ("for instagram videos can u make sure the background is same? not the yellow one the white background";
+chose: all of them, dark ones too, the neutral white of "Blog posts for 1.50 each"): every Instagram copy is re-coloured
+to ONE light palette (`INSTAGRAM_PALETTE`), each video keeping its own accent colour, darkened until it reads on the white
+(`instagram_accent`). It goes through the app's own colour edit (`house.make(keep=True)` with a palette override, the
+Colours tab's path: the drawings are re-coloured too, no Claude, no GPU), on a TEMPORARY copy of the run, so the short
+itself never changes.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shutil
 import subprocess
 import threading
 import time
@@ -25,6 +43,91 @@ _QUEUE: list[tuple[Path, Path, str]] = []
 _QLOCK = threading.Lock()
 BUSY = None  # set by gallery.start: () -> bool, True while a Shorts Studio job runs (the worker waits)
 STALE_S = 900  # the 9:16 project must be built within 15 min of the 4:5 one (else it is from an older version)
+COPY_TAG = "white"  # in the copy's file name: older copies (own colours, edge to edge, no zoom) are never served again
+# OWNER 2026-12-22: the neutral white of "Blog posts for 1.50 each" (pj102643b46) for every Instagram copy
+INSTAGRAM_PALETTE = {"bg": "#EEF0EC", "ink": "#1C2321", "muted": "#A9B1AA", "card": "#FAFBF8"}
+ACCENT_CONTRAST = 3.2  # the accent on the white: highlighted caption words + numbers are large text (WCAG AA large is 3:1)
+
+
+def instagram_accent(accent: str, bg: str = INSTAGRAM_PALETTE["bg"]) -> str:
+    """The video's own accent, darkened step by step until it reads on the Instagram white (a light accent made for a
+    dark page, like mint or coral, would vanish on white)."""
+    from pipeline import theme as T
+
+    c = accent.upper()
+    r, g, b = T.rgb(c)
+    k = 0
+    while T.contrast(c, bg) < ACCENT_CONTRAST and k < 40:
+        k += 1
+        f = 1 - 0.04 * k
+        c = "#" + "".join(f"{round(x * f * 255):02X}" for x in (r, g, b))
+    return c
+
+
+def instagram_palette(plan: dict) -> dict:
+    return {**INSTAGRAM_PALETTE, "accent": instagram_accent(plan["look"]["palette"]["accent"])}
+
+
+def white_project(run_dir: Path, sid: str, tmp: Path, log=None) -> Path | None:
+    """The short's 9:16 project re-coloured to the Instagram white, built in a temporary copy of the run (the short is
+    never changed). None when it can't be built (the caller then uses the project in its own colours)."""
+    import logging
+
+    from pipeline import house
+    from pipeline.gallery import _cfg
+
+    log = log or logging.getLogger("vertical")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    skip = shutil.ignore_patterns("out", "llm", "edit_backup", "edit_full.mp4", "edited.mp4", "renders", "*.mp4.part", "project_4x5")
+    try:
+        shutil.copytree(run_dir, tmp, ignore=skip)
+        hd = tmp / "house" / sid
+        plan = json.loads((hd / "plan.json").read_text(encoding="utf-8"))
+        o_path = hd / "overrides.json"
+        over = json.loads(o_path.read_text(encoding="utf-8")) if o_path.exists() else {}
+        over.setdefault("look", {})["palette"] = instagram_palette(plan)
+        o_path.write_text(json.dumps(over, indent=1), encoding="utf-8")
+        house.make(_cfg(), tmp, sid, log, render=False, keep=True, check=False)
+        proj = hd / "project"
+        return proj if (proj / "index.html").exists() else None
+    except Exception as e:  # noqa: BLE001  (a failed re-colour must never stop the copy: it keeps its own colours)
+        log.warning("Instagram white for %s/%s failed, own colours kept: %s: %s", run_dir.name, sid, type(e).__name__, str(e)[:300])
+        return None
+
+
+# ---------------------------------------------------------------- safe margins (OWNER 2026-12-21)
+SAFE_SCALE = 0.86  # each page's share of the frame on Instagram: room for the camera push + zoom transitions
+SAFE_ORIGIN = "46% 50%"  # a little left of centre: Instagram's like / comment / share buttons sit on the right
+CAPTION_ORIGIN = "46% 68%"  # the captions shrink around their own line (y ~1300), so they stay at the same height
+_HOST = re.compile(r'(<div id="(s\d+|captions)" data-composition-id="\2" [^>]*?style=")([^"]*)(")')
+_FULL_PICTURE = re.compile(r"tl\.fromTo\('#[\w-]+-im',\{scale:")  # a full-screen painting page (Ken Burns): stays full size
+
+
+def safe_frame(index_html: str, full_pages: set[str] = frozenset()) -> str:
+    """index.html with every scene page shrunk into the safe box (the zooms inside it are untouched). The scene hosts are
+    never animated themselves, so a CSS transform on them is safe."""
+
+    def one(m: re.Match) -> str:
+        if m.group(2) in full_pages or "scale(" in m.group(3):
+            return m.group(0)
+        style = m.group(3).rstrip("; ")
+        origin = CAPTION_ORIGIN if m.group(2) == "captions" else SAFE_ORIGIN
+        style = (style + "; " if style else "") + f"transform: scale({SAFE_SCALE}); transform-origin: {origin}"
+        return m.group(1) + style + m.group(4)
+
+    return _HOST.sub(one, index_html)
+
+
+def safe_project(src: Path, dst: Path) -> Path:
+    """A copy of the HyperFrames project with its pages in the safe box (the original is never changed)."""
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("renders", "out", "*.mp4.part", "render.log"))
+    full = {f.stem for f in (dst / "compositions").glob("s*.html") if _FULL_PICTURE.search(f.read_text(encoding="utf-8"))}
+    idx = dst / "index.html"
+    idx.write_text(safe_frame(idx.read_text(encoding="utf-8"), full), encoding="utf-8")
+    return dst
 
 
 def _cache() -> Path:
@@ -56,15 +159,26 @@ def is_vertical(f: Path, cache: Path | None = None) -> bool:
 def copy_file(f: Path, cache: Path | None = None) -> Path:
     from pipeline import gallery
 
-    return (cache or _cache()) / "ig" / f"{gallery._key(f)}.mp4"
+    return (cache or _cache()) / "ig" / f"{gallery._key(f)}.{COPY_TAG}.mp4"
 
 
-def ready(f: Path, cache: Path | None = None) -> Path | None:
-    """The file to post on Instagram: the video itself when it is 9:16, else its 9:16 copy once made (else None)."""
-    if is_vertical(f, cache):
-        return f
+def _has_project(f: Path, root: Path = ROOT) -> bool:
+    src = source_of(f, root)
+    return bool(src) and project(*src) is not None
+
+
+def as_is(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
+    """Posted on Instagram as it is: already 9:16 AND there is no design to make a safe copy from."""
+    return is_vertical(f, cache) and not _has_project(f, root)
+
+
+def ready(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path | None:
+    """The file to post on Instagram: its safe 9:16 copy once made, or the video itself when there is no design to make
+    one from and it is already 9:16 (else None: still being made)."""
     out = copy_file(f, cache)
-    return out if out.exists() else None
+    if out.exists():
+        return out
+    return f if as_is(f, cache, root) else None
 
 
 def source_of(f: Path, root: Path = ROOT) -> tuple[Path, str] | None:
@@ -88,7 +202,7 @@ def project(run_dir: Path, sid: str) -> Path | None:
 
 
 def can_make(f: Path, run_dir: Path | None, sid: str | None, cache: Path | None = None) -> bool:
-    return bool(run_dir and sid) and not is_vertical(f, cache) and project(run_dir, sid) is not None
+    return bool(run_dir and sid) and project(run_dir, sid) is not None
 
 
 def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=None, log=None) -> Path | None:
@@ -98,20 +212,20 @@ def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=Non
     from pipeline.tools import find_exe
 
     run = run or subprocess.run
-    if is_vertical(f, cache):
-        return f
     out = copy_file(f, cache)
     if out.exists():
         return out
     proj = project(run_dir, sid)
     if proj is None:
-        return None
+        return f if is_vertical(f, cache) else None
     with _LOCK:
         if out.exists():
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
         full = out.with_name(out.stem + ".full.mp4")
         tmp = out.with_name(out.stem + ".part.mp4")
+        work = out.with_name(out.stem + ".project")  # the safe-box copy of the design (OWNER 2026-12-21)
+        tmp_run = out.with_name(out.stem + ".run")  # the run copy re-coloured to the Instagram white (OWNER 2026-12-22)
         quality, fps = "looks", 30
         try:
             from pipeline.gallery import _cfg
@@ -122,7 +236,8 @@ def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=Non
             pass
         flags = (0x00004000 | 0x08000000) if os.name == "nt" else 0  # below-normal priority, no console window
         try:
-            r = run([hyperframes_bin(), "render", "--quality", str(quality), "--fps", str(fps), "--output", str(full)], cwd=str(proj),
+            safe_project(white_project(run_dir, sid, tmp_run, log) or proj, work)
+            r = run([hyperframes_bin(), "render", "--quality", str(quality), "--fps", str(fps), "--output", str(full)], cwd=str(work),
                     capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "CI": "1"},
                     timeout=1800, creationflags=flags)  # fmt: skip
             if getattr(r, "returncode", 1) != 0 or not full.exists():
@@ -148,6 +263,8 @@ def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=Non
         finally:
             full.unlink(missing_ok=True)
             tmp.unlink(missing_ok=True)
+            shutil.rmtree(work, ignore_errors=True)
+            shutil.rmtree(tmp_run, ignore_errors=True)
     return out if out.exists() else None
 
 
@@ -176,7 +293,7 @@ def _drain(cache: Path | None) -> None:
 
 def later(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
     """Queue the 9:16 copy of a Desktop video (one background worker makes them in order). True when queued or made."""
-    if is_vertical(f, cache) or copy_file(f, cache).exists():
+    if copy_file(f, cache).exists():
         return True
     src = source_of(f, root)
     if not src or not can_make(f, *src, cache):
@@ -192,18 +309,16 @@ def later(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
 
 
 def state(f: Path, cache: Path | None = None, root: Path = ROOT) -> str:
-    """'same' (already 9:16) | 'ready' | 'making' | 'none' (no 9:16 project for it)."""
-    if is_vertical(f, cache):
-        return "same"
+    """'same' (9:16, no design: posted as it is) | 'ready' | 'making' | 'none' (no 9:16 project for it)."""
     if copy_file(f, cache).exists():
         return "ready"
+    if as_is(f, cache, root):
+        return "same"
     return "making" if later(f, cache, root) else "none"
 
 
 def for_instagram(f: Path, run_dir: Path | None = None, sid: str | None = None, cache: Path | None = None, root: Path = ROOT) -> Path:
-    """The file to upload for an Instagram draft: the 9:16 copy (made now if needed), else the file itself."""
-    if is_vertical(f, cache):
-        return f
+    """The file to upload for an Instagram draft: the safe 9:16 copy (made now if needed), else the file itself."""
     if not (run_dir and sid):
         src = source_of(f, root)
         if src:

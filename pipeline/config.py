@@ -343,15 +343,23 @@ class SocialCfg(_Section):
 
 class NewsCfg(_Section):
     """OWNER 2026-12-07: "Latest news" in the Reddit tab (pipeline/news.py). Free public feeds only (no key, no paid
-    service); a feed URL may contain {since} (unix time `days` ago). The model (llm.reddit_engine) picks the topics."""
+    service); a feed URL may contain {since} (unix time `days` ago) or {since_date} (that day as YYYY-MM-DD, for the
+    GitHub search API). The model (llm.reddit_engine) picks the topics."""
 
     days: int = Field(7, ge=1, le=30)  # only stories from the last N days
     per_feed: int = Field(20, ge=1, le=100)  # newest N stories per feed
-    max_stories: int = Field(160, ge=20, le=400)  # what the model reads at most
+    max_stories: int = Field(220, ge=20, le=400)  # what the model reads at most (raised from 160 for the new community feeds)
     topics: int = Field(6, ge=3, le=12)
+    per_domain: int = Field(5, ge=1, le=10)  # OWNER 2026-12-17: `news-scripts` writes up to N ~1-min scripts per domain
     refresh_hours: float = Field(12, ge=0, le=168)  # opening the Reddit tab fetches again when the news is older (0 = only by hand)
     feeds: dict[str, str] = {
         "Hacker News": "https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E100,created_at_i%3E{since}&hitsPerPage=100",
+        # OWNER 2026-12-17 ("new models ... someone reverse-engineered ... an alternative", last week max): catch new
+        # tools / open alternatives / rising model news early, not only after a story is already big.
+        "Hacker News (Show HN)": "https://hn.algolia.com/api/v1/search_by_date?tags=show_hn&numericFilters=points%3E10,created_at_i%3E{since}&hitsPerPage=100",
+        "Hacker News (rising)": "https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E30,created_at_i%3E{since}&hitsPerPage=100",
+        "GitHub new repos": "https://api.github.com/search/repositories?q=created:>{since_date}+stars:>10&sort=stars&order=desc&per_page=30",
+        "Lobsters": "https://lobste.rs/rss",
         "arXiv (AI, databases, retrieval)": "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL+OR+cat:cs.DB+OR+cat:cs.IR&sortBy=submittedDate&sortOrder=descending&max_results=30",
         "Hugging Face": "https://huggingface.co/blog/feed.xml",
         "Simon Willison": "https://simonwillison.net/atom/everything/",

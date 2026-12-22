@@ -33,6 +33,13 @@ HN = json.dumps({"hits": [
      "created_at": "2026-12-06T10:00:00Z"},
 ]}).encode()  # fmt: skip
 
+
+def github(d: datetime) -> bytes:  # the GitHub repo search API shape: {"items": [...]}, no "hits"
+    return json.dumps({"total_count": 1, "items": [
+        {"full_name": "walidboulanouar/freefall", "html_url": "https://github.com/walidboulanouar/freefall",
+         "description": "The #1 open-source alternative to OpenAI Skydive", "stargazers_count": 24691,
+         "created_at": d.strftime("%Y-%m-%dT%H:%M:%SZ")}]}).encode()  # fmt: skip
+
 FEEDS = {
     "Hacker News": "https://hn.example/search?since={since}",
     "DuckDB": "https://duckdb.example/feed.xml",
@@ -85,6 +92,29 @@ def test_parse_rss_atom_and_hn():
     assert a[0]["url"] == "https://huggingface.co/blog/embed"
     h = news.parse("Hacker News", HN)
     assert h[1]["url"] == "https://news.ycombinator.com/item?id=2" and "412 points" in h[0]["summary"]
+    assert h[0]["summary"].endswith("comments on Hacker News")  # HN JSON ("hits") still reads as HN, not GitHub
+
+
+def test_parse_github_new_repos():
+    g = news.parse("GitHub new repos", github(NOW - timedelta(days=2)))
+    assert g[0]["title"] == "walidboulanouar/freefall"
+    assert g[0]["url"] == "https://github.com/walidboulanouar/freefall"
+    assert g[0]["when"] == NOW - timedelta(days=2)
+    assert "open-source alternative to OpenAI Skydive" in g[0]["summary"] and "24691 stars" in g[0]["summary"]
+
+
+def test_github_feed_substitutes_since_date_and_keeps_fresh_repos():
+    seen = {}
+
+    def op(req, timeout=0):
+        seen["url"] = req.full_url
+        return _Resp(github(NOW - timedelta(days=2)))
+
+    c = cfg()
+    c.news = c.news.model_copy(update={"feeds": {"GitHub new repos": "https://api.github.com/search/repositories?q=created:>{since_date}+stars:>10"}})
+    stories, report = news.fetch_all(c, opener=op, now=NOW)
+    assert "created:>2026-11-30" in seen["url"]  # {since_date} = NOW - 7 days, as YYYY-MM-DD
+    assert [s["title"] for s in stories] == ["walidboulanouar/freefall"]
 
 
 def test_fetch_keeps_fresh_dedupes_and_reports():

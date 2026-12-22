@@ -115,9 +115,18 @@ def _link(el: ET.Element) -> str:
 
 def parse(source: str, body: bytes) -> list[dict]:
     """One feed's answer -> stories {title, url, source, when (datetime|None), summary}."""
-    if body.lstrip()[:1] in (b"{", b"["):  # the Hacker News search API (Algolia)
+    if body.lstrip()[:1] in (b"{", b"["):  # a JSON API: GitHub repo search or the Hacker News search API (Algolia)
+        data = json.loads(body)
+        if isinstance(data, dict) and "items" in data and "hits" not in data:  # GitHub repo search (new repos this week)
+            out = []
+            for h in data.get("items", []):
+                desc, stars = clean(h.get("description") or ""), h.get("stargazers_count") or 0
+                out.append({"title": clean(h.get("full_name") or ""), "url": h.get("html_url") or "", "source": source,
+                            "when": when(h.get("created_at") or ""),
+                            "summary": (f"{desc} · " if desc else "") + f"a new GitHub repo this week with {stars} stars"})  # fmt: skip
+            return out
         out = []
-        for h in json.loads(body).get("hits", []):
+        for h in data.get("hits", []):  # Hacker News (Algolia)
             hn = f"https://news.ycombinator.com/item?id={h.get('objectID', '')}"
             pts, com = h.get("points") or 0, h.get("num_comments") or 0
             out.append({"title": clean(h.get("title") or ""), "url": h.get("url") or hn, "discuss": hn, "source": source,
@@ -150,7 +159,7 @@ def fetch_all(cfg, *, opener: Callable = urllib.request.urlopen, now: datetime |
 
     def one(item: tuple[str, str]) -> tuple[str, str, list[dict], str]:
         name, url = item
-        url = url.replace("{since}", str(int(since.timestamp())))
+        url = url.replace("{since}", str(int(since.timestamp()))).replace("{since_date}", since.strftime("%Y-%m-%d"))
         try:
             with opener(urllib.request.Request(url, headers=UA), timeout=25) as r:
                 body = r.read(8_000_000)

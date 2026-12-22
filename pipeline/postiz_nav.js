@@ -45,6 +45,11 @@
       icon: SVG('<rect x="2.5" y="4.5" width="11" height="11" rx="2.5" stroke="currentColor" stroke-width="1.5"/>' +
                 '<path d="M13.5 8.5l4-2.5v8l-4-2.5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
                 '<path d="M8 7.5v5M5.5 10h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') },
+    // OWNER 2026-12-18: "News scripts": the daily scripts to record; an uploaded recording becomes a video by itself.
+    // It opens ALL of Make videos on its News scripts tab, so the job panel and the player (Keep / Discard) stay there.
+    { key: "news", label: "News scripts", title: "News scripts: record a script, upload it next to the script, and the video is made for you", everywhere: true,
+      icon: SVG('<path d="M5 2.5h7l3.5 3.5v11.5H5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
+                '<path d="M7.5 9h5M7.5 12h5M7.5 15h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>') },
     { key: "videos", label: "Videos", title: "Videos: watch each short, approve it (it goes into the calendar), ask for changes, edit captions",
       url: GALLERY + "/?embed=1", everywhere: true,
       icon: SVG('<rect x="2.5" y="4" width="15" height="13" rx="2.5" stroke="currentColor" stroke-width="1.5"/>' +
@@ -111,7 +116,7 @@
       w.id = "ss-" + key + "-panel";
       Object.assign(w.style, { position: "fixed", zIndex: 999, borderRadius: "12px", overflow: "hidden", background: "#101114" });
       const it = ITEMS.find((x) => x.key === key);
-      const src = (it.url || (LOCAL ? STUDIO + "/?embed=" : GALLERY + "/studio/?embed=") + key) + (deep ? "#v=" + deep : "");
+      const src = (it.url || (LOCAL ? STUDIO + "/?embed=" : GALLERY + "/studio/?embed=") + (it.embed || key)) + (deep ? "#v=" + deep : "");
       w.innerHTML = `<iframe src="${src}" title="${key}" allow="clipboard-write" style="border:0;width:100%;height:100%;display:block"></iframe>`;
       document.body.appendChild(w);
       wraps[key] = w;

@@ -279,7 +279,7 @@ STUDIO_ADDR = ("127.0.0.1", 8765)
 STUDIO_MAX_BODY = 200_000_000  # an upload (project file, picture, clip) is far smaller; nothing bigger is read
 STUDIO_GET = {"/", "/favicon.ico", "/video", "/api/status", "/api/videos", "/api/scripts", "/api/models", "/api/looks",
               "/api/look-thumb", "/api/analysed", "/api/projects", "/api/brief", "/api/reddit", "/api/reddit/item", "/api/news",
-              "/api/self/list",
+              "/api/self/list", "/api/news-scripts",
               # OWNER 2026-12-16 ("make sure this is accessed by everyone ... the approved videos, Today ... and everything";
               # chose: Today without the one-click Post buttons, + Timeline, Content, Reddit, Make videos for everyone)
               "/api/today", "/api/review/items", "/api/review/video", "/api/content", "/api/content/media"}  # fmt: skip
@@ -287,6 +287,7 @@ STUDIO_POST = {"/api/generate", "/api/project/create", "/api/project/upload", "/
                "/api/final/discard", "/api/reanalyze", "/api/make", "/api/models", "/api/scripts/save", "/api/scripts/revert",
                "/api/stop", "/api/reddit/write", "/api/reddit/calendar", "/api/news/refresh", "/api/news/make",
                "/api/self/create", "/api/self/upload", "/api/self/start",
+               "/api/news-scripts/attach", "/api/news-scripts/queue", "/api/news-scripts/mark",
                "/api/timeline/posted", "/api/content/add", "/api/calendar/media"}  # fmt: skip
 # NEVER passed, whatever the lists above say: Today's one-click posting with the owner's own sign-ins (YouTube API,
 # Facebook / Reddit / X browser), the calendar inbound API, the Qwen gate, the customer overview
@@ -779,7 +780,8 @@ def warm(desktop: Path | None = None, cache: Path = CACHE) -> None:
                 _probe(f, cache)
                 thumbnail(f, cache)
                 preview_later(f, cache)
-                vertical.later(f, cache)  # Instagram's 9:16 copy of a 4:5 video
+                if sec in ("educational", "linkedin"):  # the Instagram tab's kinds; others are made when a draft needs one
+                    vertical.later(f, cache)  # Instagram's 9:16 copy, pages in a safe box (OWNER 2026-12-21)
             except OSError:
                 continue
 
