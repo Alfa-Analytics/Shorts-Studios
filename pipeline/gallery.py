@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from pipeline import ROOT, approvals, social, vertical
+from pipeline import ROOT, approvals, aspect, social, vertical
 from pipeline.approvals import parse_name
 
 PORT = 8766
@@ -236,6 +236,7 @@ def videos(desktop: Path | None = None, root: Path = ROOT, cache: Path = CACHE, 
                 "review": _review(reviews.get(approvals.item_id(sec, f.name))) if cfg is not None else None,
                 "web": preview(f, cache) is not None,
                 "ig": vertical.state(f, cache, root),  # OWNER 2026-12-16: a 9:16 copy for Instagram (same|ready|making|none)
+                "ratios": aspect.states(f, cache, root),  # OWNER 2026-12-23: 9:16 / 4:5 / 1:1 / 16:9 (same|ready|making|can)
             })  # fmt: skip
             if not items[-1]["web"]:
                 preview_later(f, cache)
@@ -282,7 +283,7 @@ STUDIO_GET = {"/", "/favicon.ico", "/video", "/api/status", "/api/videos", "/api
               "/api/self/list", "/api/news-scripts",
               # OWNER 2026-12-16 ("make sure this is accessed by everyone ... the approved videos, Today ... and everything";
               # chose: Today without the one-click Post buttons, + Timeline, Content, Reddit, Make videos for everyone)
-              "/api/today", "/api/review/items", "/api/review/video", "/api/content", "/api/content/media"}  # fmt: skip
+              "/api/today", "/api/review/items", "/api/review/video", "/api/review/ratios", "/api/content", "/api/content/media"}  # fmt: skip
 STUDIO_POST = {"/api/generate", "/api/project/create", "/api/project/upload", "/api/project/analyse", "/api/final/keep",
                "/api/final/discard", "/api/reanalyze", "/api/make", "/api/models", "/api/scripts/save", "/api/scripts/revert",
                "/api/stop", "/api/reddit/write", "/api/reddit/calendar", "/api/news/refresh", "/api/news/make",
@@ -430,6 +431,13 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                 self._send(200, _to_postiz(_web(cfg_fn)), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
             elif not parts:
                 self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+            elif parts == ["api", "ratio"]:  # OWNER 2026-12-23: one video's aspect-ratio copies (same|ready|making|can)
+                q = parse_qs(u.query)
+                f = find(q.get("section", [""])[0], q.get("name", [""])[0], desktop)
+                if f is None:
+                    self._send(404, b"no such video", "text/plain")
+                else:
+                    self._send(200, json.dumps(aspect.states(f, cache, root)).encode(), "application/json", {"Cache-Control": "no-store"})
             elif parts == ["api", "videos"]:
                 body = videos(desktop, root, cache, cfg_fn())
                 body["me"] = self.headers.get("Tailscale-User-Name") or ""
@@ -474,6 +482,14 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                 else:
                     q = parse_qs(u.query)
                     dl = parts[0] == "download" or "dl" in q
+                    ar = q.get("ar", [""])[0]
+                    if ar in aspect.RATIOS:  # ?ar=1x1: the video in another aspect ratio (OWNER 2026-12-23)
+                        got = aspect.ready(f, ar, cache, root)
+                        if got is None:  # asked for: made in the background (~1 min), the page asks again
+                            self._send(409, json.dumps({"state": aspect.later(f, ar, cache, root)}).encode(), "application/json")
+                        else:
+                            self._file(got, "video/mp4", (aspect.download_name(f, ar) if got != f else f.name) if dl else None)
+                        return
                     if "ig" in q:  # ?ig=1: the 9:16 copy for Instagram (OWNER 2026-12-16)
                         ig = vertical.ready(f, cache)
                         if ig is None:

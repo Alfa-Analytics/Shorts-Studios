@@ -421,7 +421,8 @@ def captions(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, c
     reddit = {"title": texts.get("reddit_title", ""), "subreddits": list(texts.get("subreddits") or [])}
     # and X's text for the same reason (OWNER 2026-12-10, "can we have a button for twitter/ as well")
     return {"id": iid, "platforms": out, "edits": rec.get("caption_edits", []), "reddit": reddit, "x": texts.get("x", ""),
-            "instagram": texts.get("instagram") or texts.get("facebook") or texts.get("linkedin") or ""}  # Today > Instagram
+            "instagram": texts.get("instagram") or texts.get("facebook") or texts.get("linkedin") or "",  # Today > Instagram
+            "youtube": {"title": texts.get("youtube_title", ""), "text": texts.get("youtube", "")}}  # Today > YouTube
 
 
 def set_caption(cfg, iid: str, platform: str, text: str | None = None, title: str | None = None, by: str = "", *,

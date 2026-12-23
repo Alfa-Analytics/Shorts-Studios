@@ -795,7 +795,7 @@
       YouTube, Facebook, Reddit and X can also go up with one click: <b>Post on YouTube</b> / <b>Facebook</b> / <b>Reddit</b> / <b>X</b> (asks first, posts that
       ONE video, then marks it posted). LinkedIn and the rest you post yourself.</div>
     <div class="td-sum" id="td-sum"></div>
-    <div class="td-tabs" id="td-tabs"><button class="small" data-tdtab="all">All platforms</button><button class="small" data-tdtab="instagram">Instagram</button></div>
+    <div class="td-tabs" id="td-tabs"><button class="small" data-tdtab="all">All platforms</button><button class="small" data-tdtab="instagram">Instagram</button><button class="small" data-tdtab="youtube">YouTube Shorts</button></div>
   </div>
   <div id="td-list"></div>
   </section>
@@ -1941,7 +1941,8 @@ function tdVideo(rows, grp, showStatus = true) {  // the status only where the v
     <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(r0.title)}</span><span class="chip">${esc(r0.kind_label)}</span></div>
       ${st ? `<div class="td-st">${st}</div>` : ""}
       ${showStatus ? tdOneClick(rows, grp) : ""}
-      ${rows.map((r) => tdCard(r, grp)).join("")}</div></div>`;
+      ${rows.map((r) => tdCard(r, grp)).join("")}
+      ${showStatus ? `<div style="margin-top:8px">${tdSizeSel(r0.id, r0.name)}</div>` : ""}</div></div>`;
 }
 // OWNER 2026-12-10 ("i want the button on todays tab as well"): a video in Late / Today / Tomorrow also gets
 // Post on YouTube / Post on Facebook when it isn't there yet (a YouTube / Facebook row of its own has the button already)
@@ -1992,65 +1993,104 @@ function tdCard(r, grp) {
       ${done ? "" : cap}</div>
     <div class="td-acts">${acts}</div></div>`;
 }
+// OWNER 2026-12-23 ("an option to download the videos in different aspect ratios"): a "Download in another size" menu
+// on every card: the video's own size downloads as it is; another one is made the first time (about a minute)
+const TD_SIZES = [["9x16", "9:16 (Reels, Shorts)"], ["4x5", "4:5 (LinkedIn, feed)"], ["1x1", "1:1 (square)"], ["16x9", "16:9 (YouTube, web)"]];
+function tdSizeSel(id, name) {
+  return `<select class="td-size" data-sizeid="${esc(id)}" data-name="${esc(name || id + ".mp4")}" title="The same video laid out for another frame"><option value="">Download in another size…</option>`
+    + TD_SIZES.map(([r, l]) => `<option value="${r}">${l}</option>`).join("") + `</select>`;
+}
+function tdSizeWire(root) {
+  root.querySelectorAll("select.td-size").forEach((sel) => sel.onchange = async () => {
+    const r = sel.value, id = sel.dataset.sizeid; sel.value = ""; if (!r) return;
+    try {
+      const [c, st] = await api(`/api/review/ratios?id=${encodeURIComponent(id)}`);
+      if (c !== 200) { alert(st.error || "Could not check that video."); return; }
+      const lab = TD_SIZES.find((x) => x[0] === r)[1].split(" ")[0];
+      if (st[r] === "same" || st[r] === "ready") {
+        const a = document.createElement("a");
+        a.href = `/api/review/video?id=${encodeURIComponent(id)}&ar=${r}`; a.download = sel.dataset.name.replace(/\.mp4$/i, ` (${lab.replace(":", "x")}).mp4`);
+        document.body.appendChild(a); a.click(); a.remove();
+      } else {
+        fetch(`/api/review/video?id=${encodeURIComponent(id)}&ar=${r}`).catch(() => {});  // asks for it: made in the background
+        alert(`The ${lab} version is being made (about a minute; longer if others are waiting). Choose ${lab} again in a minute to download it.`);
+      }
+    } catch (e) { alert("The app server is restarting; try again."); }
+  });
+}
 let tdTab = localStorage.getItem("tdTab") || "all";
 function tdTabs() {
-  const n = (tdData.instagram || []).filter((v) => !v.posted).length;
+  const n = (tdData.instagram || []).filter((v) => !v.posted).length, ny = (tdData.youtube_shorts || []).filter((v) => !v.posted).length;
   $("td-tabs").querySelectorAll("[data-tdtab]").forEach((b) => {
     b.classList.toggle("on", b.dataset.tdtab === tdTab);
     if (b.dataset.tdtab === "instagram") b.textContent = `Instagram${n ? " (" + n + " to post)" : ""}`;
+    if (b.dataset.tdtab === "youtube") b.textContent = `YouTube Shorts${ny ? " (" + ny + " to post)" : ""}`;
     b.onclick = () => { tdTab = b.dataset.tdtab; localStorage.setItem("tdTab", tdTab); tdShow(); };
   });
 }
 // OWNER 2026-12-16 ("A NEW TAB IN TODAYS WHICH WOULD SHOW ME INSTAGRAM VIDEOS SO THAT I CAN POST THEM"): every approved
 // educational and project video, as a 9:16 video (a project's 9:16 copy: pipeline/vertical.py), its Instagram caption,
 // Copy caption & open Instagram, Download 9:16 video, Mark posted on Instagram
-function tdIgShow() {
-  const L = tdData.instagram || [], todo = L.filter((v) => !v.posted), done = L.filter((v) => v.posted);
+// OWNER 2026-12-23 ("the same nine ratio sixteen option for youtube shorts ... a new tab for youtube"): the same view
+// for YouTube Shorts: the 9:16 copy, its YouTube title + description, Post on YouTube (this PC, signed in) or by hand
+const TD_VERT = {
+  instagram: { label: "Instagram", list: "instagram", open: "https://www.instagram.com/", copy: "Copy caption &amp; open Instagram" },
+  youtube: { label: "YouTube", list: "youtube_shorts", open: "https://studio.youtube.com/", copy: "Copy description &amp; open YouTube Studio" },
+};
+function tdIgShow(plat = "instagram") {
+  const P = TD_VERT[plat], L = tdData[P.list] || [], todo = L.filter((v) => !v.posted), done = L.filter((v) => v.posted);
+  const yt = plat === "youtube" ? (tdData.youtube || {}) : null;
   const card = (v) => {
     const q = v.ig === "ready" ? "&ig=1" : "", src = `/api/review/video?id=${encodeURIComponent(v.id)}${q}`;
     // OWNER 2026-12-16 ("should be a downloads button over there and it should tell us if the video is posted or not"):
-    // a Download button on every card (the 9:16 copy; while it is being made the button says so), and Instagram's own
-    // posted / not posted badge first in the status line
+    // a Download button on every card (the 9:16 copy; while it is being made the button says so), and the platform's
+    // own posted / not posted badge first in the status line
     const dl = v.ig === "ready" || v.ig === "same" ? `<a class="td-dl" href="${src}" download="${esc(v.ig === "ready" ? v.name.replace(/\.mp4$/i, " (9x16).mp4") : v.name)}">Download 9:16 video</a>`
       : v.ig === "making" ? `<button class="small" data-igwait="1" title="The 9:16 copy is being made (about a minute)">Download 9:16 video (being made…)</button>`
       : `<a class="td-dl" href="${src}" download="${esc(v.name)}" title="This video has no 9:16 version: this is the original">Download video</a>`;
-    const igSt = v.posted ? `<span class="on">Instagram ✓ posted${v.posted.at ? " " + esc(v.posted.at) : ""}</span>` : `<span class="no">Instagram not posted</span>`;
-    const st = igSt + (v.status || []).filter((x) => x.platform !== "instagram").map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("");
-    const acts = v.posted ? `<div class="td-done">Posted on Instagram ✓ ${esc(v.posted.at || "")}</div>${dl}<button class="small" data-igundo="1">Undo, not posted</button>`
-      : `<button class="small" data-igopen="1">Copy caption &amp; open Instagram</button>${dl}<button class="small primary" data-igmark="1">Mark posted on Instagram</button>`;
-    const cap = v.posted ? "" : v.text_error ? `<div class="td-cap">${esc(v.text_error)}</div>` : v.text ? `<div class="td-cap">${esc(v.text)}</div>` : "";
+    const igSt = v.posted ? `<span class="on">${P.label} ✓ posted${v.posted.at ? " " + esc(v.posted.at) : ""}${v.posted.url ? ` · <a href="${esc(v.posted.url)}" target="_blank" rel="noopener">view</a>` : ""}</span>` : `<span class="no">${P.label} not posted</span>`;
+    const st = igSt + (v.status || []).filter((x) => x.platform !== plat).map((x) => `<span class="${x.posted ? "on" : ""}">${esc(x.label)} ${x.posted ? "✓ posted" : "not yet"}</span>`).join("");
+    const post = !yt || window.__ssPublic ? "" : yt.connected ? `<button class="small primary" data-igpost="1" title="Uploads the 9:16 version with this title and description">Post on YouTube</button>`
+      : yt.configured ? `<button class="small" data-ytcon="1">Connect YouTube</button>` : "";
+    const title = v.post_title ? `<button class="small" data-igtitle="1">Copy title</button>` : "";
+    const acts = v.posted ? `<div class="td-done">Posted on ${P.label} ✓ ${esc(v.posted.at || "")}</div>${dl}<button class="small" data-igundo="1">Undo, not posted</button>`
+      : `${post}${title}<button class="small" data-igopen="1">${P.copy}</button>${dl}${tdSizeSel(v.id, v.name)}<button class="small primary" data-igmark="1">Mark posted on ${P.label}</button>`;
+    const cap = v.posted ? "" : v.text_error ? `<div class="td-cap">${esc(v.text_error)}</div>`
+      : (v.post_title ? `<div class="td-cap title" title="YouTube title">${esc(v.post_title)}</div>` : "") + (v.text ? `<div class="td-cap">${esc(v.text)}</div>` : "");
     return `<div class="td-post td-vid" data-id="${esc(v.id)}">
       <video src="${src}#t=1" preload="metadata" muted controls></video>
       <div style="min-width:0"><div class="hd"><span class="tt" style="margin:0">${esc(v.title)}</span><span class="chip">${esc(v.kind_label)}</span></div>
         ${st ? `<div class="td-st">${st}</div>` : ""}${cap}
         <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${acts}</div></div></div>`;
   };
-  $("td-list").innerHTML = (todo.length ? `<div class="td-sec">Instagram: not posted yet (${todo.length})</div>` + todo.map(card).join("")
-    : `<div class="card"><div class="ed-hint" style="margin:0">Every approved educational and project video is on Instagram. New ones show up here once approved.</div></div>`)
-    + (done.length ? `<div class="td-sec">Posted on Instagram</div>` + done.map(card).join("") : "");
+  $("td-list").innerHTML = (todo.length ? `<div class="td-sec">${P.label}: not posted yet (${todo.length})</div>` + todo.map(card).join("")
+    : `<div class="card"><div class="ed-hint" style="margin:0">Every approved educational and project video is on ${P.label}. New ones show up here once approved.</div></div>`)
+    + (done.length ? `<div class="td-sec">Posted on ${P.label}</div>` + done.map(card).join("") : "");
   const mark = async (v, yes, btn) => {
-    if (yes && !confirm(`Mark "${v.title}" as posted on Instagram today?`)) return;
+    if (yes && !confirm(`Mark "${v.title}" as posted on ${P.label} today?`)) return;
     btn.disabled = true;
     try {
-      const [c, d] = await api("/api/timeline/posted", { id: v.id, platform: "instagram", posted: yes, at: yes ? tlToday() : null });
+      const [c, d] = await api("/api/timeline/posted", { id: v.id, platform: plat, posted: yes, at: yes ? tlToday() : null });
       if (c !== 200) { alert(d.error || "Could not save."); btn.disabled = false; } else tdLoad();
     } catch (e) { alert("The app server is restarting; try again."); btn.disabled = false; }
   };
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t || ""); } catch (e) { /* the page may not have clipboard access */ } };
   $("td-list").querySelectorAll(".td-vid[data-id]").forEach((el) => {
     const v = L.find((x) => x.id === el.dataset.id); if (!v) return;
     const b = (sel, fn) => { const x = el.querySelector(sel); if (x) x.onclick = fn; };
-    b("[data-igopen]", async () => {
-      try { await navigator.clipboard.writeText(v.text || ""); } catch (e) { /* the page may not have clipboard access */ }
-      window.open("https://www.instagram.com/", "_blank", "noopener");
-    });
+    b("[data-igopen]", async () => { await copy(v.text); window.open(P.open, "_blank", "noopener"); });
+    b("[data-igtitle]", async (ev) => { await copy(v.post_title); ev.target.textContent = "Title copied ✓"; });
+    b("[data-igpost]", (ev) => tdYouTube(v, ev.target));
+    b("[data-ytcon]", tdYouTubeConnect);
     b("[data-igmark]", (ev) => mark(v, true, ev.target));
     b("[data-igundo]", (ev) => mark(v, false, ev.target));
     b("[data-igwait]", () => alert("The 9:16 copy of this video is still being made (about a minute per video). Press Refresh in a minute and the Download button will work."));
   });
+  tdSizeWire($("td-list"));
 }
 function tdShow() {
   tdTabs();
-  if (tdTab === "instagram") { tdIgShow(); return; }
+  if (TD_VERT[tdTab]) { tdIgShow(tdTab); return; }
   const g = tdData.groups, byVideo = (rows) => {  // keep the order, one group per video
     const out = []; for (const r of rows) { const last = out.find((x) => x[0].id === r.id); if (last) last.push(r); else out.push([r]); } return out;
   };
@@ -2082,6 +2122,7 @@ function tdShow() {
   const html = sec("late", "Late: planned earlier, not posted yet", g.late, "late") + sec("", "Today", g.today, "today")
     + sec("", "Tomorrow", g.tomorrow, "tomorrow") + sec("", "Posted today", g.done, "done") + ytSec();
   $("td-list").innerHTML = html || `<div class="card"><div class="ed-hint" style="margin:0">Nothing to post today or tomorrow. Approved videos show up here on their calendar day.</div></div>`;
+  tdSizeWire($("td-list"));
   const all = [...g.late, ...g.today, ...g.tomorrow, ...g.done];
   const posted = async (r, yes) => {
     try {

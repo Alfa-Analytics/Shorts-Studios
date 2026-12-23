@@ -448,3 +448,37 @@ def test_today_instagram_tab_lists_approved_lessons_and_projects(cfg, world, mon
     assert ig[0]["posted"] and ig[0]["posted"]["at"] == "2026-12-07"
     approvals.review(cfg, iid, "waiting", root=root, desktop=desk)  # not approved -> not listed
     assert publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["instagram"] == []
+
+
+def test_today_youtube_shorts_tab_lists_approved_lessons_and_projects(cfg, world, project_video, monkeypatch):
+    """OWNER 2026-12-23: "the same nine ratio sixteen option for youtube shorts ... a new tab for youtube"."""
+    root, desk, iid = world
+    monkeypatch.setattr(publish, "_ig_state", lambda v, d: "ready")
+    project_caps = {"platforms": [{"platform": "linkedin", "label": "LinkedIn", "text": "We built it. #data"}],
+                    "youtube": {"title": "Six countries on one screen", "text": "How we built it. #bi"}}  # its own YouTube texts
+    caps = lambda i: project_caps if i == project_video else captions(i)  # noqa: E731
+    yt = publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["youtube_shorts"]
+    by = {v["id"]: v for v in yt}
+    assert set(by) == {iid, project_video} and all(v["ig"] == "ready" and v["posted"] is None for v in yt)
+    assert (by[iid]["post_title"], by[iid]["text"]) == (CAPS["youtube"]["title"], CAPS["youtube"]["text"])
+    assert (by[project_video]["post_title"], by[project_video]["text"]) == ("Six countries on one screen", "How we built it. #bi")
+    approvals.set_posted(cfg, iid, "youtube", True, root=root, desktop=desk, now=NOW)  # "Mark posted on YouTube"
+    yt = publish.today(cfg, root=root, desktop=desk, now=NOW, captions=caps)["youtube_shorts"]
+    assert [v["id"] for v in yt] == [project_video, iid] and yt[1]["posted"]["at"] == "2026-12-07"  # posted ones last
+
+
+def test_post_on_youtube_uploads_the_9x16_copy_of_a_project(cfg, world, project_video, monkeypatch, tmp_path):
+    """OWNER 2026-12-23: a YouTube Short gets the same 9:16 copy as Instagram, never the 4:5 LinkedIn file."""
+    from pipeline import vertical
+
+    root, desk, _ = world
+    tall = tmp_path / "copy.white.mp4"
+    monkeypatch.setattr(vertical, "for_instagram", lambda f, **kw: tall)
+    seen = []
+
+    def upload(video, title, text, **kw):
+        seen.append(video)
+        return {"id": "P1", "url": "https://youtube.com/shorts/P1", "privacy": "private"}
+
+    publish.post_youtube(cfg, project_video, root=root, desktop=desk, captions=lambda i: {"platforms": []}, upload=upload)
+    assert seen == [tall]

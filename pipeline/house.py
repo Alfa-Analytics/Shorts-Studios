@@ -50,10 +50,20 @@ PANO_TOP, PANO_H, PANO_VB = 1460, 380, (4000, 500)
 # A second frame for LinkedIn project shorts (OWNER 2026-11-30): 4:5 = 1080x1350, built from the same plan, pictures and
 # sound. The scenes keep their 9:16 layout inside a `.fit` box that scales it so the 9:16 content box lands on the 4:5
 # one below (nothing reflows, nothing can overflow); captions, the "who" card and the background are placed in 4:5 pixels.
-FRAMES = {"9x16": HT, "4x5": 1350}
+FRAMES = {"9x16": HT, "4x5": 1350, "1x1": 1080, "16x9": 1080}
+FRAME_W = {"16x9": 1920}  # every other frame is W (1080) wide
 FIT_4X5 = {"low": {"cap": 1040, "top": 140, "height": 820, "who": 1150}, "bottom": {"cap": 1235, "top": 140, "height": 980, "who": 960},
            "top": {"cap": 190, "top": 300, "height": 960, "who": 1170}}  # fmt: skip  (tops clear the header strip at y 70)
 PANO_4X5 = (1130, 220)  # top, height: the panorama band under the captions
+# OWNER 2026-12-23 ("an option to download the videos in different aspect ratios - our system should be designed in such a
+# way"): two more frames built the same way as 4:5 (the 9:16 layout scaled into the frame's content box; captions, the who
+# card and the background in the frame's own pixels): 1:1 square and 16:9 landscape (1920 wide, the content box centred)
+FIT = {"4x5": FIT_4X5,
+       "1x1": {"low": {"cap": 850, "top": 70, "height": 680, "who": 960}, "bottom": {"cap": 990, "top": 60, "height": 820, "who": 790},
+               "top": {"cap": 120, "top": 220, "height": 790, "who": 960}},
+       "16x9": {"low": {"cap": 900, "top": 40, "height": 740, "who": 990}, "bottom": {"cap": 995, "top": 40, "height": 840, "who": 820},
+                "top": {"cap": 90, "top": 170, "height": 860, "who": 960}}}  # fmt: skip
+PANO_FIT = {"4x5": PANO_4X5, "1x1": (900, 160), "16x9": (920, 150)}
 _FRAME: contextvars.ContextVar[str] = contextvars.ContextVar("house_frame", default="9x16")  # per thread: stage 07 builds shorts in parallel
 
 
@@ -61,15 +71,29 @@ def frame_h() -> int:
     return FRAMES[_FRAME.get()]
 
 
+def frame_w() -> int:
+    return FRAME_W.get(_FRAME.get(), W)
+
+
 def is_4x5() -> bool:
     return _FRAME.get() == "4x5"
 
 
-def fit_4x5(pos: str) -> tuple[float, float, float]:
-    """(scale, x, y) that put the 9:16 content box of caption position `pos` onto the 4:5 one, centred."""
-    g, f = GEOMETRY[pos], FIT_4X5[pos]
+def is_fitted() -> bool:
+    """Any frame but 9:16: the 9:16 layout scaled into place (4:5, 1:1, 16:9)."""
+    return _FRAME.get() != "9x16"
+
+
+def fit_box(pos: str, frame: str | None = None) -> tuple[float, float, float]:
+    """(scale, x, y) that put the 9:16 content box of caption position `pos` onto the frame's one, centred."""
+    frame = frame or _FRAME.get()
+    g, f = GEOMETRY[pos], FIT[frame][pos]
     k = f["height"] / g["height"]
-    return k, (W - W * k) / 2, f["top"] - g["top"] * k
+    return k, (FRAME_W.get(frame, W) - W * k) / 2, f["top"] - g["top"] * k
+
+
+def fit_4x5(pos: str) -> tuple[float, float, float]:
+    return fit_box(pos, "4x5")
 
 
 HISTORY = ROOT / "assets" / "library" / "house_looks.json"
@@ -324,14 +348,52 @@ def _norm(w: str) -> str:
     return re.sub(r"[^a-z0-9'-]", "", w.lower().replace("’", "'"))
 
 
-def wrap(words: list[str], per_line: float) -> list[str]:
+_NUMLIKE = re.compile(r"^[$€£#~+-]?[\d.,]+[%xX+]?$")
+
+
+def _units(words: list[str]) -> list[str]:
+    """Words that stay on one line together (OWNER 2026-12-23, "the text are not alligned"): a number or a one/two-letter
+    word joins the word after it, so a line never ends on "5" or "a" ("5 steps", "a month", "No one-size-fits-all")."""
+    out: list[str] = []
+    carry = ""
+    for k, w in enumerate(words):
+        w = f"{carry} {w}" if carry else w
+        carry = ""
+        core = w.split()[-1].strip(".,:;!?()\"'")
+        if k < len(words) - 1 and (len(core) <= 2 or _NUMLIKE.match(core)):
+            carry = w
+        else:
+            out.append(w)
+    if carry:
+        out.append(carry)
+    return out
+
+
+def _greedy(units: list[str], per_line: float) -> list[str]:
     lines: list[str] = []
-    for w in words:
+    for w in units:
         if lines and len(lines[-1]) + 1 + len(w) <= per_line:
             lines[-1] += " " + w
         else:
             lines.append(w)
     return lines
+
+
+def wrap(words: list[str], per_line: float) -> list[str]:
+    """Greedy wrap, then balanced: the narrowest width that still needs the same number of lines, so the last line is
+    never one lonely word ("Every / spike, a / reason" -> "Every spike, / a reason")."""
+    units = _units(words)
+    if not units:
+        return []
+    best = _greedy(units, per_line)
+    w, floor = per_line, max(len(u) for u in units)
+    while w - 1 >= floor:
+        w -= 1
+        t = _greedy(units, w)
+        if len(t) > len(best):
+            break
+        best = t
+    return best
 
 
 def fit(text: str, font: str, max_w: float, max_px: int, min_px: int, max_lines: int) -> tuple[int, list[str]]:
@@ -355,6 +417,10 @@ def fit_lines(given: list[str], font: str, max_w: float, max_px: int, min_px: in
     letters = [c for c in text if c.isalpha()]
     upper = sum(c.isupper() for c in letters) / max(1, len(letters))
     k = FONT_WIDTH.get(font, 0.66) * (1.0 if upper > 0.6 else 0.84)
+    if len(given) <= max_total:  # each given line whole if that still reads big (no "AI does the / writing")
+        for size in range(max_px, max(min_px, int(max_px * 0.42)) - 1, -4):
+            if all(len(g) <= max_w / (size * k) for g in given):
+                return size, list(given)
     size = max_px
     while True:
         per_line = max_w / (size * k)
@@ -367,7 +433,11 @@ def fit_lines(given: list[str], font: str, max_w: float, max_px: int, min_px: in
 def accent_html(text: str, accent: str | None) -> str:
     """Escaped text with the accent word(s) wrapped in .acc (matched word by word, so it survives line breaks)."""
     keys = {_norm(w) for w in (accent or "").split() if _norm(w)}
-    return " ".join(f'<span class="acc">{H.escape(w)}</span>' if _norm(w) in keys else H.escape(w) for w in text.split())
+    def one(w: str) -> str:
+        e = H.escape(w)
+        e = f'<span class="nb">{e}</span>' if "-" in w.strip("-") else e  # "Add-on" never breaks at its hyphen
+        return f'<span class="acc">{e}</span>' if _norm(w) in keys else e
+    return " ".join(one(w) for w in text.split())
 
 
 def lines_html(lines: list[str], accent: str | None) -> str:
@@ -1535,6 +1605,45 @@ JS_HELPERS = r"""
           var fs = parseFloat(getComputedStyle(el).fontSize), n = 0;
           while (el.scrollWidth > room + 1 && fs > 18 && n++ < 40) { fs *= 0.94; el.style.fontSize = fs.toFixed(1) + 'px'; }
         });
+        unclash(root);
+      }
+      function fitTo(s, room, text) {  /* a counted number: sized by its FINAL text, so it never outgrows its ring */
+        var el = document.querySelector(s); if (!el) return;
+        var was = el.textContent, fs = parseFloat(getComputedStyle(el).fontSize), n = 0;
+        el.textContent = text;
+        while (el.scrollWidth > room && fs > 18 && n++ < 60) { fs *= 0.95; el.style.fontSize = fs.toFixed(1) + 'px'; }
+        el.textContent = was;
+      }
+      function unclash(root) {  /* callout chips on one picture never sit on top of each other (OWNER 2026-12-23):
+                                    a chip that would hit one already placed goes to the OTHER side of its dot first,
+                                    and only then further out, with its leader stretched to reach it */
+        q(root + ' .abox').forEach(function (box) {
+          var chips = Array.prototype.slice.call(box.querySelectorAll('.chip')), placed = [];
+          function hits(x0, y, w, h) {
+            return placed.some(function (r) { return x0 < r.x + r.w + 10 && x0 + w + 10 > r.x && y < r.y + r.h + 8 && y + h + 8 > r.y; });
+          }
+          chips.forEach(function (ch) {
+            var w = ch.offsetWidth, h = ch.offsetHeight, x0 = ch.offsetLeft - w / 2, y0 = ch.offsetTop;
+            var up = ch.getAttribute('data-up') === '1', L = 64, dot = up ? y0 + 118 : y0 - L;  /* dev_annotate's own offsets */
+            var cands = [], k;
+            for (k = 0; k < 10; k++) {  /* own side, other side, then each a step further out */
+              cands.push({up: up, y: up ? dot - 118 - k * (h + 8) : dot + L + k * (h + 8), extra: k * (h + 8)});
+              cands.push({up: !up, y: !up ? dot - 118 - k * (h + 8) : dot + L + k * (h + 8), extra: k * (h + 8)});
+            }
+            var pick = cands[0];
+            for (k = 0; k < cands.length; k++) { if (!hits(x0, cands[k].y, w, h)) { pick = cands[k]; break; } }
+            if (pick.y !== y0) {
+              ch.style.top = pick.y.toFixed(0) + 'px';
+              var ld = box.querySelector('#' + ch.getAttribute('data-lead'));
+              if (ld) {
+                var len = L + pick.extra;
+                ld.style.height = len.toFixed(0) + 'px';
+                ld.style.top = (pick.up ? dot - len : dot).toFixed(0) + 'px';
+              }
+            }
+            placed.push({x: x0, y: pick.y, w: w, h: h});
+          });
+        });
       }
       function cls(el) { return ' ' + (el.getAttribute('class') || '') + ' '; }
       function shapes(s) { return q(['path','line','polyline','polygon','circle','ellipse','rect'].map(function (t) { return s + ' ' + t; }).join(',')); }
@@ -1650,7 +1759,8 @@ def _kicker(c: Ctx, text: str | None, ident: str) -> str:
 def dev_headline(c: Ctx) -> tuple[str, str]:
     sc, x = c.sc, c.x
     words = sc["text"].split()
-    if c.variant == "huge" and len(words) <= 5:  # one giant word per line
+    if c.variant == "huge" and len(words) <= 5:  # one giant word per line ("4 a month" -> "4 a" no: numbers and short words join the next)
+        words = _units(words)
         size = min(fit(w, c.fh, 940, 330, 110, 1)[0] for w in words)
         size, lines = min(size, int(1000 / (len(words) * 1.0))), words
     else:
@@ -1673,7 +1783,7 @@ def dev_big_number(c: Ctx) -> tuple[str, str]:
     dec, pre, suf = int(sc.get("decimals") or 0), sc.get("prefix") or "", sc.get("suffix") or ""
     final = pre + fmt_num(sc["value"], dec) + suf
     ring = c.variant == "ring"
-    size, _ = fit(final, c.fh, 520 if ring else 960, 260 if ring else 330, 90, 1)
+    size, _ = fit(final, c.fh, 500 if ring else 960, 260 if ring else 330, 40 if ring else 90, 1)
     num = f'<div class="num" id="{x}-n" style="font-size:{size}px">{H.escape(pre + fmt_num(0, dec) + suf)}</div>'
     if ring:
         num = (f'<div class="ring"><svg class="art" id="{x}-rg" style="--sw:14" width="660" height="660" viewBox="0 0 660 660">'
@@ -1681,7 +1791,8 @@ def dev_big_number(c: Ctx) -> tuple[str, str]:
     html = num + (f'<div class="lbl" id="{x}-l">{H.escape(sc["label"])}</div>' if sc.get("label") else "")
     t = c.t(sc.get("at"), 0.3)
     d = round(max(0.4, min(1.1, c.dur - t - 0.7)), 2)  # the number lands with time to read it before the cut
-    js = f"pop('#{x}-n',0.08);count('#{x}-n',{sc['value']},{t},{d},{dec},{json.dumps(pre)},{json.dumps(suf)});"
+    js = f"fitTo('#{x}-n',{520 if ring else 960},{json.dumps(final)});" if ring else ""  # OWNER 2026-12-23: never wider than its ring
+    js += f"pop('#{x}-n',0.08);count('#{x}-n',{sc['value']},{t},{d},{dec},{json.dumps(pre)},{json.dumps(suf)});"
     js += f"tl.fromTo('#{x}-n',{{scale:1.12}},{{scale:1,duration:0.4,ease:M.spring}},{t + d:.3f});"
     js += f"rise('#{x}-l',0.35);" if sc.get("label") else ""
     if ring:
@@ -1832,6 +1943,9 @@ def dev_list(c: Ctx) -> tuple[str, str]:
 def _side(c: Ctx, side: dict, ident: str, hidden: bool) -> str:
     if side.get("art"):
         body = c.draw(side["art"], "piece", 250 if c.variant == "stacked" else 300)
+    elif c.variant == "stacked":  # OWNER 2026-12-23: the side is a wide row (value beside its label): one line, never broken
+        size, lines = fit(side["value"], c.fh, 430, 130, 40, 1)
+        body = f'<div class="sval" style="font-size:{size}px;white-space:nowrap">{H.escape(side["value"])}</div>'
     else:
         size, lines = fit(side["value"], c.fh, 330, 150, 56, 2)
         body = f'<div class="sval" style="font-size:{size}px">{lines_html(lines, None)}</div>'
@@ -2113,7 +2227,7 @@ def dev_annotate(c: Ctx) -> tuple[str, str]:
         chip_y = py * h - (118 if up else -64)
         marks.append(f'<i class="cdot" id="{x}-d{k}" style="left:{px * w - 15:.0f}px;top:{py * h - 15:.0f}px;opacity:0"></i>'
                      f'<i class="clead" id="{x}-ln{k}" style="left:{px * w - 2:.0f}px;top:{(py * h - 64) if up else py * h:.0f}px"></i>'
-                     f'<span class="chip" style="left:{min(max(px * w, 130), w - 130):.0f}px;top:{chip_y:.0f}px">'
+                     f'<span class="chip" data-up="{1 if up else 0}" data-lead="{x}-ln{k}" style="left:{min(max(px * w, 130), w - 130):.0f}px;top:{chip_y:.0f}px">'
                      f'<b id="{x}-c{k}" style="opacity:0">{H.escape(co["label"])}</b></span>')  # fmt: skip
     html = (_kicker(c, sc.get("label"), f"{x}-k") +
             f'<div class="card annot" id="{x}-p"><div class="abox" style="width:{w}px;height:{h}px">{c.draw(sc["art"], "piece", w)}{"".join(marks)}</div></div>')  # fmt: skip
@@ -2204,9 +2318,9 @@ def _scene_html(sc: dict, x: str, look: dict, art: dict, kinds: dict, words: lis
     if not last:
         wrap_js += f"tl.to('#{x}-st',{{{leave},duration:0.26,ease:'power2.in'}},{max(0.3, c.dur - 0.28):.3f});"
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; }}</style>\n'
-            f'  <div id="root" data-composition-id="{x}" data-width="{W}" data-height="{frame_h()}">\n'
-            + (f'    <div class="fit">' if is_4x5() else "    ")  # 4:5: the 9:16 layout, scaled into place (root_css .fit)
-            + f'<div class="cam" id="{x}-cam"><div class="stage" id="{x}-st">{body}</div></div>' + ("</div>" if is_4x5() else "") + "\n  </div>\n"
+            f'  <div id="root" data-composition-id="{x}" data-width="{frame_w()}" data-height="{frame_h()}">\n'
+            + (f'    <div class="fit">' if is_fitted() else "    ")  # 4:5, 1:1, 16:9: the 9:16 layout, scaled into place (root_css .fit)
+            + f'<div class="cam" id="{x}-cam"><div class="stage" id="{x}-st">{body}</div></div>' + ("</div>" if is_fitted() else "") + "\n  </div>\n"
             # the fonts load first, then the text is measured (fitWide) and the timeline built and registered last
             f"  <script>\n    (function () {{\n      var fl = []; document.fonts.forEach(function (f) {{ fl.push(f.load().catch(function () {{}})); }});\n"
             f"      Promise.all(fl).then(function () {{\n      const tl = gsap.timeline({{ paused: true }});\n{_motion_js(look)}{JS_HELPERS}"
@@ -2249,9 +2363,9 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
     if kind == "panorama":
         ref = next(a["id"] for a in plan["art"] if a["kind"] == "panorama")
         pw, ph = ((dims or {}).get(ref) or (*DRAW_SIZE["panorama"], True))[:2] if ref in (pics or {}) else PANO_VB
-        p_top, p_h = PANO_4X5 if is_4x5() else (PANO_TOP, PANO_H)
-        width = max(W + 200, p_h * pw / ph)
-        travel = width - W
+        p_top, p_h = PANO_FIT[_FRAME.get()] if is_fitted() else (PANO_TOP, PANO_H)
+        width = max(frame_w() + 200, p_h * pw / ph)
+        travel = width - frame_w()
         speed = travel / max(1.0, duration)
         op = 0.45 if dark else 0.35
         body = (f'<img class="art photo drawn pano" src="{pics[ref]}" width="{width:.0f}" height="{p_h}" alt="" style="object-fit:contain">'
@@ -2266,7 +2380,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
                 if sc["end"] < duration - 0.5:
                     js.append(f"tl.to('#pano-wrap',{{opacity:{op},duration:0.4}},{sc['end']:.3f});")
         js.append(f"var sc={p_h / PANO_VB[1]:.4f},sp={speed:.3f};shapes('#pano').forEach(function(el){{var b=el.getBBox();"
-                  f"var t=(b.x*sc-{W + 40})/sp;if(t<=0)return;var c=cls(el);if(/ (c|g|a) /.test(c)||c.trim()===''){{if(c.indexOf(' dash ')<0){{stroke(el,t,M.draw);return;}}}}"
+                  f"var t=(b.x*sc-{frame_w() + 40})/sp;if(t<=0)return;var c=cls(el);if(/ (c|g|a) /.test(c)||c.trim()===''){{if(c.indexOf(' dash ')<0){{stroke(el,t,M.draw);return;}}}}"
                   "tl.fromTo(el,{opacity:0},{opacity:1,duration:0.4},t);});")  # fmt: skip
     elif kind in ("grid", "dots"):
         inner = f'<div id="pat" class="pat {kind}"></div>'
@@ -2276,7 +2390,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
         blobs = []
         for k in range(5):
             size = rnd.randint(340, 720)
-            left, top = rnd.randint(-200, W - 200), rnd.randint(-150, frame_h() - 300)
+            left, top = rnd.randint(-200, frame_w() - 200), rnd.randint(-150, frame_h() - 300)
             fill = "var(--accent)" if k == 0 else "var(--muted)"
             radius = "50%" if rnd.random() < 0.6 else f"{rnd.randint(40, 120)}px"
             blobs.append(f'<div class="blob" id="blob{k}" style="left:{left}px;top:{top}px;width:{size}px;height:{size}px;border-radius:{radius};background:{fill}"></div>')
@@ -2291,7 +2405,7 @@ def _bg_html(plan: dict, art: dict, duration: float, pics: dict | None = None, d
     inner += chrome
     js += cjs
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; overflow: hidden; }}</style>\n'
-            f'  <div id="root" data-composition-id="bg" data-width="{W}" data-height="{frame_h()}">\n    {inner}\n  </div>\n'
+            f'  <div id="root" data-composition-id="bg" data-width="{frame_w()}" data-height="{frame_h()}">\n    {inner}\n  </div>\n'
             "  <script>\n    (function () {\n      const tl = gsap.timeline({ paused: true });\n" + "\n      ".join(js)
             + '\n      window.__timelines["bg"] = tl;\n    })();\n  </script>\n</template>\n')  # fmt: skip
 
@@ -2378,7 +2492,7 @@ def _captions_html(plan: dict, words: list[dict], who: dict | None = None, durat
             groups.append(block)
             js.append(block_js)
     return (f'<template>\n  <style>#root {{ position: absolute; inset: 0; }}</style>\n'
-            f'  <div id="root"{FS_ROOT if plan["look"].get("format") == "fullscreen" else ""} data-composition-id="captions" data-width="{W}" '
+            f'  <div id="root"{FS_ROOT if plan["look"].get("format") == "fullscreen" else ""} data-composition-id="captions" data-width="{frame_w()}" '
             f'data-height="{frame_h()}">\n' + "\n".join(groups) + "\n  </div>\n"
             "  <script>\n    (function () {\n      const tl = gsap.timeline({ paused: true });\n      " + "\n      ".join(js)
             + '\n      window.__timelines["captions"] = tl;\n    })();\n  </script>\n</template>\n')  # fmt: skip
@@ -2421,19 +2535,21 @@ def root_css(look: dict) -> str:
     # OWNER 2026-12-17 ("when i post them and on mobile it cuts the words"): 9:16 captions at the bottom (y 1640) sit where
     # Instagram / YouTube Shorts cut the feed preview to 4:5 and lay their own caption + buttons over the video, so a 9:16
     # short always puts them at the low position (y 1300). The 4:5 LinkedIn frame keeps its bottom captions.
-    if not is_4x5() and st["caption_position"] == "bottom":
+    if not is_fitted() and st["caption_position"] == "bottom":
         st["caption_position"] = "low"
     geo = GEOMETRY[st["caption_position"]]
     # the "who is this" card: in the empty band below the captions (top captions: below the content), never over the scene
     who_top = {"low": 1450, "bottom": 1390, "top": 1620}[st["caption_position"]]
     cap_top = geo["cap"]
     fit = ""
-    if is_4x5():  # captions and the who card in 4:5 pixels; the scenes' 9:16 layout scaled into the 4:5 content box
-        f45 = FIT_4X5[st["caption_position"]]
+    if is_fitted():  # captions and the who card in the frame's pixels; the scenes' 9:16 layout scaled into its content box
+        f45 = FIT[_FRAME.get()][st["caption_position"]]
         cap_top, who_top = f45["cap"], f45["who"]
-        k, fx, fy = fit_4x5(st["caption_position"])
+        k, fx, fy = fit_box(st["caption_position"])
         fit = (f"      .fit {{ position: absolute; left: 0; top: 0; width: {W}px; height: {HT}px; transform-origin: 0 0; "
                f"transform: translate({fx:.1f}px, {fy:.1f}px) scale({k:.4f}); }}\n")
+        if frame_w() > W:  # 16:9: the captions stay a readable line under the centred content, not 1780 px wide
+            fit += f"      .cap {{ left: {(frame_w() - 1300) // 2}px !important; right: {(frame_w() - 1300) // 2}px !important; }}\n"
     items = {"center": "center", "left": "flex-start", "right": "flex-end"}[st["align"]]
     if (st["anchor"], st["caption_position"]) in (("top", "bottom"), ("bottom", "top")):
         st["anchor"] = "middle"
@@ -2471,7 +2587,7 @@ def root_css(look: dict) -> str:
       :root {{ --bg: {p["bg"]}; --ink: {p["ink"]}; --accent: {p["accent"]}; --muted: {p["muted"]}; --card: {p["card"]}; --tint: {tint(p)};
                --on-accent: {on_accent(p)}; --fh: "{fh}"; --wh: {wh}; --fb: "{fb}"; --wb: {wb}; --fq: "{fq}"; --wq: {wq}; --sq: {sq}; }}
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-      html, body {{ width: {W}px; height: {frame_h()}px; overflow: hidden; background: var(--bg); }}
+      html, body {{ width: {frame_w()}px; height: {frame_h()}px; overflow: hidden; background: var(--bg); }}
 {fit}
       #root {{ position: relative; width: 100%; height: 100%; background: var(--bg); }}
       #tex {{ position: absolute; inset: 0; z-index: 900; pointer-events: none; {texture} }}
@@ -2543,11 +2659,11 @@ def root_css(look: dict) -> str:
       .art .dash {{ stroke-dasharray: 10 9; }}
       img.photo {{ border-radius: 18px; object-fit: contain; }} img.photo.drawn {{ border-radius: 0; }}
       {art_extra}
-      .pat {{ position: absolute; left: 0; top: 0; width: {W + 400}px; height: {frame_h() + 400}px; opacity: .16; }}
+      .pat {{ position: absolute; left: 0; top: 0; width: {frame_w() + 400}px; height: {frame_h() + 400}px; opacity: .16; }}
       .pat.grid {{ background-image: linear-gradient(var(--muted) 2px, transparent 2px), linear-gradient(90deg, var(--muted) 2px, transparent 2px); background-size: 90px 90px; }}
       .pat.dots {{ background-image: radial-gradient(var(--muted) 4px, transparent 4.5px); background-size: 60px 60px; }}
       .blob {{ position: absolute; opacity: .12; }}
-      .hl {{ font-family: var(--fh); font-weight: var(--wh); line-height: .98; color: var(--ink); text-align: center; letter-spacing: .005em; }}
+      .hl {{ font-family: var(--fh); font-weight: var(--wh); line-height: 1.02; color: var(--ink); text-align: center; letter-spacing: .005em; }}
       .hl .ln {{ display: block; white-space: nowrap; }}
       .acc {{ color: var(--accent); }}
       .swap {{ display: grid; justify-items: center; align-items: center; }} .swap > * {{ grid-area: 1 / 1; }}
@@ -2613,7 +2729,7 @@ def root_css(look: dict) -> str:
       .farr {{ display: block; width: 6px; height: 68px; background: var(--accent); border-radius: 3px; position: relative; }}
       .farr::after {{ content: ""; position: absolute; left: -11px; bottom: -4px; border: 14px solid transparent; border-top-color: var(--accent); border-bottom: 0; }}
       .farr.h {{ width: 62px; height: 6px; }} .farr.h::after {{ left: auto; right: -4px; bottom: -11px; border: 14px solid transparent; border-left-color: var(--accent); border-right: 0; }}
-      .pkt {{ position: absolute; left: calc(50% + 274px); top: 30px; max-width: 200px; padding: 8px 16px; border-radius: 22px; background: var(--accent);
+      .pkt {{ position: absolute; left: calc(50% + 274px); top: 30px; width: max-content; max-width: 250px; padding: 8px 16px; border-radius: 22px; background: var(--accent);
              color: var(--on-accent); font-family: var(--fb); font-weight: 800; font-size: 24px; line-height: 1.15; text-align: center;
              box-shadow: 0 8px 22px rgba(0,0,0,.18); }}  /* wraps to 2 lines: a long label never leaves the frame */
       .flw.h .pkt {{ left: 0; top: -70px; }}
@@ -2654,7 +2770,7 @@ def root_css(look: dict) -> str:
       .qblock {{ width: 920px; padding: 60px 56px; border-radius: 26px; {qblock} font-family: var(--fh);
                  font-weight: var(--wh); line-height: 1.02; text-align: center; }}
       .qblock .ln, .sval .ln {{ display: block; }}
-      .endc .ln {{ display: block; }}
+      .endc .ln {{ display: block; }} .endc {{ line-height: 1.08; }} .nb {{ white-space: nowrap; }}
       .cap {{ position: absolute; left: 70px; right: 70px; top: {cap_top}px; transform: translateY(-50%); text-align: {talign}; font-family: var(--fb);
               font-weight: var(--wb); font-size: 60px; line-height: 1.14; color: var(--ink); {"text-transform: uppercase;" if look["caption_case"] == "upper" else ""} }}
       .cap .w {{ display: inline-block; margin: 0 .13em; position: relative; }} .cap .k {{ color: var(--accent); }}
@@ -2672,7 +2788,7 @@ def build_project(run_dir: Path, sid: str, plan: dict, art: dict, words: list[di
 
     look = plan["look"]
     kinds = {a["id"]: a["kind"] for a in plan["art"]} | {k: "photo" for k in photos or {} if k == "speaker" or k.startswith("shot")}
-    proj = house_dir(run_dir, sid) / ("project_4x5" if is_4x5() else "project")
+    proj = house_dir(run_dir, sid) / (f"project_{_FRAME.get()}" if is_fitted() else "project")
     if proj.exists():  # empty it, but keep the folder (Windows locks a folder a shell or preview is sitting in)
         for child in proj.iterdir():
             shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
@@ -2690,7 +2806,7 @@ def build_project(run_dir: Path, sid: str, plan: dict, art: dict, words: list[di
         if info := png_info(src):
             dims[ref] = info
     hosts = [f'      <div id="bg" data-composition-id="bg" data-composition-src="compositions/bg.html" data-start="0" data-duration="{duration:.3f}" '
-             f'data-track-index="1" data-track-kind="graphics" data-width="{W}" data-height="{frame_h()}" style="z-index: 2"></div>']  # fmt: skip
+             f'data-track-index="1" data-track-kind="graphics" data-width="{frame_w()}" data-height="{frame_h()}" style="z-index: 2"></div>']  # fmt: skip
     scenes = plan["scenes"]
     seen: set[str] = set()  # main pictures already drawn by an earlier scene
     for k, sc in enumerate(scenes):
@@ -2701,26 +2817,26 @@ def build_project(run_dir: Path, sid: str, plan: dict, art: dict, words: list[di
             seen.add(sc["art"])
         end = min(duration, sc["end"])
         hosts.append(f'      <div id="{x}" data-composition-id="{x}" data-composition-src="compositions/{x}.html" data-start="{sc["start"]:.3f}" '
-                     f'data-duration="{end - sc["start"]:.3f}" data-track-index="{2 + k % 2}" data-track-kind="graphics" data-width="{W}" data-height="{frame_h()}" '
+                     f'data-duration="{end - sc["start"]:.3f}" data-track-index="{2 + k % 2}" data-track-kind="graphics" data-width="{frame_w()}" data-height="{frame_h()}" '
                      f'style="z-index: {10 + k}"></div>')  # fmt: skip
     (proj / "compositions" / "bg.html").write_text(_bg_html(plan, art, duration, pics, dims), encoding="utf-8")
     who = {"name": look.get("speaker"), "role": look.get("speaker_role"), "src": pics["speaker"]} if "speaker" in pics and look.get("speaker") else None
     (proj / "compositions" / "captions.html").write_text(_captions_html(plan, words, who, duration), encoding="utf-8")
     index = f"""<!doctype html>
 <!-- Motion explainer (pipeline/house.py): look '{H.escape(look["name"])}', built from {house_dir(run_dir, sid).relative_to(run_dir).as_posix()}/plan.json -->
-<html lang="en"{"" if is_4x5() else ' data-resolution="portrait"'}>
+<html lang="en"{"" if is_fitted() else ' data-resolution="portrait"'}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width={W}, height={frame_h()}" />
+    <meta name="viewport" content="width={frame_w()}, height={frame_h()}" />
     <title>{H.escape(look["name"])}</title>
     <script src="assets/vendor/gsap.min.js"></script>
     <style>
 {root_css(look)}    </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" data-fps="{FPS}" data-width="{W}" data-height="{frame_h()}">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{duration:.3f}" data-fps="{FPS}" data-width="{frame_w()}" data-height="{frame_h()}">
 {chr(10).join(hosts)}
-      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{duration:.3f}" data-track-index="5" data-track-kind="captions" data-width="{W}" data-height="{frame_h()}" style="z-index: 800"></div>
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{duration:.3f}" data-track-index="5" data-track-kind="captions" data-width="{frame_w()}" data-height="{frame_h()}" style="z-index: 800"></div>
       <div id="tex" data-layout-ignore></div>
       <audio id="mix" class="clip" src="assets/mix.wav" data-start="0" data-duration="{duration:.3f}" data-track-index="6" data-volume="1"></audio>
     </div>
@@ -2957,10 +3073,11 @@ def shot_about(f: Path) -> str:
 
 
 def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "", redesign: bool = False, pictures: str = "claude",
-         text_like: str | None = None, keep: bool = False, check: bool = True) -> dict:
+         text_like: str | None = None, keep: bool = False, check: bool = True, frames: tuple[str, ...] = ()) -> dict:
     """design (cached) -> art (cached) -> sound -> HyperFrames project -> check -> render. Returns paths and timings.
     keep=True (the app's colour edits): the saved design and the exact picture files of the last render, recoloured;
-    never calls Claude or the GPU, even when prompts or settings changed since the short was made."""
+    never calls Claude or the GPU, even when prompts or settings changed since the short was made.
+    frames: other frames ('4x5', '1x1', '16x9') to build too, each into house/<sid>/project_<frame> (info['frames'])."""
     import os
 
     from pipeline.doctor import hyperframes_bin
@@ -3154,7 +3271,17 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
             proj45 = build_project(run_dir, sid, shown, art, words, mix, duration, photos)
         finally:
             _FRAME.reset(tok)
-    t_bld = lap("build project" + (" (9:16 + 4:5)" if proj45 else ""), t_snd)
+    extra = {}  # OWNER 2026-12-23: the same short in other aspect ratios (pipeline/aspect.py)
+    for fr in frames:
+        if fr == "4x5" and proj45:
+            extra[fr] = proj45
+        elif fr in FIT and plan["look"].get("format") != "fullscreen":
+            tok = _FRAME.set(fr)
+            try:
+                extra[fr] = build_project(run_dir, sid, shown, art, words, mix, duration, photos)
+            finally:
+                _FRAME.reset(tok)
+    t_bld = lap("build project" + (" (9:16 + 4:5)" if proj45 else "") + "".join(f" + {f}" for f in extra if f != "4x5"), t_snd)
     env = {**os.environ, "CI": "1"}
     chk = None
     if check:  # stage 07 (video.template: house) runs its own check
@@ -3164,7 +3291,7 @@ def make(cfg, run_dir: Path, sid: str, log, render: bool = True, bias: str = "",
     look = plan["look"]
     info = {"look": f"{look['name']} ({look['art_style']} art, {look['motion']} motion, {look['transition']} cuts, {look['captions']} captions, "
                     f"{look['background']} background, {look['score']} score)",  # fmt: skip
-            "devices": " ".join(sc["device"] for sc in plan["scenes"]), "project": str(proj), "project_4x5": str(proj45) if proj45 else None,
+            "devices": " ".join(sc["device"] for sc in plan["scenes"]), "project": str(proj), "project_4x5": str(proj45) if proj45 else None, "frames": {k: str(v) for k, v in extra.items()},
             "design_s": round(t_plan - t0, 1), "art_s": round(t_art - t_plan, 1), "duration": duration,
             "pictures": f"{len(photos)} Qwen-Image {'render' if pictures == 'qwen' else 'picture'}(s) + {len(art)} Claude drawing(s)"
                         if photos else f"{len(art)} Claude drawing(s)",

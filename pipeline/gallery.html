@@ -48,6 +48,9 @@
   .side .s { color: var(--soft); font-size: 13px; }
   .txt { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; overflow-wrap: anywhere; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sizes { margin-top: 12px; } .sizes .hist { margin-bottom: 6px; }
+  .sz { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.15; text-decoration: none; }
+  .sz small { font-weight: 400; font-size: 11.5px; opacity: .7; } .sz.wait { opacity: .6; cursor: progress; }
   .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 13px; font: inherit; font-weight: 600;
          font-size: 13.5px; cursor: pointer; text-decoration: none; }
   .btn.p { background: var(--acc); border-color: var(--acc); color: #fff; }
@@ -146,9 +149,10 @@
 <main><div class="grid" id="grid"></div><div class="empty" id="empty" hidden></div></main>
 <dialog id="dlg"><div class="pl"><div class="vwrap"><video id="vid" controls playsinline preload="metadata"></video>
   <button class="kebab" id="vmore" aria-label="More options" aria-haspopup="menu" title="Edit video and more">&#8942;</button>
-  <div class="vmenu" id="vmenu" role="menu" hidden><button role="menuitem" data-a="edbtn">&#9998;&ensp;Edit video</button><button role="menuitem" data-a="dl">&#8615;&ensp;Download</button><button role="menuitem" data-a="dlig">&#8615;&ensp;Download 9:16 (Instagram)</button><button role="menuitem" data-a="cplink">&#128279;&ensp;Copy link</button><button role="menuitem" data-a="cptxt">&#128203;&ensp;Copy post text</button></div></div>
+  <div class="vmenu" id="vmenu" role="menu" hidden><button role="menuitem" data-a="edbtn">&#9998;&ensp;Edit video</button><button role="menuitem" data-a="dl">&#8615;&ensp;Download</button><button role="menuitem" data-a="sizes">&#8615;&ensp;Download in another size</button><button role="menuitem" data-a="cplink">&#128279;&ensp;Copy link</button><button role="menuitem" data-a="cptxt">&#128203;&ensp;Copy post text</button></div></div>
   <div class="side"><button class="x" id="close" aria-label="Close">&times;</button><h2 id="vt"></h2><div class="s" id="vs"></div>
-    <div class="btns"><a class="btn p" id="dl" href="#">Download</a><a class="btn" id="dlig" href="#" hidden>Download 9:16 (Instagram)</a><button class="btn" id="cplink">Copy link</button><button class="btn" id="cptxt">Copy post text</button><button class="btn" id="edbtn">Edit video</button></div>
+    <div class="btns"><a class="btn p" id="dl" href="#">Download</a><button class="btn" id="cplink">Copy link</button><button class="btn" id="cptxt">Copy post text</button><button class="btn" id="edbtn">Edit video</button></div>
+    <div class="sizes" id="sizes"><div class="hist">Download in another size: the same video laid out for each frame (made the first time you ask, about a minute)</div><div class="btns" id="szlist"></div></div>
     <div class="txt" id="vtxt"></div>
     <div class="pst"><h3>Posted on <span class="sum" id="pstsum"></span></h3>
       <div class="hist">Posted it yourself? Mark it here, so it is never posted twice. The video's tile shows where it is posted.</div>
@@ -302,11 +306,7 @@
     $("#vt").textContent = v.title;
     $("#vs").textContent = [day(v.added), mmss(v.duration), v.width && `${v.width}×${v.height}`, `${v.size_mb} MB`, v.version].filter(Boolean).join(" · ");
     $("#dl").href = url("download", v);
-    // OWNER 2026-12-16: a 4:5 video gets a 9:16 copy for Instagram (made in the background, ~1 min each)
-    $("#dlig").hidden = !(v.ig === "ready" || v.ig === "making");
-    $("#dlig").href = v.ig === "ready" ? url("download", v) + "&ig=1" : "#";
-    $("#dlig").textContent = v.ig === "ready" ? "Download 9:16 (Instagram)" : "9:16 copy being made…";
-    $("#dlig").style.opacity = v.ig === "ready" ? "" : ".55";
+    sizes(v);
     $("#vtxt").textContent = v.text || "No post text for this video.";
     $("#cptxt").hidden = !v.text;
     $("#rby").value = localStorage.getItem("gby") || data.me || "";
@@ -318,13 +318,45 @@
     $("#dlg").showModal();
     $("#vid").play().catch(() => {});
   }
-  $("#dlig").onclick = (e) => { if (open && open.ig !== "ready") { e.preventDefault(); alert("The 9:16 copy for Instagram is still being made (about a minute per video). Open the video again in a little while."); } };
+  // OWNER 2026-12-23 ("an option to download the videos in different aspect ratios"): 9:16, 4:5, 1:1, 16:9. The video's
+  // own size downloads as it is; another one is made the first time it is asked for (about a minute), then downloads
+  const SIZES = [["9x16", "9:16", "Reels, Shorts, TikTok"], ["4x5", "4:5", "LinkedIn, Instagram feed"], ["1x1", "1:1", "Square posts"], ["16x9", "16:9", "YouTube, websites"]];
+  let szTimer = null;
+  function sizes(v) {
+    clearTimeout(szTimer);
+    const st = v.ratios || {};
+    $("#sizes").hidden = !Object.keys(st).length;
+    $("#szlist").innerHTML = SIZES.map(([r, lab, use]) => {
+      const s = st[r] || "can", name = v.name.replace(/\.mp4$/i, ` (${lab.replace(":", "x")}).mp4`);
+      if (s === "same") return `<a class="btn sz" href="${url("download", v)}"><span>${lab} &middot; original</span><small>${use}</small></a>`;
+      if (s === "ready") return `<a class="btn sz" href="${url("download", v)}&ar=${r}" download="${esc(name)}"><span>&#8615; ${lab}</span><small>${use}</small></a>`;
+      if (s === "making") return `<button class="btn sz wait" data-wait="1"><span>${lab}: being made&hellip;</span><small>about a minute</small></button>`;
+      return `<button class="btn sz" data-make="${r}"><span>Make ${lab}</span><small>${use}</small></button>`;
+    }).join("");
+    $("#szlist").querySelectorAll("[data-make]").forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try { await fetch(url("download", v) + "&ar=" + b.dataset.make); } catch (e) { /* asked again below */ }
+      st[b.dataset.make] = "making"; v.ratios = st; sizes(v);
+    });
+    $("#szlist").querySelectorAll("[data-wait]").forEach((b) => b.onclick = () => alert("This size is being made (about a minute; a few more if others are waiting). It turns into a Download button here by itself."));
+    if (Object.values(st).includes("making")) szTimer = setTimeout(async () => {
+      if (open !== v) return;
+      try {
+        const r = await fetch(`/api/ratio?section=${enc(v.section)}&name=${enc(v.name)}`, {cache: "no-store"});
+        if (r.ok) { v.ratios = await r.json(); if (open === v) sizes(v); }
+      } catch (e) { if (open === v) sizes(v); }
+    }, 12000);
+  }
   // the three-dot menu on the player: each item does what its button in the side panel does
   const menu = (on) => { $("#vmenu").hidden = !on; $("#vmore").setAttribute("aria-expanded", on ? "true" : "false"); };
-  $("#vmore").onclick = (e) => { e.stopPropagation(); $("#vmenu").querySelector('[data-a="cptxt"]').hidden = $("#cptxt").hidden; $("#vmenu").querySelector('[data-a="dlig"]').hidden = $("#dlig").hidden; menu($("#vmenu").hidden); };
-  $("#vmenu").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; menu(false); $("#" + b.dataset.a).click(); };
+  $("#vmore").onclick = (e) => { e.stopPropagation(); $("#vmenu").querySelector('[data-a="cptxt"]').hidden = $("#cptxt").hidden; $("#vmenu").querySelector('[data-a="sizes"]').hidden = $("#sizes").hidden; menu($("#vmenu").hidden); };
+  $("#vmenu").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return; menu(false);
+    if (b.dataset.a === "sizes") { $("#sizes").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+    $("#" + b.dataset.a).click();
+  };
   document.addEventListener("click", (e) => { if (!e.target.closest("#vmenu, #vmore")) menu(false); });
-  function shut() { menu(false); $("#vid").pause(); $("#vid").removeAttribute("src"); $("#vid").load(); history.replaceState(null, "", location.pathname); open = null; }
+  function shut() { clearTimeout(szTimer); menu(false); $("#vid").pause(); $("#vid").removeAttribute("src"); $("#vid").load(); history.replaceState(null, "", location.pathname); open = null; }
   $("#dlg").addEventListener("close", shut);
   $("#close").onclick = () => $("#dlg").close();
   $("#dlg").addEventListener("click", (e) => { if (e.target === $("#dlg")) $("#dlg").close(); });

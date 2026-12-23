@@ -1645,12 +1645,34 @@ def make_handler(studio: Studio):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+            elif u.path == "/api/review/ratios":  # OWNER 2026-12-23: the video's aspect-ratio copies (same|ready|making|can)
+                from pipeline import aspect
+
+                try:
+                    f = approvals.video_path(parse_qs(u.query).get("id", [""])[0], ROOT)
+                except approvals.ReviewError as e:
+                    self._json(404, {"error": str(e)})
+                    return
+                self._json(200, aspect.states(f))
             elif u.path == "/api/review/video":
                 q = parse_qs(u.query)
                 try:
                     f = approvals.video_path(q.get("id", [""])[0], ROOT)
                 except approvals.ReviewError as e:
                     self._json(404, {"error": str(e)})
+                    return
+                ar = q.get("ar", [""])[0]
+                if ar:  # OWNER 2026-12-23: the video in another aspect ratio (pipeline/aspect.py)
+                    from pipeline import aspect
+
+                    if ar not in aspect.RATIOS:
+                        self._json(400, {"error": "unknown aspect ratio"})
+                        return
+                    got = aspect.ready(f, ar)
+                    if got is None:
+                        self._json(409, {"state": aspect.later(f, ar), "error": "being made, about a minute"})
+                        return
+                    self._mp4(got)  # the page names the download (its download attribute)
                     return
                 if "ig" in q:  # OWNER 2026-12-16: Instagram's 9:16 copy of a 4:5 video (pipeline/vertical.py)
                     from pipeline import vertical
@@ -1798,7 +1820,7 @@ def make_handler(studio: Studio):
             if u.path == "/api/today":
                 self._today_get(u)
                 return
-            if u.path in ("/review", "/api/review/items", "/api/review/video"):
+            if u.path in ("/review", "/api/review/items", "/api/review/video", "/api/review/ratios"):
                 self._review_get(u)
                 return
             if u.path == "/calendar/v1" or u.path.startswith("/calendar/v1/"):

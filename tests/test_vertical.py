@@ -172,7 +172,7 @@ def test_safe_frame_still_matches_what_house_writes():
     assert """<div id="{x}" data-composition-id="{x}" data-composition-src="compositions/{x}.html" """ in src
     assert "f'style=\"z-index: {10 + k}\"></div>'" in src
     assert "-im',{{scale:1.03,x:0,y:0}}" in src
-    assert 'data-track-kind="captions" data-width="{W}" data-height="{frame_h()}" style="z-index: 800"></div>' in src
+    assert 'data-track-kind="captions" data-width="{frame_w()}" data-height="{frame_h()}" style="z-index: 800"></div>' in src
 
 
 def test_instagram_accent_reads_on_the_white():

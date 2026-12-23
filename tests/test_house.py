@@ -875,3 +875,52 @@ def test_full_screen_pictures_never_use_a_clipping_transition():
     look = {**plan["look"], "format": "fullscreen", "transition": "wipe"}
     html = house._scene_html(sc, "s9", look, ART, kinds, words, False, photos={"tallpic": "p.png"}, dims={"tallpic": (928, 1664, False)})
     assert "tl.fromTo('#s9-st',{opacity:0,x:260}" in html and "tl.fromTo('#s9-st',{clipPath" not in html  # slid in, not wiped
+
+
+def test_square_and_landscape_frames_fit_the_916_layout(tmp_path):
+    """OWNER 2026-12-23: "download the videos in different aspect ratios": 1:1 and 16:9 built like 4:5."""
+    plan, words, duration = full_plan()
+    plan["art"] = [a for a in plan["art"] if a["kind"] != "panorama"]
+    plan = house.normalise(plan, duration)
+    plan["look"]["background"] = "shapes"
+    audio = tmp_path / "mix.wav"
+    audio.write_bytes(b"RIFF0000WAVE")
+    run_dir = tmp_path / "run"
+    for fr, (w, h) in {"1x1": (1080, 1080), "16x9": (1920, 1080)}.items():
+        tok = house._FRAME.set(fr)
+        try:
+            proj = house.build_project(run_dir, "s01", plan, ART, words, audio, duration)
+            assert house.frame_w() == w and house.frame_h() == h
+        finally:
+            house._FRAME.reset(tok)
+        assert proj.name == f"project_{fr}"
+        idx = (proj / "index.html").read_text(encoding="utf-8")
+        assert f'data-width="{w}" data-height="{h}"' in idx and "data-resolution" not in idx and 'data-height="1920"' not in idx
+        pos = house.structure(plan["look"])["caption_position"]
+        k, fx, fy = house.fit_box(pos, fr)
+        g, f = house.GEOMETRY[pos], house.FIT[fr][pos]
+        assert abs(fx * 2 + 1080 * k - w) < 0.01 and abs(g["top"] * k + fy - f["top"]) < 0.01
+        assert f"scale({k:.4f})" in idx and f"top: {f['cap']}px" in idx
+        assert ("left: 310px !important" in idx) == (fr == "16x9")  # 16:9 captions stay a readable line
+        scene = (proj / "compositions" / "s01.html").read_text(encoding="utf-8")
+        assert '<div class="fit"><div class="cam"' in scene and f'data-width="{w}" data-height="{h}"' in scene
+        for f2 in house.FIT[fr].values():  # every content box and caption line sits inside the frame
+            assert 0 < f2["top"] and f2["top"] + f2["height"] <= h and 60 < f2["cap"] < h - 40 and f2["who"] < h - 40
+    assert house.frame_w() == 1080 and house.frame_h() == 1920  # the default frame is untouched
+
+
+def test_headlines_break_in_natural_places():
+    """OWNER 2026-12-23 ("the text are not alligned"): a number or a short word never ends a line, the last line is
+    never one lonely word when a balanced break exists, an end card keeps its own lines whole, and a hyphenated word
+    never breaks at its hyphen."""
+    from pipeline.house import _units, accent_html, fit_lines, wrap
+
+    assert _units("4 steps 1 scorecard".split()) == ["4 steps", "1 scorecard"]
+    assert _units("Every spike, a reason".split())[-1] == "a reason"
+    lines = wrap("Two tools Four steps Every spike, a reason".split(), 20)
+    assert all(not ln.split()[-1].isdigit() for ln in lines)
+    assert wrap("one two three four five six".split(), 30) == ["one two three four five six"]
+    assert len(wrap("alpha beta gamma delta epsilon".split(), 22)[-1]) > 6  # balanced, not "... / epsilon"
+    size, got = fit_lines(["Nothing goes live", "AI does the writing", "You keep final click"], "x", 940, 190, 70, 5)
+    assert got == ["Nothing goes live", "AI does the writing", "You keep final click"]
+    assert '<span class="nb">Add-on</span>' in accent_html("Add-on", None)

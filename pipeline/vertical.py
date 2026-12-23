@@ -207,9 +207,7 @@ def can_make(f: Path, run_dir: Path | None, sid: str | None, cache: Path | None 
 
 def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=None, log=None) -> Path | None:
     """Render the 9:16 copy of `f` (blocking, ~1 min). None when it can't be made."""
-    from pipeline import video_edit
     from pipeline.doctor import hyperframes_bin
-    from pipeline.tools import find_exe
 
     run = run or subprocess.run
     out = copy_file(f, cache)
@@ -244,17 +242,7 @@ def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=Non
                 if log:
                     log.warning("9:16 copy of %s failed: %s", f.name, ((r.stdout or "") + (r.stderr or ""))[-400:])
                 return None
-            hd = run_dir / "house" / sid
-            over = video_edit._json(hd / "overrides.json", {})
-            cut = over.get("cut") or {}
-            if cut:
-                from pipeline.gallery import _probe
-
-                total = float(_probe(full, hd / "probe").get("duration") or 0)
-                ranges = video_edit.keep_ranges(total, cut, video_edit.scene_times({"hd": hd, "run": run_dir, "sid": sid}))
-                video_edit.apply_cut(full, tmp, ranges, total, find_exe("ffmpeg") or "ffmpeg")
-            else:
-                full.replace(tmp)
+            apply_short_cut(full, tmp, run_dir, sid)
             tmp.replace(out)
         except (OSError, subprocess.SubprocessError, RuntimeError) as e:
             if log:
@@ -266,6 +254,24 @@ def make(f: Path, run_dir: Path, sid: str, cache: Path | None = None, *, run=Non
             shutil.rmtree(work, ignore_errors=True)
             shutil.rmtree(tmp_run, ignore_errors=True)
     return out if out.exists() else None
+
+
+def apply_short_cut(full: Path, out: Path, run_dir: Path, sid: str) -> None:
+    """`full` (a fresh render of the short's design) -> `out` with the editor's cut (house/<sid>/overrides.json) applied
+    the same way as the short itself, else just moved."""
+    from pipeline import video_edit
+    from pipeline.tools import find_exe
+
+    hd = run_dir / "house" / sid
+    cut = video_edit._json(hd / "overrides.json", {}).get("cut") or {}
+    if cut:
+        from pipeline.gallery import _probe
+
+        total = float(_probe(full, hd / "probe").get("duration") or 0)
+        ranges = video_edit.keep_ranges(total, cut, video_edit.scene_times({"hd": hd, "run": run_dir, "sid": sid}))
+        video_edit.apply_cut(full, out, ranges, total, find_exe("ffmpeg") or "ffmpeg")
+    else:
+        full.replace(out)
 
 
 def queued(f: Path) -> bool:

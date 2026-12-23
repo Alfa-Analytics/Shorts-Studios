@@ -163,24 +163,31 @@ def today(cfg, *, root: Path = ROOT, desktop: Path | None = None, now: datetime 
     # OWNER 2026-12-16 ("I JUST WANT THE EDUCATIONAL AND THE PROJECT VIDEOS ... A NEW TAB IN TODAYS WHICH WOULD SHOW ME
     # INSTAGRAM VIDEOS SO THAT I CAN POST THEM"): every approved lesson and project video, 9:16 (pipeline/vertical.py),
     # with its Instagram caption; posted ones (newest first) can be undone
-    insta = []
-    for v in approvals.items(cfg, root, desktop):
-        if not (v["present"] and v["status"] == "approved" and v["kind"] in INSTAGRAM_KINDS):
-            continue
-        try:
-            text = captions(v["id"]).get("instagram") or ""
-        except approvals.ReviewError as e:
-            text = ""
-            err = str(e)
-        else:
-            err = None
-        mark = next((p.get("posted") for p in v["platforms"] if p["id"] == "instagram"), None)
-        insta.append({"id": v["id"], "title": v["title"], "kind": v["kind"], "kind_label": v["kind_label"], "name": v["name"],
-                      "text": text, "text_error": err, "ig": _ig_state(v, desktop), "posted": mark or None,
-                      "status": [{"platform": p["id"], "label": p["label"], "posted": bool(p.get("posted"))} for p in v["platforms"]]})  # fmt: skip
-    insta = [r for r in insta if not r["posted"]] + sorted((r for r in insta if r["posted"]), key=lambda r: r["posted"].get("at") or "", reverse=True)
+    # OWNER 2026-12-23 ("the same nine ratio sixteen option for youtube shorts ... a new tab for youtube"): the same list
+    # for YouTube Shorts, with its YouTube title + description (youtube_texts)
+    def vertical_list(plat: str) -> list[dict]:
+        out = []
+        for v in approvals.items(cfg, root, desktop):
+            if not (v["present"] and v["status"] == "approved" and v["kind"] in INSTAGRAM_KINDS):
+                continue
+            title, err = None, None
+            try:
+                got = captions(v["id"])
+            except approvals.ReviewError as e:
+                got, err = {}, str(e)
+            if plat == "youtube":
+                title, text = youtube_texts(v, _with_youtube(got))
+            else:
+                text = got.get(plat) or ""
+            mark = next((p.get("posted") for p in v["platforms"] if p["id"] == plat), None)
+            out.append({"id": v["id"], "title": v["title"], "kind": v["kind"], "kind_label": v["kind_label"], "name": v["name"],
+                        "post_title": title, "text": text, "text_error": err, "ig": _ig_state(v, desktop), "posted": mark or None,
+                        "status": [{"platform": p["id"], "label": p["label"], "posted": bool(p.get("posted"))} for p in v["platforms"]]})  # fmt: skip
+        return [r for r in out if not r["posted"]] + sorted((r for r in out if r["posted"]), key=lambda r: r["posted"].get("at") or "", reverse=True)
+
+    insta, yt_shorts = vertical_list("instagram"), vertical_list("youtube")
     return {"day": now.strftime("%A %d %B").replace(" 0", " "), "groups": groups, "not_on_youtube": not_on_yt, "not_on_x": not_on_x,
-            "instagram": insta,
+            "instagram": insta, "youtube_shorts": yt_shorts,
             "not_on_facebook": not_on_fb, "not_on_reddit": not_on_rd, "youtube": youtube.status(root), "views": views(root),
             "facebook": facebook_status(), "reddit": facebook_status(script=REDDIT_SCRIPT), "x": facebook_status(script=X_SCRIPT)}
 
@@ -200,6 +207,15 @@ def youtube_texts(view: dict, caps: list[dict]) -> tuple[str, str]:
     return (title if len(title) <= 100 else title[:99].rstrip() + "…"), text[:5000]
 
 
+def _with_youtube(got: dict) -> list[dict]:
+    """The captions' platforms plus the short's own YouTube texts when YouTube isn't one of its kind's platforms."""
+    caps = list(got.get("platforms") or [])
+    yt = got.get("youtube") or {}
+    if not any(c["platform"] == "youtube" for c in caps) and (yt.get("title") or yt.get("text")):
+        caps.append({"platform": "youtube", "title": yt.get("title") or "", "text": yt.get("text") or ""})
+    return caps
+
+
 def post_youtube(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, captions=None, upload=youtube.upload) -> dict:
     """Upload one approved video to YouTube (the owner clicked "Post on YouTube" and confirmed). Marks it posted with
     its link. Returns {url, privacy, note}."""
@@ -213,7 +229,7 @@ def post_youtube(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = Non
     if plat.get("posted"):
         raise PublishError("this video is already marked posted on YouTube")
     try:
-        caps = captions(iid)["platforms"]
+        caps = _with_youtube(captions(iid))
     except approvals.ReviewError:
         caps = []  # no texts yet: its title is used
     title, text = youtube_texts(view, caps)
@@ -221,7 +237,12 @@ def post_youtube(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = Non
         raise PublishError("another YouTube upload is running; wait for it to finish")
     try:
         tags = [t.lstrip("#") for t in re.findall(r"#\w+", text)][:15]
-        out = upload(approvals.video_path(iid, root, desktop), title, text, tags=tags, privacy=YT_PRIVACY, category=YT_CATEGORY, root=root)
+        f = approvals.video_path(iid, root, desktop)
+        if view["kind"] in INSTAGRAM_KINDS:  # OWNER 2026-12-23: YouTube Shorts get the same 9:16 copy as Instagram
+            from pipeline import vertical
+
+            f = vertical.for_instagram(f, root=root)
+        out = upload(f, title, text, tags=tags, privacy=YT_PRIVACY, category=YT_CATEGORY, root=root)
         approvals.set_posted(cfg, iid, "youtube", True, root=root, desktop=desktop, url=out["url"], how="api")
     finally:
         _YT_LOCK.release()
