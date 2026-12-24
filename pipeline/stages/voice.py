@@ -135,6 +135,12 @@ def run(ctx: StageContext) -> Assets:
         wrong = [f"{w['word']} ({w['start']:.1f}s, heard {w['heard']})" for w in said_wrong(sid)]
         if wrong:
             ctx.log.warning("%s: still not said right after %d retries, please listen: %s", sid, len(RETRY_SEEDS), "; ".join(wrong))
+        # OWNER 2026-12-24: heteronyms the letter check can't catch ("live" the adjective vs the verb). Not re-spoken
+        # (another take sounds the same): just flagged to listen to, unless the word is pinned in voice.say_as.
+        checks = pronounce.watch([w.word for w in timings.words], cfg.voice.say_as, getattr(cfg.voice, "watch_words", []))
+        if checks:
+            ctx.log.info("%s: confirm by ear (two pronunciations): %s", sid, ", ".join(checks))
+        wrong += [f"{w} \u2014 two pronunciations, please listen" for w in checks]
         write_json(audio_dir / f"{sid}.words.json", timings)
         misheard = [w.word for w in timings.words if not w.matched]
         level = ctx.log.warning if timings.match_ratio < 0.85 else ctx.log.info

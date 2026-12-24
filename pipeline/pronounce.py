@@ -161,3 +161,21 @@ def check(words: list, ctc: list, say) -> list[dict]:
         if s < LOW or (not getattr(w, "matched", True) and s < UNSURE):
             out.append({"i": i, "word": w.word, "start": round(w.start, 2), "heard": heard, "score": round(s, 2)})
     return out
+
+
+def watch(words: list[str], say_as: dict | None, watch_words) -> list[str]:
+    """Heteronyms to confirm by ear (OWNER 2026-12-24: "add a check in the pipeline for such errors"). A word like
+    "live" is spelled the same whether it is said /laɪv/ (live video) or /lɪv/ (the verb), so check() above — which
+    compares the LETTERS heard — can never tell them apart. So any voice.watch_words word present in the script is
+    returned to be listened to, UNLESS it is already pinned in voice.say_as (then the voice is forced and we trust it).
+    Whole word, case-insensitive; returns each once, in the first spelling the script used."""
+    want = {w.lower() for w in (watch_words or [])}
+    if not want:
+        return []
+    pinned = {k.lower() for k in (say_as or {})}
+    out: dict[str, str] = {}
+    for w in words:
+        key = re.sub(r"[^a-z]", "", str(w).lower())
+        if key in want and key not in pinned and key not in out:
+            out[key] = w
+    return list(out.values())

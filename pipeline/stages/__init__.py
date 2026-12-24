@@ -30,7 +30,8 @@ STAGES: list[Stage] = [
         extra_inputs=("owner_notes.txt", "project.json"),
     ),  # fmt: skip
     Stage("06", "voice", "scripts.json", "assets.json", Assets, config_keys=("voice", "assets", "select.max_seconds", "transcribe.model"), files=("voice.sample",), fn=voice.run, per_short=True,
-          version="4"),  # 2: a piece with a laugh / stray sound is spoken again; 3: up to 3 retries, then silenced;
+          version="5"),  # 2: a piece with a laugh / stray sound is spoken again; 3: up to 3 retries, then silenced;
+                         # 5: heteronym watch_words flagged "please listen" (pronounce.watch);
                           # 4: a word said wrong is spoken again too (pipeline/pronounce.py), said_wrong in assets
     Stage("07", "compose", "assets.json", "compose.json", Compose, config_keys=("video", "studio", "theme", "house", "llm.claude.model"),
           extra_inputs=("scripts.json", "selection.json", "audio/*.words.json", "design_choice.json", "project.json"),  # project.json: its pictures choice

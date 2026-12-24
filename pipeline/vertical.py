@@ -43,7 +43,8 @@ _QUEUE: list[tuple[Path, Path, str]] = []
 _QLOCK = threading.Lock()
 BUSY = None  # set by gallery.start: () -> bool, True while a Shorts Studio job runs (the worker waits)
 STALE_S = 900  # the 9:16 project must be built within 15 min of the 4:5 one (else it is from an older version)
-COPY_TAG = "white"  # in the copy's file name: older copies (own colours, edge to edge, no zoom) are never served again
+COPY_TAG = "phone"  # OWNER 2026-12-24 (cut on phones even at 9:16): a smaller safe box. Before: "white" (0.86).
+# The tag is in the file name, so older copies (own colours, edge to edge, no zoom, the 0.86 box) are never served again
 # OWNER 2026-12-22: the neutral white of "Blog posts for 1.50 each" (pj102643b46) for every Instagram copy
 INSTAGRAM_PALETTE = {"bg": "#EEF0EC", "ink": "#1C2321", "muted": "#A9B1AA", "card": "#FAFBF8"}
 ACCENT_CONTRAST = 3.2  # the accent on the white: highlighted caption words + numbers are large text (WCAG AA large is 3:1)
@@ -97,9 +98,11 @@ def white_project(run_dir: Path, sid: str, tmp: Path, log=None) -> Path | None:
 
 
 # ---------------------------------------------------------------- safe margins (OWNER 2026-12-21)
-SAFE_SCALE = 0.86  # each page's share of the frame on Instagram: room for the camera push + zoom transitions
-SAFE_ORIGIN = "46% 50%"  # a little left of centre: Instagram's like / comment / share buttons sit on the right
-CAPTION_ORIGIN = "46% 68%"  # the captions shrink around their own line (y ~1300), so they stay at the same height
+SAFE_SCALE = 0.76  # each page's share of the frame. OWNER 2026-12-24 ("on mobile it still cuts ... zoom out a little so that it
+# fits on all type of phones"): a 20:9 phone filling its screen cuts ~10% off each side of a 9:16 video, and the camera push
+# + zooms reach further out, so the pages keep ~15% clear at each side (was 0.86: ~10%)
+SAFE_ORIGIN = "49% 50%"  # almost centred: phones cut both sides alike; a hair left for Instagram's buttons on the right
+CAPTION_ORIGIN = "49% 68%"  # the captions shrink around their own line (y ~1300), so they stay at the same height
 _HOST = re.compile(r'(<div id="(s\d+|captions)" data-composition-id="\2" [^>]*?style=")([^"]*)(")')
 _FULL_PICTURE = re.compile(r"tl\.fromTo\('#[\w-]+-im',\{scale:")  # a full-screen painting page (Ken Burns): stays full size
 

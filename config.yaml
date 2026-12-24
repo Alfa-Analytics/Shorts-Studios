@@ -69,6 +69,10 @@ voice:
     n8n: N eight N
     Fivetran: Five-tran
     Cal.com: Cal dot com        # 2026-12-09: "Cal.com books the broker" came out garbled (tested: "Cal dot com" clear in 3/3 takes)
+                                # OWNER 2026-12-24: "live" is NOT pinned here — the plain word reads as natural /laɪv/ (tested 1/5
+                                # clips); a respelling ("lyve") made it a clipped "LYV". It stays in watch_words below as "please listen".
+  watch_words:                  # OWNER 2026-12-24: heteronyms (two pronunciations, different meaning) flagged "please listen"
+    [live, read, lead, tear, bass, wound, bow]   # unless pinned in say_as above. The letter check is blind to these.
 video:
   width: 1080
   height: 1920

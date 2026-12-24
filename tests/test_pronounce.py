@@ -54,3 +54,25 @@ def test_an_unheard_word_is_held_to_a_higher_bar():
     assert P.check(w, heard, lambda t: t)[0]["score"] == 0.75  # the transcriber did not hear it either: flagged
     w[0].matched = True
     assert P.check(w, heard, lambda t: t) == []  # the transcriber heard it: a last letter melting away is fine
+
+
+# OWNER 2026-12-24: the heteronym watch list (words the letter-based check can't catch, e.g. "live" the adjective vs verb).
+def test_watch_flags_heteronyms_not_pinned_in_say_as():
+    words = "WebRTC sends live video; first read the files, which can lead to errors".split()
+    watch = ["live", "read", "lead", "tear"]
+    # nothing pinned -> every watch word present is flagged, once, in script order and spelling
+    assert P.watch(words, {}, watch) == ["live", "read", "lead"]
+    # "live" pinned in say_as (voice forced) -> only the others are flagged
+    assert P.watch(words, {"live": "lyve"}, watch) == ["read", "lead"]
+
+
+def test_watch_is_case_insensitive_and_whole_word():
+    words = ["Live", "lives", "delivery", "alive", "Read"]  # only whole-word "Live" and "Read" count
+    assert P.watch(words, {}, ["live", "read"]) == ["Live", "Read"]
+    assert P.watch(words, {"LIVE": "lyve"}, ["live", "read"]) == ["Read"]  # say_as match ignores case
+
+
+def test_watch_empty_list_or_no_hits():
+    assert P.watch(["hello", "world"], {}, []) == []
+    assert P.watch(["hello", "world"], {}, ["live"]) == []
+    assert P.watch([], {}, ["live"]) == []

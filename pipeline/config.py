@@ -172,6 +172,11 @@ class VoiceCfg(_Section):
     # dollars"): how the VOICE says a word (whole word, any case). Only the spoken audio changes: captions and the screen
     # keep the script's own spelling. Money like $50K / $4.2M is always said "50 thousand dollars" (pipeline/tts.py).
     say_as: dict[str, str] = {"n8n": "N eight N", "Fivetran": "Five-tran"}
+    # OWNER 2026-12-24 ("add a check in the pipeline for such errors"): heteronyms — words spelled the same but said two
+    # ways with different meaning ("live" video /laɪv/ vs the verb /lɪv/). The letter-based voice check (pipeline/
+    # pronounce.py check()) can't catch these, so any of these words in a script is flagged "please listen" unless it is
+    # pinned in say_as above (then the voice is forced). Whole word, any case. Trim or extend this list freely.
+    watch_words: list[str] = ["live", "read", "lead", "tear", "bass", "wound", "bow"]
 
 
 class VideoCfg(_Section):
