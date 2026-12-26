@@ -575,17 +575,14 @@ def send(cfg, video: str, sid: str, items: list[dict], *, pz: Postiz | None = No
         raise CalendarError(f"no Postiz channel for {', '.join(missing)} yet (calendar setup not finished)")
     texts_f = d / "social" / f"{sid}.texts.json"
     texts = json.loads(texts_f.read_text(encoding="utf-8"))["texts"] if texts_f.exists() else {}
-    mp4 = mp4_for(d, sid)
+    from pipeline import vertical
+
+    # OWNER 2026-12-16: Instagram gets 9:16; OWNER 2026-12-27 ("... for mobile phones so that it fits"): every platform
+    # gets the phone-fit 9:16 copy (pipeline/vertical.py), else the video itself
+    mp4 = vertical.for_instagram(mp4_for(d, sid), d, sid)
     media = pz.upload(mp4)
     image = [{"id": media["id"], "path": media["path"]}]
     ig_image = image
-    if any(it["platform"] == "instagram" for it in todo):  # OWNER 2026-12-16: Instagram gets 9:16 (pipeline/vertical.py)
-        from pipeline import vertical
-
-        igf = vertical.for_instagram(mp4, d, sid)
-        if igf != mp4:
-            m = pz.upload(igf)
-            ig_image = [{"id": m["id"], "path": m["path"]}]
     group = uuid.uuid4().hex[:12]
     for it in todo:
         plat, text = it["platform"], str(it.get("text") or "").strip()

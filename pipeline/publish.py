@@ -216,6 +216,15 @@ def _with_youtube(got: dict) -> list[dict]:
     return caps
 
 
+def _phone_file(iid: str, root: Path, desktop: Path | None) -> Path:
+    """OWNER 2026-12-27 ("rerender all of the videos ... for mobile phones so that it fits"; chose "phone-fit version
+    everywhere"): every Post button uploads the phone-fit 9:16 copy (made now when missing, ~1 min), else the video itself
+    (no design to make one from: a self video, an older short)."""
+    from pipeline import vertical
+
+    return vertical.for_instagram(approvals.video_path(iid, root, desktop), root=root)
+
+
 def post_youtube(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, captions=None, upload=youtube.upload) -> dict:
     """Upload one approved video to YouTube (the owner clicked "Post on YouTube" and confirmed). Marks it posted with
     its link. Returns {url, privacy, note}."""
@@ -237,11 +246,7 @@ def post_youtube(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = Non
         raise PublishError("another YouTube upload is running; wait for it to finish")
     try:
         tags = [t.lstrip("#") for t in re.findall(r"#\w+", text)][:15]
-        f = approvals.video_path(iid, root, desktop)
-        if view["kind"] in INSTAGRAM_KINDS:  # OWNER 2026-12-23: YouTube Shorts get the same 9:16 copy as Instagram
-            from pipeline import vertical
-
-            f = vertical.for_instagram(f, root=root)
+        f = _phone_file(iid, root, desktop)  # OWNER 2026-12-23 / 12-27: the phone-fit 9:16 copy, every kind
         out = upload(f, title, text, tags=tags, privacy=YT_PRIVACY, category=YT_CATEGORY, root=root)
         approvals.set_posted(cfg, iid, "youtube", True, root=root, desktop=desktop, url=out["url"], how="api")
     finally:
@@ -313,7 +318,7 @@ def post_facebook(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = No
     try:
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / "job.json"
-            job.write_text(json.dumps({"video": str(approvals.video_path(iid, root, desktop)), "text": text,
+            job.write_text(json.dumps({"video": str(_phone_file(iid, root, desktop)), "text": text,
                                        "profile": str(profile or FB_PROFILE)}), encoding="utf-8")
             lines = run(job)
         done = next((x for x in lines if x.get("ok") is True), None)
@@ -370,7 +375,7 @@ def post_reddit(cfg, iid: str, subreddit: str, *, root: Path = ROOT, desktop: Pa
     try:
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp) / "job.json"
-            job.write_text(json.dumps({"video": str(approvals.video_path(iid, root, desktop)), "title": title, "subreddit": sub,
+            job.write_text(json.dumps({"video": str(_phone_file(iid, root, desktop)), "title": title, "subreddit": sub,
                                        "profile": str(profile or FB_PROFILE), "dry": dry}), encoding="utf-8")
             lines = (run or (lambda j: _run_fb(j, REDDIT_SCRIPT)))(job)
         done = next((x for x in lines if x.get("ok") is True), None)
@@ -428,7 +433,7 @@ def post_x(cfg, iid: str, *, root: Path = ROOT, desktop: Path | None = None, cap
     st = facebook_status(profile, X_SCRIPT)
     if not st["ready"]:
         raise PublishError(st["why"])
-    video = approvals.video_path(iid, root, desktop)
+    video = _phone_file(iid, root, desktop)
     if seconds(video) > X_MAX_S:
         raise PublishError(f"X takes videos up to {X_MAX_S // 60}:{X_MAX_S % 60:02d}; this one is longer: post it by hand with a shorter cut")
     captions = captions or (lambda i: approvals.captions(cfg, i, root=root, desktop=desktop))

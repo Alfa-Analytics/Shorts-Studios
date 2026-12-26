@@ -187,13 +187,49 @@ def ready(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path | None:
     return f if as_is(f, cache, root) else None
 
 
+_LINKS: dict = {"at": 0.0, "map": {}}
+
+
+def _title_links(root: Path) -> dict[str, str]:
+    """Desktop file -> '<run>|<short>' for files named without ids (older podcast shorts), linked by title the way the
+    review board links them, and ONLY when no other Desktop file links to the same short (two versions of one short,
+    e.g. 'explainer cards' + 'full-screen pictures', can't both be rebuilt from the one design the run holds)."""
+    import time
+
+    if time.time() - _LINKS["at"] < 60:
+        return _LINKS["map"]
+    from pipeline import approvals
+
+    by: dict[str, list[str]] = {}
+    for r in approvals.scan(root).values():
+        if r.get("link"):
+            by.setdefault(r["link"], []).append(str(Path(r["file"])).lower())
+    _LINKS.update(at=time.time(), map={files[0]: link for link, files in by.items() if len(files) == 1})
+    return _LINKS["map"]
+
+
 def source_of(f: Path, root: Path = ROOT) -> tuple[Path, str] | None:
-    """(run dir, short id) of a Desktop video, from the '(<run id>)' and 's01' in its name."""
+    """(run dir, short id) of a Desktop video, from the '(<run id>)' and 's01' in its name, else (a file on the Desktop
+    named without ids) from its title (`_title_links`)."""
     from pipeline import gallery
 
     p = gallery.parse_name(f.name)
     d = gallery._run_dir(p["vid"], root)
-    return (d, p["sid"]) if d and p["sid"] else None
+    if d and p["sid"]:
+        return d, p["sid"]
+    if p["vid"] is None:
+        try:
+            from pipeline import approvals
+
+            if Path(f).resolve().is_relative_to(approvals.DESKTOP.resolve()):
+                link = _title_links(root).get(str(Path(f)).lower())
+                if link:
+                    vid, sid = link.split("|")
+                    d = gallery._run_dir(vid, root)
+                    return (d, sid) if d else None
+        except (OSError, ValueError):
+            return None
+    return None
 
 
 def project(run_dir: Path, sid: str) -> Path | None:
@@ -318,6 +354,17 @@ def later(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
     if first:
         threading.Thread(target=_drain, args=(cache,), name="instagram-9x16", daemon=True).start()
     return True
+
+
+def phone(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path:
+    """OWNER 2026-12-27 ("rerender all of the videos in such a way that we make it for mobile phones so that it fits"; chose
+    the phone-fit version everywhere): the file every download gives: the phone-fit 9:16 copy once made (queued when it
+    isn't), else the video itself (no design to make one from, or still being made)."""
+    out = copy_file(f, cache)
+    if out.exists():
+        return out
+    later(f, cache, root)
+    return f
 
 
 def state(f: Path, cache: Path | None = None, root: Path = ROOT) -> str:

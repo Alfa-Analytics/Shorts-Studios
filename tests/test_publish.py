@@ -24,6 +24,14 @@ def captions(iid):
     return {"platforms": [{"platform": p, "label": social.PLATFORMS[p]["label"], **c} for p, c in CAPS.items()]}
 
 
+@pytest.fixture(autouse=True)
+def _no_real_copies(monkeypatch):
+    """today() asks for each video's phone-fit copy: never let the background worker render a real one here."""
+    from pipeline import vertical
+
+    monkeypatch.setattr(vertical, "later", lambda *a, **k: True)
+
+
 @pytest.fixture
 def world(tmp_path, cfg):
     d = tmp_path / "runs_app" / "pjcd6cf51f0"

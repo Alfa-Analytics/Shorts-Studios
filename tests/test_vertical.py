@@ -218,3 +218,29 @@ def test_white_project_failing_keeps_the_own_colours(tmp_path):
     run = tmp_path / "runs_app" / "pjabc123def"
     (run / "house" / "s01" / "project").mkdir(parents=True)  # no plan.json: the re-colour can't be built
     assert vertical.white_project(run, "s01", tmp_path / "tmp_run") is None
+
+
+def test_phone_gives_the_copy_once_made_else_the_file(tmp_path, monkeypatch):
+    from pipeline import vertical
+
+    f = tmp_path / "Some video - s01 (abc123def45).mp4"
+    f.write_bytes(b"video")
+    queued = []
+    monkeypatch.setattr(vertical, "later", lambda f, cache=None, root=None: queued.append(f) or True)
+    assert vertical.phone(f, tmp_path) == f and queued == [f]  # not made yet: the file itself, the copy queued
+    c = vertical.copy_file(f, tmp_path)
+    c.parent.mkdir(parents=True, exist_ok=True)
+    c.write_bytes(b"copy")
+    assert vertical.phone(f, tmp_path) == c
+
+
+def test_title_links_only_when_one_file_links_to_the_short(tmp_path, monkeypatch):
+    from pipeline import approvals, vertical
+
+    a, b, c = (str(tmp_path / n) for n in ("Car.mp4", "Portfolio - cards.mp4", "Portfolio - full.mp4"))
+    monkeypatch.setattr(approvals, "scan", lambda root=None: {"1": {"file": a, "link": "vidA|s01"},
+                                                              "2": {"file": b, "link": "vidB|s01"},
+                                                              "3": {"file": c, "link": "vidB|s01"}})
+    monkeypatch.setattr(vertical, "_LINKS", {"at": 0.0, "map": {}})
+    m = vertical._title_links(tmp_path)
+    assert m == {a.lower(): "vidA|s01"}  # two versions of one short: neither is rebuilt from the run's one design

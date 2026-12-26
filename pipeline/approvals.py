@@ -288,17 +288,13 @@ def add_to_calendar(cfg, iid: str, *, pz: social.Postiz | None = None, root: Pat
                 if plat not in chans:
                     done[plat] = {"when": None, "note": f"no {social.PLATFORMS[plat]['label']} lane in Postiz yet"}
                     continue
-                if media is None:  # the approved file itself, uploaded once
-                    up = pz.upload(Path(live["file"]))
+                if media is None:  # uploaded once: OWNER 2026-12-27, every platform gets the phone-fit 9:16 copy
+                    from pipeline import vertical  # (OWNER 2026-12-16: Instagram first), else the approved file itself
+
+                    vf = vertical.for_instagram(Path(live["file"]), root=root)
+                    up = pz.upload(vf)
                     media = [{"id": up["id"], "path": up["path"], "kind": "video", "name": live["name"]}]
                 use = media
-                if plat == "instagram":  # OWNER 2026-12-16: Instagram gets 9:16 (a 4:5 project short's 9:16 copy)
-                    from pipeline import vertical
-
-                    igf = vertical.for_instagram(Path(live["file"]), root=root)
-                    if igf != Path(live["file"]):
-                        up = pz.upload(igf)
-                        use = [{"id": up["id"], "path": up["path"], "kind": "video", "name": igf.name}]
                 when = social.next_slot(cfg, plat, [x["when"] for x in busy[plat]], now)
                 text = texts.get("reddit_title", "") if plat == "reddit" else texts.get(plat, "")
                 title = texts.get("reddit_title") if plat == "reddit" else texts.get("youtube_title") or live["title"] if plat == "youtube" else None

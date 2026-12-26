@@ -1683,6 +1683,10 @@ def make_handler(studio: Studio):
                         self._json(409, {"error": "the 9:16 copy is still being made, try again in a minute"})
                         return
                     f = ig
+                elif "orig" not in q:  # OWNER 2026-12-27: every download is the phone-fit 9:16 copy once made (?orig=1: the file)
+                    from pipeline import vertical
+
+                    f = vertical.phone(f)
                 self._mp4(f)
             else:  # /api/review/items
                 views = approvals.items(load_config(app_config()), ROOT)

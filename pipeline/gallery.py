@@ -498,6 +498,10 @@ def make_handler(desktop: Path | None = None, root: Path = ROOT, cache: Path = C
                         else:
                             self._file(ig, "video/mp4", (f.stem + " (9x16).mp4" if ig != f else f.name) if dl else None)
                         return
+                    if dl and "orig" not in q:  # OWNER 2026-12-27: Download gives the phone-fit 9:16 copy once made
+                        got = vertical.phone(f, cache, root)  # (?orig=1: the original file)
+                        self._file(got, "video/mp4", f.stem + " (9x16).mp4" if got != f else f.name)
+                        return
                     light = None if dl or "w" not in q else preview(f, cache)  # ?w=1: the light copy for watching
                     self._file(light or f, "video/mp4", f.name if dl else None)
             elif parts and parts[0] == "api" and parts[1:2] == ["edit"]:  # the supervisor's video editor (pipeline/video_edit.py)
@@ -796,8 +800,8 @@ def warm(desktop: Path | None = None, cache: Path = CACHE) -> None:
                 _probe(f, cache)
                 thumbnail(f, cache)
                 preview_later(f, cache)
-                if sec in ("educational", "linkedin"):  # the Instagram tab's kinds; others are made when a draft needs one
-                    vertical.later(f, cache)  # Instagram's 9:16 copy, pages in a safe box (OWNER 2026-12-21)
+                if sec in ("educational", "linkedin", "finalized"):  # OWNER 2026-12-27: podcast shorts get one too
+                    vertical.later(f, cache)  # the phone-fit 9:16 copy, pages in a safe box (OWNER 2026-12-21)
             except OSError:
                 continue
 
