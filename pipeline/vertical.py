@@ -43,7 +43,8 @@ _QUEUE: list[tuple[Path, Path, str]] = []
 _QLOCK = threading.Lock()
 BUSY = None  # set by gallery.start: () -> bool, True while a Shorts Studio job runs (the worker waits)
 STALE_S = 900  # the 9:16 project must be built within 15 min of the 4:5 one (else it is from an older version)
-COPY_TAG = "phone"  # OWNER 2026-12-24 (cut on phones even at 9:16): a smaller safe box. Before: "white" (0.86).
+COPY_TAG = "phone2"  # OWNER 2026-12-27 (smaller iPhones: boxes under Instagram's buttons): 0.74, left of centre.
+# Before: "phone" (0.76, centred, OWNER 2026-12-24), "white" (0.86).
 # The tag is in the file name, so older copies (own colours, edge to edge, no zoom, the 0.86 box) are never served again
 # OWNER 2026-12-22: the neutral white of "Blog posts for 1.50 each" (pj102643b46) for every Instagram copy
 INSTAGRAM_PALETTE = {"bg": "#EEF0EC", "ink": "#1C2321", "muted": "#A9B1AA", "card": "#FAFBF8"}
@@ -98,11 +99,13 @@ def white_project(run_dir: Path, sid: str, tmp: Path, log=None) -> Path | None:
 
 
 # ---------------------------------------------------------------- safe margins (OWNER 2026-12-21)
-SAFE_SCALE = 0.76  # each page's share of the frame. OWNER 2026-12-24 ("on mobile it still cuts ... zoom out a little so that it
+SAFE_SCALE = 0.74  # OWNER 2026-12-27 ("the boxes and text they dont allign on iphones of smaller sizes"): 0.74, see SAFE_ORIGIN.
+# Was 0.76: each page's share of the frame. OWNER 2026-12-24 ("on mobile it still cuts ... zoom out a little so that it
 # fits on all type of phones"): a 20:9 phone filling its screen cuts ~10% off each side of a 9:16 video, and the camera push
 # + zooms reach further out, so the pages keep ~15% clear at each side (was 0.86: ~10%)
-SAFE_ORIGIN = "49% 50%"  # almost centred: phones cut both sides alike; a hair left for Instagram's buttons on the right
-CAPTION_ORIGIN = "49% 68%"  # the captions shrink around their own line (y ~1300), so they stay at the same height
+SAFE_ORIGIN = "36% 50%"  # left of centre: a 19.5-20:9 phone cuts ~9% off EACH side, and Instagram / YouTube Shorts lay
+# their like / comment / share column over the right ~12% of the lower half, so the pages sit from ~13.5% to ~79% of the width
+CAPTION_ORIGIN = "36% 68%"  # the captions shrink around their own line (y ~1300), so they stay at the same height
 _HOST = re.compile(r'(<div id="(s\d+|captions)" data-composition-id="\2" [^>]*?style=")([^"]*)(")')
 _FULL_PICTURE = re.compile(r"tl\.fromTo\('#[\w-]+-im',\{scale:")  # a full-screen painting page (Ken Burns): stays full size
 

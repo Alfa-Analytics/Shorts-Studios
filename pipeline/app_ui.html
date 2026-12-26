@@ -191,6 +191,7 @@
   .td-tabs button.on { background: #e1306c; border-color: #e1306c; color: #fff; }
   a.td-dl { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; text-decoration: none; }
   a.td-dl:hover { border-color: #e1306c; }
+  .dling { background: rgba(225,48,108,.25) !important; border-color: #e1306c !important; }
   .td-st span.no { border-color: #e1306c; color: #e1306c; font-weight: 600; }  /* Instagram not posted */  /* one card per video; its platforms inside */
   .td-pl { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   @media (max-width: 760px) { .td-pl { grid-template-columns: 1fr; } }
@@ -1996,6 +1997,20 @@ function tdCard(r, grp) {
 // OWNER 2026-12-23 ("an option to download the videos in different aspect ratios"): a "Download in another size" menu
 // on every card: the video's own size downloads as it is; another one is made the first time (about a minute)
 const TD_SIZES = [["9x16", "9:16 (Reels, Shorts)"], ["4x5", "4:5 (LinkedIn, feed)"], ["1x1", "1:1 (square)"], ["16x9", "16:9 (YouTube, web)"]];
+// OWNER 2026-12-27 ("when i clicked on yt download i want a progress button"; then "it doesnt shows me in the downloads of
+// chrome"): the download stays Chrome's OWN download (so it shows in Chrome's downloads list with Chrome's progress bar;
+// a fetch-then-save copy never reached that list and is blocked inside Alfa Studio's frame), and the button says so.
+function dlStarted(el) {
+  if (!el || el.dataset.dling) return;
+  const keep = el.innerHTML;
+  el.dataset.dling = "1"; el.classList.add("dling");
+  el.textContent = "Downloading… see Chrome's downloads ⤓";
+  setTimeout(() => { el.innerHTML = keep; delete el.dataset.dling; el.classList.remove("dling"); }, 8000);
+}
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest && ev.target.closest('a[download][href*="/api/review/video"]');
+  if (a) dlStarted(a);  // the browser carries on with the download itself
+});
 function tdSizeSel(id, name) {
   return `<select class="td-size" data-sizeid="${esc(id)}" data-name="${esc(name || id + ".mp4")}" title="The same video laid out for another frame"><option value="">Download in another size…</option>`
     + TD_SIZES.map(([r, l]) => `<option value="${r}">${l}</option>`).join("") + `</select>`;
@@ -2008,9 +2023,11 @@ function tdSizeWire(root) {
       if (c !== 200) { alert(st.error || "Could not check that video."); return; }
       const lab = TD_SIZES.find((x) => x[0] === r)[1].split(" ")[0];
       if (st[r] === "same" || st[r] === "ready") {
-        const a = document.createElement("a");
-        a.href = `/api/review/video?id=${encodeURIComponent(id)}&ar=${r}`; a.download = sel.dataset.name.replace(/\.mp4$/i, ` (${lab.replace(":", "x")}).mp4`);
+        const a = document.createElement("a"), sp = document.createElement("span");
+        a.href = `${location.pathname.startsWith("/studio") ? "/studio" : ""}/api/review/video?id=${encodeURIComponent(id)}&ar=${r}`;
+        a.download = sel.dataset.name.replace(/\.mp4$/i, ` (${lab.replace(":", "x")}).mp4`);
         document.body.appendChild(a); a.click(); a.remove();
+        sp.className = "td-dl"; sp.style.marginLeft = "6px"; sel.after(sp); dlStarted(sp); setTimeout(() => sp.remove(), 8200);
       } else {
         fetch(`/api/review/video?id=${encodeURIComponent(id)}&ar=${r}`).catch(() => {});  // asks for it: made in the background
         alert(`The ${lab} version is being made (about a minute; longer if others are waiting). Choose ${lab} again in a minute to download it.`);
