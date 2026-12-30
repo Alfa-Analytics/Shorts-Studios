@@ -60,6 +60,7 @@ def test_a_recording_goes_in_line_and_is_made_by_the_worker_one_at_a_time(tmp_pa
     _upload(tmp_path, v1)
     newsvideos.queue(k1, root=tmp_path)
     v2 = newsvideos.attach(k2, root=tmp_path)
+    assert selfvid.meta(selfvid.run_dir(v2, tmp_path))["template"] == "out"  # OWNER 2026-12-30: head out of the box
     _upload(tmp_path, v2)
     newsvideos.queue(k2, root=tmp_path)
 

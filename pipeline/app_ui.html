@@ -428,6 +428,11 @@
   .brief .scr-h { display: flex; justify-content: space-between; } .brief .scr-st { color: var(--dim); font-size: 12px; }
   .brief .alts { font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .brief .alts .alt { text-align: left; white-space: normal; max-width: 100%; }
+  .brief .hk-list { display: grid; gap: 6px; margin: 2px 0 10px; }
+  .brief .hk-list .hk { text-align: left; white-space: normal; padding: 8px 10px; border: 1px solid var(--line, #3a3a44); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .brief .hk-list .hk.on { border-color: var(--accent, #7c5cff); box-shadow: inset 3px 0 0 var(--accent, #7c5cff); }
+  .brief .hk-list .hk b { font-weight: 600; }
+  .brief .hk-list .hk span { display: block; margin-top: 3px; font-size: 12px; color: var(--dim); }
   .brief .scr-lint { font-size: 12px; } .brief .scr-lint .ok { color: #7fe0a6; } .brief .scr-lint .bad { color: #ff8a80; } .brief .scr-lint .wn { color: #ffcf6b; }
   .brief .scr-foot { font-size: 12px; color: var(--dim); display: flex; gap: 8px; align-items: center; }
   .brief details.notes { margin-top: 14px; } .brief details.notes > summary { cursor: pointer; color: var(--dim); font-size: 13px; margin-bottom: 6px; }
@@ -574,6 +579,7 @@
     <label class="pj-l">Title (optional) <input id="sv-name" class="ed-in" maxlength="80" placeholder="e.g. How an LLM answers your question"></label>
     <div class="row pj-row"><span>Template</span>
       <label><input type="radio" name="sv-tpl" value="box" checked> Speaker box: you cut out in the violet box at the bottom, visuals above</label>
+      <label id="sv-tpl-out" hidden><input type="radio" name="sv-tpl" value="out"> Head out of the box: like the speaker box, but your head rises above it (leave some space above your head when you record)</label>
       <label><input type="radio" name="sv-tpl" value="split"> Split screen: visuals on a grid on top, your own video (background kept) below, captions on the line</label></div>
     <div class="row pj-row"><span>Pictures</span>
       <label><input type="radio" name="sv-pics" value="qwen" checked> Qwen-Image doodles (GPU 1, ~1 min per 3 pictures)</label>
@@ -1171,7 +1177,9 @@ async function showBrief(vid) {
       <button class="fmt" data-f="explainer" title="Cards, headlines and drawings on a plain background">Explainer cards</button>
       ${ls ? `<span class="dim">· hand-drawn doodles: Qwen-Image draws the big pictures, the icons and diagrams draw themselves · 9:16 (Reels, Shorts, TikTok)</span>`
         : pj ? `<span class="dim">· made as 9:16 (phones, LinkedIn video tab) and 4:5 (the LinkedIn feed)</span>`
-        : `<button class="fmt" data-f="fullscreen" title="Every scene one full-screen painted picture with a slow camera move, a bold headline and captions on top">Full-screen pictures</button>`}</div>
+        : `<button class="fmt" data-f="fullscreen" title="Every scene one full-screen painted picture with a slow camera move, a bold headline and captions on top">Full-screen pictures</button>`}
+      ${(b.formats || []).map((f) => `<button class="fmt" data-f="${esc(f.id)}" title="${esc(f.about)}">${esc(f.name)}</button>`).join("")}</div>
+    <div class="ed-hint" id="fmt-about" style="margin:0 0 8px" hidden></div>
     <div class="looks" id="looks"><div class="lk on" data-k=""><div class="new">✨</div><b>New design</b><span>Claude designs a fresh look for each short</span></div></div>
     <input class="ed-in" id="look-hint" type="text" maxlength="400" placeholder="Optional: describe the look you want, e.g. dark and calm, hand-drawn, warm colours" style="margin-top:8px" value="${esc(kept ? kept.hint : "")}">
     <div id="script-sec"></div>
@@ -1193,13 +1201,15 @@ async function showBrief(vid) {
   // step 1 writes the scripts of the ticked shorts (~40 s); step 2 makes the videos from the checked scripts
   const busy = () => $("stop").style.display === "";
   let step = "script";
+  let fmtPick = (plan.find((p) => p.format) || {}).format || "explainer";
+  const stageFmt = () => (b.formats || []).find((f) => f.id === fmtPick);  // 2D cut-outs / 3D objects
   const sync = () => {
     const t = ticked(), redo = plan.filter((p) => p.made && t.includes(p.short_id)).length;
     document.querySelectorAll("#brief .pl").forEach((el) => el.classList.toggle("off", !el.querySelector(".pick-cb").checked));
     document.querySelectorAll("#script-sec .scr").forEach((el) => el.style.display = t.includes(el.dataset.s) ? "" : "none");
     const need = t.filter((x) => !scripts[x]);
     step = need.length ? "script" : "video";
-    const secs = step === "script" ? b.estimate.script_s : b.estimate.fixed_s - b.estimate.script_s + b.estimate.per_short_s * t.length;
+    const secs = step === "script" ? b.estimate.script_s : b.estimate.fixed_s - b.estimate.script_s + (stageFmt() || b.estimate).per_short_s * t.length;
     const at = new Date(Date.now() + secs * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const n = step === "script" ? need.length : t.length;
     $("make-short").textContent = !t.length ? "Tick a short to make" : step === "script" ? `Write the script${n > 1 ? "s" : ""}${n < t.length ? ` (${n} new)` : ""}`
@@ -1220,7 +1230,9 @@ async function showBrief(vid) {
         <div class="scr-h"><b>${plan.indexOf(p) + 1} · ${esc(p.idea)}</b><span class="scr-st"></span></div>
         <label>Title <input class="ed-in f-title" value="${esc(x.title)}"></label>
         <label>Opening (first 3 seconds) <textarea class="ed-in f-hook" rows="2">${esc(x.hook)}</textarea></label>
-        ${x.hook_options.length ? `<div class="alts">Other openings: ${x.hook_options.map((h) => `<button class="tiny alt">${esc(h)}</button>`).join("")}</div>` : ""}
+        ${(x.hooks || []).length > 1 ? `<div class="ed-hint">Pick the opening you like best. The score is only a hint (it counts words); trust your own ear.</div>
+          <div class="hk-list" role="group" aria-label="Openings to choose from">${x.hooks.map((h) => `<button type="button" class="hk" data-h="${esc(h.text)}"><b>${esc(h.text)}</b><span>${h.formula ? esc(h.formula) + " · " : ""}score ${h.score} · could be stronger: ${esc(h.tip)}</span></button>`).join("")}</div>`
+          : x.hook_options.length ? `<div class="alts">Other openings: ${x.hook_options.map((h) => `<button class="tiny alt">${esc(h)}</button>`).join("")}</div>` : ""}
         <div class="f-body">${x.body.map((t) => `<label class="part">Part <textarea class="ed-in" rows="2">${esc(t)}</textarea><button class="tiny rm" title="Remove this part">✕</button></label>`).join("")}</div>
         <button class="tiny add-part">+ Add a part</button>
         <label>Ending <textarea class="ed-in f-payoff" rows="2">${esc(x.payoff)}</textarea></label>
@@ -1253,6 +1265,9 @@ async function showBrief(vid) {
     card.querySelectorAll("input, textarea").forEach((el) => el.oninput = later);
     card.querySelectorAll(".alt").forEach((a) => a.onclick = () => { const hk = card.querySelector(".f-hook"), old = hk.value;
       hk.value = a.textContent; a.textContent = old; later(); });
+    const markHook = () => { const now = card.querySelector(".f-hook").value.trim(); card.querySelectorAll(".hk").forEach((h) => { const on = h.dataset.h.trim() === now; h.classList.toggle("on", on); h.setAttribute("aria-pressed", on); }); };
+    card.querySelectorAll(".hk").forEach((h) => h.onclick = (e) => { e.preventDefault(); card.querySelector(".f-hook").value = h.dataset.h; markHook(); later(); });
+    card.querySelector(".f-hook").addEventListener("input", markHook); markHook();
     card.querySelector(".add-part").onclick = () => {
       if (card.querySelectorAll(".f-body .part").length >= 6) { card.querySelector(".scr-st").textContent = "at most 6 parts"; return; }
       card.querySelector(".f-body").insertAdjacentHTML("beforeend", `<label class="part">Part <textarea class="ed-in" rows="2"></textarea><button class="tiny rm" title="Remove this part">✕</button></label>`);
@@ -1262,8 +1277,10 @@ async function showBrief(vid) {
   document.querySelectorAll("#brief .pick-cb").forEach((x) => x.onchange = sync);
   sync();
   let lookPick = (plan.find((p) => p.look) || {}).look || "";
-  let fmtPick = (plan.find((p) => p.format) || {}).format || "explainer";
-  const markFmt = () => document.querySelectorAll("#fmts .fmt").forEach((el) => el.classList.toggle("on", el.dataset.f === fmtPick));
+  const markFmt = () => { const f = stageFmt();  // Claude designs the 2D / 3D looks from the script: no look or hint to pick
+    $("looks").style.display = $("look-hint").style.display = f ? "none" : ""; $("fmt-about").hidden = !f;
+    $("fmt-about").textContent = f ? `${f.about}. Claude picks the colours and draws the objects from your script.` : ""; sync();
+    document.querySelectorAll("#fmts .fmt").forEach((el) => el.classList.toggle("on", el.dataset.f === fmtPick)); };
   document.querySelectorAll("#fmts .fmt").forEach((el) => el.onclick = () => { fmtPick = el.dataset.f; markFmt(); });
   markFmt();
   const markLook = () => document.querySelectorAll("#looks .lk").forEach((el) => el.classList.toggle("on", el.dataset.k === lookPick));
@@ -1416,10 +1433,11 @@ $("sv-file").onchange = (e) => svPick(e.target.files[0]);
 $("sv-drop").ondragover = (e) => { e.preventDefault(); };
 $("sv-drop").ondrop = (e) => { e.preventDefault(); svPick(e.dataTransfer.files[0]); };
 async function svLoadPast() {
+  fetch("/api/self/templates").then((x) => (x.ok ? x.json() : [])).then((t) => { $("sv-tpl-out").hidden = !t.includes("out"); }).catch(() => {});
   const r = await fetch("/api/self/list"); if (!r.ok) return;
   const list = await r.json();
   $("sv-past").innerHTML = '<option value="">Your self-explanatory videos…</option>' + list.map((v) =>
-    `<option value="${esc(v.id)}" ${v.made ? "" : "disabled"}>${esc(v.title)}${v.made ? "" : " (not made)"} · ${v.pictures === "claude" ? "Claude drawings" : "Qwen doodles"}${v.template === "split" ? " · split screen" : ""}</option>`).join("");
+    `<option value="${esc(v.id)}" ${v.made ? "" : "disabled"}>${esc(v.title)}${v.made ? "" : " (not made)"} · ${v.pictures === "claude" ? "Claude drawings" : "Qwen doodles"}${v.template === "split" ? " · split screen" : v.template === "out" ? " · head out of the box" : ""}</option>`).join("");
 }
 $("sv-past").onchange = () => { const v = $("sv-past").value; if (v) loadList().then(() => { const it = document.querySelector(`[data-name*="(${v})"]`); if (it) it.click(); }); };
 $("sv-go").onclick = async () => {
@@ -1482,7 +1500,7 @@ function nsShow() {
         <span class="dim">Keep saves it to Self-Explained Shorts (then review and the calendar)</span>` : `<span class="dim">Kept or discarded</span>`}</div>`;
     const upload = busy || s.status === "made" ? "" : `
       <label class="ns-drop" data-drop="${esc(s.key)}"><b>${s.status === "failed" ? "Upload the recording again" : "Upload my recording"}</b>
-        <span>Tap to pick a video from your phone or computer, or drop the file here · MP4, MOV, WEBM, up to ${location.pathname.startsWith("/studio") ? "200 MB" : "2 GB"}</span>
+        <span>Tap to pick a video from your phone or computer, or drop the file here · leave some space above your head · MP4, MOV, WEBM, up to ${location.pathname.startsWith("/studio") ? "200 MB" : "2 GB"}</span>
         <input type="file" hidden data-up="${esc(s.key)}" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.3gp">
         <div class="ns-bar" hidden data-bar="${esc(s.key)}"><i></i></div><span class="dim" data-prog="${esc(s.key)}"></span></label>`;
     return `<div class="card ns-card">
@@ -1517,7 +1535,7 @@ function nsShow() {
 async function nsUpload(key, file) {
   if (!file) return;
   const prog = document.querySelector(`[data-prog="${CSS.escape(key)}"]`);
-  const tpl = "box", pics = "qwen";  // OWNER 2026-12-18: no Look choice here: the speaker box + Qwen pictures
+  const tpl = "out", pics = "qwen";  // OWNER 2026-12-18: no Look choice here; OWNER 2026-12-30: head out of the box + Qwen pictures
   try {
     const [c1, d1] = await api("/api/news-scripts/attach", { key, template: tpl, pictures: pics });
     if (c1 !== 200) throw new Error(d1.error || "could not start");

@@ -173,14 +173,34 @@ def _has_project(f: Path, root: Path = ROOT) -> bool:
     return bool(src) and project(*src) is not None
 
 
+PHONE_FIT_FOLDERS = ("Educational Shorts",)  # OWNER 2026-12-27 ("even the educational shorts i wanted that to be for
+# phone fit"; chose: replace the Desktop files, white everywhere): these folders' videos ARE the phone-fit 9:16 version
+# (white, pages in the safe box): new and edited lessons are saved that way (`phone_version`), so no copy is ever made of them
+
+
+def is_phone_fit(f: Path) -> bool:
+    return Path(f).parent.name in PHONE_FIT_FOLDERS
+
+
+def phone_version(mp4: Path, run_dir: Path, sid: str, log=None) -> Path:
+    """A freshly rendered short as its phone-fit 9:16 version (built from its design, blocking ~1 min), for a video that
+    goes to a PHONE_FIT_FOLDERS folder; the render itself when it can't be made."""
+    got = make(mp4, run_dir, sid, log=log)
+    return got or mp4
+
+
 def as_is(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
-    """Posted on Instagram as it is: already 9:16 AND there is no design to make a safe copy from."""
+    """Posted on Instagram as it is: already 9:16 AND (already the phone-fit version, or no design to make a safe copy from)."""
+    if is_phone_fit(f):
+        return True
     return is_vertical(f, cache) and not _has_project(f, root)
 
 
 def ready(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path | None:
     """The file to post on Instagram: its safe 9:16 copy once made, or the video itself when there is no design to make
     one from and it is already 9:16 (else None: still being made)."""
+    if is_phone_fit(f):
+        return f
     out = copy_file(f, cache)
     if out.exists():
         return out
@@ -341,7 +361,7 @@ def _drain(cache: Path | None) -> None:
 
 def later(f: Path, cache: Path | None = None, root: Path = ROOT) -> bool:
     """Queue the 9:16 copy of a Desktop video (one background worker makes them in order). True when queued or made."""
-    if copy_file(f, cache).exists():
+    if is_phone_fit(f) or copy_file(f, cache).exists():
         return True
     src = source_of(f, root)
     if not src or not can_make(f, *src, cache):
@@ -360,6 +380,8 @@ def phone(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path:
     """OWNER 2026-12-27 ("rerender all of the videos in such a way that we make it for mobile phones so that it fits"; chose
     the phone-fit version everywhere): the file every download gives: the phone-fit 9:16 copy once made (queued when it
     isn't), else the video itself (no design to make one from, or still being made)."""
+    if is_phone_fit(f):
+        return f
     out = copy_file(f, cache)
     if out.exists():
         return out
@@ -369,6 +391,8 @@ def phone(f: Path, cache: Path | None = None, root: Path = ROOT) -> Path:
 
 def state(f: Path, cache: Path | None = None, root: Path = ROOT) -> str:
     """'same' (9:16, no design: posted as it is) | 'ready' | 'making' | 'none' (no 9:16 project for it)."""
+    if is_phone_fit(f):
+        return "same"
     if copy_file(f, cache).exists():
         return "ready"
     if as_is(f, cache, root):
@@ -378,6 +402,8 @@ def state(f: Path, cache: Path | None = None, root: Path = ROOT) -> str:
 
 def for_instagram(f: Path, run_dir: Path | None = None, sid: str | None = None, cache: Path | None = None, root: Path = ROOT) -> Path:
     """The file to upload for an Instagram draft: the safe 9:16 copy (made now if needed), else the file itself."""
+    if is_phone_fit(f):
+        return f
     if not (run_dir and sid):
         src = source_of(f, root)
         if src:

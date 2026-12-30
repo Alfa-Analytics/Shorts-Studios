@@ -1,3 +1,4 @@
+# 2026-12-28: torch from the cu124 index. Smart App Control started blocking the cu126 build's torch_cuda.dll on 2026-12-27 (cu124 loads).
 # GPU worker env for Qwen3-TTS (Apache-2.0, QwenLM/Qwen3-TTS): voice tests for the owner (2026-11-21), maybe the
 # narrator later. torch 2.6.0: Smart App Control blocks torch 2.8's fbgemm.dll and torchaudio 2.8's libtorchaudio
 # (2.6.0 loads, as in workers/tts). No torchvision (also blocked).
@@ -18,10 +19,10 @@ exclude-newer = "2026-10-28T00:00:00Z"
 python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu126" }
-torchaudio = { index = "pytorch-cu126" }
+torch = { index = "pytorch-cu124" }
+torchaudio = { index = "pytorch-cu124" }
 
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
 explicit = true

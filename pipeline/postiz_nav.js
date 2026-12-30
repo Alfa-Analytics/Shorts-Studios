@@ -109,6 +109,36 @@
       if (!a.dataset.ssContent && a.classList.contains(ON[0])) { a.classList.remove(...ON); a.classList.add(OFF); swapped.push(a); }
     });
   }
+  // OWNER 2026-12-30 ("it doesnt loads fully when the pc is rebooted"): after a restart the page can be open before our own
+  // server answers, and the panel stayed broken until a manual refresh. The gallery and Shorts Studio run in one program, so
+  // the gallery's icon tells whether it is up (an <img> fails on a 502 too). Until it is, a note covers the panel; then it loads.
+  function heal(w) {
+    const f = w.querySelector("iframe"), src = f.src;
+    let note = null;
+    const probe = () => {
+      const img = new Image();
+      let done = false;
+      const end = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (ok) { if (note) { note.remove(); note = null; f.src = "about:blank"; setTimeout(() => { f.src = src; }, 50); } return; }
+        if (!note) {
+          note = document.createElement("div");
+          note.textContent = "Starting up. This page opens by itself in a moment.";
+          Object.assign(note.style, { position: "absolute", inset: "0", display: "flex", alignItems: "center", justifyContent: "center",
+                                      padding: "24px", textAlign: "center", background: "#101114", color: "#d7dae0", font: "16px/1.5 system-ui, sans-serif" });
+          w.appendChild(note);
+        }
+        setTimeout(probe, 4000);
+      };
+      const timer = setTimeout(() => end(false), 15000);  // a slow phone line is not an outage: wait long before saying so
+      img.onload = () => end(true);
+      img.onerror = () => end(false);
+      img.src = GALLERY + "/favicon.ico?up=" + Date.now();
+    };
+    probe();
+  }
   function show(key, deep) {  // key = "videos" | "content" | "timeline" | null (closed); deep = "<section>/<file>" for Videos
     open = key;
     if (key && !wraps[key]) {
@@ -120,6 +150,7 @@
       w.innerHTML = `<iframe src="${src}" title="${key}" allow="clipboard-write" style="border:0;width:100%;height:100%;display:block"></iframe>`;
       document.body.appendChild(w);
       wraps[key] = w;
+      heal(w);
     }
     else if (key && wraps[key]) {  // shown again: let it refresh its list (Videos: a video just kept in Make videos)
       const f = wraps[key].querySelector("iframe");
@@ -181,6 +212,7 @@
       Object.assign(w.style, { position: "fixed", zIndex: 998, borderRadius: "12px", overflow: "hidden", background: "#15171b" });
       w.innerHTML = `<iframe src="${GALLERY}/analytics" title="Analytics" style="border:0;width:100%;height:100%;display:block"></iframe>`;
       document.body.appendChild(w);
+      heal(w);
     }
     const b = p.getBoundingClientRect();
     Object.assign(w.style, { display: "block", left: b.left + "px", top: b.top + "px", width: b.width + "px", height: b.height + "px" });

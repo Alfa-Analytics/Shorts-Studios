@@ -156,6 +156,8 @@ def build_studio(ctx: StageContext, script: Script, a: ShortAssets) -> Compositi
         raise PipelineError(ErrorCode.INVALID_RECORD, "short is not in selection.json", stage=ctx.stage.label, record=a.short_id)
     wt = read_model(ctx.run_dir / a.words, WordTimings, stage=ctx.stage.label)
     proj = ctx.run_dir / "compose" / a.short_id
+    if ctx.config.studio.motion == "stage3d":
+        return build_stage3d(ctx, script, a, wt, proj)
     try:
         p = studio_run.plan(ctx.config, ctx.run_dir, script, sh, sel.source.title, wt, ctx.log)
         quote = script.verbatim_quote.text if script.verbatim_quote else None
@@ -713,3 +715,25 @@ def _findings(data) -> list[dict]:
         for x in data:
             found += _findings(x)
     return found
+
+
+def build_stage3d(ctx: StageContext, script: Script, a: ShortAssets, wt: WordTimings, proj) -> Composition:
+    """studio.motion: stage3d: Claude designs this short's own world (set, hero, palette, light, camera, captions, sound),
+    Qwen-Image paints its backdrops, Claude writes the per-word motion plan, and one three.js scene + sound mix is built."""
+    from pipeline import stage3d
+
+    info = stage3d.make_short(ctx.config, ctx.run_dir, script, wt, ctx.run_dir / a.audio, proj, ctx.log, do_render=False)
+    ok, errors, warnings = check_project(proj, ctx)
+    sync = info["caption_sync"] or {}
+    if sync.get("ok") is False:
+        warnings = [*warnings, f"captions out of sync with the voice: worst {sync.get('max_abs_error_s')}s"]
+    w = info["world"]
+    ctx.log.info("%s: 3d stage %.2fs, world %r (set %s, hero %s, camera %s), %d objects, %d beats, %d backdrops, %d plan problems, %.0fs",
+                 a.short_id, info["duration"], w.name, w.set, w.hero, w.camera, len(info["plan"].objects), len(info["plan"].beats),
+                 info["backdrops"], len(info["problems"]), info["seconds"])
+    return Composition(
+        short_id=a.short_id, path=str(proj.relative_to(ctx.run_dir).as_posix()), duration_s=info["duration"], fps=ctx.config.video.fps,
+        templates=["studio", "stage3d"], beats=len(info["plan"].beats), theme=w.name,
+        scenes=[{"scene": s.title, "template": "stage3d", "word": s.word} for s in info["plan"].sections],
+        lint_ok=ok, lint_errors=errors, lint_warnings=warnings,
+    )

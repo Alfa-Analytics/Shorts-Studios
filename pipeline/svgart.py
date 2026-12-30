@@ -92,7 +92,7 @@ def draw_assets(cfg: Config, needed: list[dict], log, theme_brief: str) -> dict:
     out, todo = {}, []
     for n in needed:
         k = (n["key"], library.vkey(n["variant"], n["query"]))
-        p = cache_path(n["query"], n["kind"], cfg.studio.picture_style)
+        p = cache_path(n.get("draw") or n["query"], n["kind"], cfg.studio.picture_style)  # `draw`: the description + its state (stage style)
         if p.exists():
             out[k] = p.read_text(encoding="utf-8")
         else:
@@ -118,7 +118,7 @@ def draw_assets(cfg: Config, needed: list[dict], log, theme_brief: str) -> dict:
     keys = [k for k in out if "data-tight" not in out[k][:400] and kinds.get(k) != "photo"]
     if keys:  # crop every drawing to its content (cached ones too, once), and remember it in the cache
         fitted = tighten([out[k] for k in keys])
-        paths = {(n["key"], library.vkey(n["variant"], n["query"])): cache_path(n["query"], n["kind"], cfg.studio.picture_style) for n in needed}
+        paths = {(n["key"], library.vkey(n["variant"], n["query"])): cache_path(n.get("draw") or n["query"], n["kind"], cfg.studio.picture_style) for n in needed}
         for k, svg in zip(keys, fitted):
             if svg is not out[k]:
                 out[k] = svg
@@ -170,7 +170,7 @@ r[d.id]=[b.x,b.y,b.width,b.height];}catch(e){}});document.getElementById('out').
 def _draw_batch(cfg: Config, batch: list, theme_brief: str, log) -> dict:
     lines = [f"Theme: {theme_brief}", "", "Draw these elements:"]
     for i, (k, n, p) in enumerate(batch):
-        lines.append(f'- id "e{i}" ({n["kind"]}): {n["query"]}')
+        lines.append(f'- id "e{i}" ({n["kind"]}): {n.get("draw") or n["query"]}')
     got: dict = {}
     for attempt in range(2):
         missing = [(i, b) for i, b in enumerate(batch) if b[2] not in got]
@@ -178,7 +178,7 @@ def _draw_batch(cfg: Config, batch: list, theme_brief: str, log) -> dict:
             break
         text = "\n".join(lines) if attempt == 0 else "\n".join(
             [f"Theme: {theme_brief}", "", "Draw these elements (your previous drawings of them were unusable):"]
-            + [f'- id "e{i}" ({b[1]["kind"]}): {b[1]["query"]}' for i, b in missing])  # fmt: skip
+            + [f'- id "e{i}" ({b[1]["kind"]}): {b[1].get("draw") or b[1]["query"]}' for i, b in missing])  # fmt: skip
         try:
             rep = llm.complete(svg_prompt(cfg.studio.picture_style), text, SvgBatch, engine=llm.engine_for(cfg, "drawing"), config=cfg)
         except llm.LLMError as e:

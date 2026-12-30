@@ -102,7 +102,9 @@ studio:                    # video.template: studio. S1-S4 run in stage 07, S5 (
   image_gpu: 1             # pictures always on GPU 1; GPU 0 stays free (Qwen uses ~19.3 GB there while drawing)
   visuals: literal         # literal (each scene shows what its words are about) | metaphor (one metaphor world)
   depth: 3d                # 3d (layers at depths, camera moves through them) | flat (2.5D parallax)
-  captions: kinetic3d      # kinetic3d (words flip in, spoken word pops, key words big) | quiet
+  captions: kinetic3d      # kinetic3d (words flip in, spoken word pops, key words big) | quiet | top2 (two lines at the top, blur-in words, key word boxed)
+  motion: camera           # camera (a set per scene, camera moves/cuts) | stage (one stage that never cuts: hero stays, panels flip, cue-word pops)
+  background3d: simple     # stage3d only: simple (one plain calm colour: soft paper or near-black, OWNER 2026-12-29) | set (3D sets + Qwen backdrops)
   review_rounds: 0         # OWNER 2026-11-16: no redraws AND no scoring: one go, the first render is final (S5 is skipped).
                            # >0: fix rounds (~8-9 min each) that redo scenes under min_score and re-render
   min_score: 3

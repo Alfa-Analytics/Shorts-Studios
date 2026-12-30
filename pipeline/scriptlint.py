@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from pipeline import humanize
 from pipeline.config import Config
 from pipeline.schemas import Script
 
@@ -82,6 +83,7 @@ def lint_script(s: Script, cfg: Config, source_text: str, project: bool = False)
     for p in sc.banned_phrases:
         if p.lower() in low:
             lint.errors.append(f"banned phrase {p!r}")
+    lint.errors += humanize.tells(text) + [f"caption: {p}" for p in humanize.tells(s.caption)]  # OWNER 2026-12-30: blader/humanizer
     if re.search(r"^\s*([-*•]|\d+[.)])\s", "\n".join(spoken_parts(s)), re.M):
         lint.errors.append("bullet-point formatting in spoken text")
     if len(quoted) > 1:

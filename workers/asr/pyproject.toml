@@ -1,3 +1,4 @@
+# 2026-12-28: torch from the cu124 index. Smart App Control started blocking the cu126 build's torch_cuda.dll on 2026-12-27 (cu124 loads).
 # GPU worker env for speech recognition (stage 02 podcast transcript + the stage 06 word-timing pass).
 # faster-whisper (MIT) for the text; torchaudio's CTC forced alignment with wav2vec2 base 960h (the model WhisperX
 # used) for word times. 2026-11-23: WhisperX removed and torch pinned to 2.6.0, because Smart App Control blocks
@@ -9,7 +10,8 @@ version = "0.2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "faster-whisper==1.2.1",
-    "ctranslate2==4.8.4",
+    "ctranslate2==4.6.2",  # 2026-12-28: bundles cuDNN 9.1 = torch cu124's; 4.6.3+ bundle 9.10, which kills the align step (cudnnGetLibConfig)
+    "setuptools==80.9.0",  # ctranslate2 4.6 imports pkg_resources, which newer setuptools no longer ship
     "torch==2.6.0",
     "torchaudio==2.6.0",
     "numpy",
@@ -21,10 +23,10 @@ exclude-newer = "2026-10-28T00:00:00Z"
 python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu126" }
-torchaudio = { index = "pytorch-cu126" }
+torch = { index = "pytorch-cu124" }
+torchaudio = { index = "pytorch-cu124" }
 
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
 explicit = true

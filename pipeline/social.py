@@ -29,7 +29,7 @@ from typing import Callable
 
 from pydantic import Field
 
-from pipeline import ROOT, llm
+from pipeline import ROOT, humanize, llm
 from pipeline import reddit as reddit_rules
 from pipeline.schemas.common import Strict
 
@@ -269,6 +269,7 @@ def text_problems(t: SocialTexts) -> list[str]:
             probs.append(f"{name}: {len(txt)} characters, the limit is {PLATFORMS[name]['limit']}")
         if re.search(r"https?://|www\.", txt):
             probs.append(f"{name}: has a link (no links: X charges extra for them and they hurt reach)")
+        probs += [f"{name}: {p}" for p in humanize.tells(txt)]  # OWNER 2026-12-30: blader/humanizer
     if len(t.x) > X_MAX:
         probs.append(f"x: {len(t.x)} characters, keep it at most {X_MAX}")
     if len(re.findall(r"#\w+", t.instagram)) > 5:

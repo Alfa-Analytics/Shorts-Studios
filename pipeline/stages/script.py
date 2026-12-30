@@ -15,11 +15,12 @@ import re
 from collections import Counter
 
 from pipeline import PROMPTS_DIR, llm
+from pipeline import hooks as hook_lib
 from pipeline.config import Config
 from pipeline.errors import ErrorCode, PipelineError
 from pipeline.runner import StageContext, read_model
 
-from pipeline.schemas import Script, ScriptLint, Scripts, ScriptsLLMOutput, SelectedShort, Selection, Theme
+from pipeline.schemas import Script, ScriptDraft, ScriptLint, Scripts, ScriptsLLMOutput, SelectedShort, Selection, Theme
 from pipeline.scriptlint import lint_script
 from pipeline.theme import MOTIFS, nearest_preset, preset_themes, validate_family, validate_theme, write_theme
 from pipeline.stages.analyze import owner_notes
@@ -50,7 +51,8 @@ def run(ctx: StageContext) -> Scripts:
 
     by_id = {s.short_id: s for s in targets}
     out = _call(ctx, targets, other_hooks, repair=None)
-    scripts = {s.short_id: s for s in out.scripts}
+    ideas: dict[str, list[dict]] = {}
+    scripts = {s.short_id: s for s in _split_hooks(out, ideas)}
     _check_ids(ctx, by_id, scripts)
 
     design = theme_mode_auto(cfg)
@@ -76,12 +78,15 @@ def run(ctx: StageContext) -> Scripts:
             ctx.log.info("repair round %d: %s: %s", round_no, sid, "; ".join(probs[sid]))
         repair = {sid: {"draft": scripts[sid].model_dump(), "problems": probs[sid]} for sid in bad}
         fixed = _call(ctx, [by_id[sid] for sid in bad], other_hooks + [scripts[s].hook for s in scripts if s not in bad], repair=repair)
-        for s in fixed.scripts:
+        fixed_ideas: dict[str, list[dict]] = {}
+        for s in _split_hooks(fixed, fixed_ideas):
             if s.short_id in bad:
                 old_s, old_lint = scripts[s.short_id], lints[s.short_id]
                 scripts[s.short_id], lints[s.short_id] = s, lint_script(s, cfg, by_id[s.short_id].context_text, doc)
                 if len(problems_for()[s.short_id]) > len(probs[s.short_id]):  # never trade a draft for a worse one
                     scripts[s.short_id], lints[s.short_id] = old_s, old_lint
+                elif s.short_id in fixed_ideas:
+                    ideas[s.short_id] = fixed_ideas[s.short_id]
 
     themes, sources = choose_themes(ctx, scripts, by_id, other_themes, sel.source.video_id)
     tdir = ctx.run_dir / "themes"
@@ -95,6 +100,11 @@ def run(ctx: StageContext) -> Scripts:
         level("%s: %d words (~%.0fs), longest sentence %d, overlap %.0f%%%s", sid, lint.word_count, lint.seconds_est,
               lint.longest_sentence, lint.overlap * 100, ("; STILL BROKEN: " + "; ".join(lint.errors)) if lint.errors else "")  # fmt: skip
 
+    if spoken_outro(cfg) and not doc:
+        from pipeline.stage3d import with_outro
+
+        scripts = {sid: with_outro(s) for sid, s in scripts.items()}
+    hook_lib.save(ctx.run_dir, {sid: _with_main(ideas.get(sid, []), s) for sid, s in scripts.items() if ideas.get(sid)})
     merged = {**previous, **scripts}
     order = [s.short_id for s in sel.shorts if s.short_id in merged]
     all_lint = {**prev_lint, **{sid: ScriptLint(**vars(lint)) for sid, lint in lints.items()}}
@@ -214,15 +224,42 @@ def _call(ctx: StageContext, shorts: list[SelectedShort], other_hooks: list[str]
     )
 
 
+def _split_hooks(out: ScriptsLLMOutput, ideas: dict[str, list[dict]]) -> list[Script]:
+    """The LLM's drafts as plain Scripts; their five hooks go into `ideas` (short_id -> [{text, formula}])."""
+    done = []
+    for d in out.scripts:
+        if isinstance(d, ScriptDraft):
+            others = [h.text for h in d.hooks if h.text.strip() != d.hook.strip()]
+            if d.hooks:
+                ideas[d.short_id] = [h.model_dump() for h in d.hooks]
+            d = Script(**{k: getattr(d, k) for k in Script.model_fields} | {"hook_options": (others or d.hook_options)[:3]})
+        done.append(d)
+    return done
+
+
+def _with_main(ideas: list[dict], s: Script) -> list[dict]:
+    """The script's own hook is always one of the five (a repair may have changed its wording)."""
+    if any(i["text"].strip() == s.hook.strip() for i in ideas):
+        return ideas[: hook_lib.COUNT]
+    return [{"text": s.hook, "formula": ""}, *ideas][: hook_lib.COUNT]
+
+
 def is_project(sel: Selection) -> bool:
     from pipeline import project
 
     return project.is_project_url(sel.source.url)
 
 
+def spoken_outro(cfg: Config) -> bool:
+    """3D stage shorts open and end properly (OWNER 2026-12-30): stage3d.OPENING_RULE + the spoken follow line."""
+    return cfg.video.template == "studio" and cfg.studio.motion == "stage3d"
+
+
 def visuals_text(cfg: Config) -> str:
     if cfg.video.template != "collage":
-        return (PROMPTS_DIR / "visuals_kinetic.md").read_text(encoding="utf-8")
+        from pipeline.stage3d import OPENING_RULE
+
+        return (PROMPTS_DIR / "visuals_kinetic.md").read_text(encoding="utf-8") + (OPENING_RULE if spoken_outro(cfg) else "")
     theme = (PROMPTS_DIR / "theme_design.md").read_text(encoding="utf-8").strip() if theme_mode_auto(cfg) else (
         "null. The look comes from a preset; still pick `transition`s from: crack, torn, brush, ink, fold, focus, grow.")
     return (PROMPTS_DIR / "visuals_collage.md").read_text(encoding="utf-8").replace("{{theme_instructions}}", theme)
@@ -246,6 +283,7 @@ def prompt_variables(cfg: Config, sel: Selection, other_hooks: list[str], notes:
         "banned_phrases": ", ".join(f'"{p}"' for p in sc.banned_phrases),
         "max_quote_words": sc.max_quote_words,
         "visuals": visuals_text(cfg),
+        "hook_guide": hook_lib.guide(),
     }
 
 

@@ -317,6 +317,14 @@ def test_every_menu_item_is_on_every_device(site):
     assert 'GALLERY + "/studio/?embed="' in js
 
 
+def test_a_panel_opened_before_the_servers_are_up_loads_itself_later(site):
+    """OWNER 2026-12-30 (the link after a reboot): every panel checks the gallery's icon and reloads once it answers."""
+    js = get(site + "/postiz-nav.js").read().decode()
+    assert "function heal(w)" in js and js.count("heal(w);") == 2  # the menu items' panels + Analytics
+    assert 'GALLERY + "/favicon.ico?up="' in js
+    assert (Path(gallery.__file__).parents[1] / "assets" / "app" / "shorts_studio.ico").exists()  # what the check loads
+
+
 def test_the_owner_marks_a_video_posted_by_hand_and_its_tile_shows_the_platforms(site):
     """OWNER 2026-12-11: a "Mark posted" button per platform in the video window; the tile's corner shows them."""
     edu = json.loads(get(site + "/api/videos").read())["sections"][0]["videos"][0]

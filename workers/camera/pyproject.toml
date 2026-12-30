@@ -1,3 +1,4 @@
+# 2026-12-28: torch from the cu124 index. Smart App Control started blocking the cu126 build's torch_cuda.dll on 2026-12-27 (cu124 loads).
 # GPU worker env for the owner's own camera recordings (OWNER 2026-12-11, "install these just in case").
 # DeepFilterNet 3 is NOT here: its Python build (deepfilterlib) has no Python 3.12 wheel for Windows and building it
 # from source is blocked by Smart App Control (2026-12-11). Robust Video Matting (GPL-3.0, own use):
@@ -20,10 +21,10 @@ exclude-newer = "2026-11-27T00:00:00Z"   # 14-day cooldown (set 2026-12-11)
 python-preference = "only-system"   # Smart App Control blocks uv's downloaded Pythons
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu126" }
-torchaudio = { index = "pytorch-cu126" }
+torch = { index = "pytorch-cu124" }
+torchaudio = { index = "pytorch-cu124" }
 
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
 explicit = true

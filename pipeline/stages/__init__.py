@@ -26,7 +26,7 @@ STAGES: list[Stage] = [
         "05", "script", "selection.json", "scripts.json", Scripts,
         config_keys=("mode", "llm.script_engine", "llm.fallback", "llm.claude.model", "script", "select.min_seconds", "select.max_seconds",
                      "video.template", "theme"),
-        prompts=("script.md", "project_script.md", "lesson_script.md", "news_script.md", "visuals_collage.md", "visuals_kinetic.md", "theme_design.md"), fn=script.run, version="3", per_short=True,  # 3: hook_options
+        prompts=("script.md", "project_script.md", "lesson_script.md", "news_script.md", "hook_guide.md", "visuals_collage.md", "visuals_kinetic.md", "theme_design.md"), fn=script.run, version="3", per_short=True,  # 3: hook_options
         extra_inputs=("owner_notes.txt", "project.json"),
     ),  # fmt: skip
     Stage("06", "voice", "scripts.json", "assets.json", Assets, config_keys=("voice", "assets", "select.max_seconds", "transcribe.model"), files=("voice.sample",), fn=voice.run, per_short=True,

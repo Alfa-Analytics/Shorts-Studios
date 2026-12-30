@@ -23,7 +23,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from pipeline import ROOT, collage, library
+from pipeline import ROOT, collage, library, stage
 from pipeline.gpu import free_vram_gb, run_worker
 from pipeline.motifs import motif_path
 from pipeline.motion import motion_js
@@ -542,7 +542,10 @@ def treat_assets(found: dict, theme: Theme, dest: Path, log) -> dict:
     job = dest / "_treat_job.json"
     job.write_text(json.dumps({"theme": theme.palette.model_dump(), "treatment": theme.photo_treatment, "items": items}), encoding="utf-8")
     py = ROOT / "workers" / "image" / ".venv" / "Scripts" / "python.exe"
-    out = subprocess.run([str(py), str(ROOT / "workers" / "image" / "treat.py"), str(job)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if not py.exists():  # treat.py needs only numpy + Pillow: the Qwen worker's env has both (workers/image may not be installed)
+        py = ROOT / "workers" / "qwen" / ".venv" / "Scripts" / "python.exe"
+    out = subprocess.run([str(py), "-I", str(ROOT / "workers" / "image" / "treat.py"), str(job)], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")  # fmt: skip
     if out.returncode != 0:
         raise RuntimeError(f"photo treatment failed: {out.stderr[-600:]}")
     job.unlink()
@@ -834,7 +837,7 @@ def kinetic_captions_html(groups: list[dict], words) -> str:
 def build_project(proj: Path, graph: SceneGraph, theme: Theme, wt: WordTimings, audio: Path, files: dict, *,
                   upto: int | None = None, quote_text: str | None = None, fps: int = 30, depth3d: bool = True,
                   captions: str = "kinetic3d", clips: dict | None = None, fonts: dict | None = None,
-                  transitions: str = "cut") -> dict:  # fmt: skip
+                  transitions: str = "cut", motion: str = "camera") -> dict:  # fmt: skip
     scenes = graph.scenes[:upto] if upto else graph.scenes
     duration = round(scenes[-1].end, 3)
     if proj.exists():
@@ -850,31 +853,39 @@ def build_project(proj: Path, graph: SceneGraph, theme: Theme, wt: WordTimings, 
     (proj / "theme.json").write_text(theme.model_dump_json(indent=2), encoding="utf-8")
     (proj / "scene_graph.json").write_text(graph.model_copy(update={"scenes": scenes}).model_dump_json(indent=2), encoding="utf-8")
     hosts = []
-    cut = transitions == "cut"  # owner 2026-11-15: no animation between scenes, a clean cut on the beat
+    staged = motion == "stage"  # one stage that never cuts: objects flip, sink and rise (pipeline/stage.py)
+    cut = transitions == "cut" and not staged  # owner 2026-11-15: no animation between scenes, a clean cut on the beat
+    hk = stage.hero_key(scenes) if staged else None
     for k, s in enumerate(scenes):
         sid = f"sc{s.scene:02d}"
-        if cut:  # scenes abut exactly: no overlap window, nothing plays across the change
+        if staged:  # scenes overlap by one flip, centred on each cut
+            host_start = 0.0 if k == 0 else max(0.0, s.start - stage.FLIP_H)
+            host_end = duration if k == len(scenes) - 1 else min(duration, scenes[k + 1].start + stage.FLIP_H)
+        elif cut:  # scenes abut exactly: no overlap window, nothing plays across the change
             host_start = 0.0 if k == 0 else s.start
             host_end = duration if k == len(scenes) - 1 else scenes[k + 1].start
         else:
             host_start = 0.0 if k == 0 else max(0.0, s.start - OVERLAP)
             host_end = duration if k == len(scenes) - 1 else min(duration, scenes[k + 1].start + OVERLAP + 0.4)
         dur = round(host_end - host_start, 3)
-        layers_html, motion = scene_parts(s, sid, theme, host_start, dur, files, graph.short_id, quote_text, k == 0, 1 if k % 2 == 0 else -1,
+        if staged:
+            layers_html, js = stage.scene_parts(scenes, k, sid, host_start, dur, files, duration, hk, quote_text, LANDED_BY)
+        else:
+            layers_html, js = scene_parts(s, sid, theme, host_start, dur, files, graph.short_id, quote_text, k == 0, 1 if k % 2 == 0 else -1,
                                           depth3d=depth3d, clips=clips)
         d = 1 if k % 2 == 0 else -1
-        if cut:
+        if cut or staged:
             entrance, markup = "", ""
         elif depth3d:  # one continuous camera move per cut: this scene arrives, and leaves the way the next one arrives
             entrance = camera_in(s.transition_in, sid, d) if k else ""
             if k + 1 < len(scenes):
                 t_out = max(0.0, scenes[k + 1].start - OVERLAP - host_start)
-                motion += "\n      " + camera_out(scenes[k + 1].transition_in, sid, t_out, dur - t_out - 0.02, -d)
+                js += "\n      " + camera_out(scenes[k + 1].transition_in, sid, t_out, dur - t_out - 0.02, -d)
             markup = ""
         else:
             entrance = collage.transition_js(s.transition_in, sid, k == 0)
             markup = collage.transition_markup(s.transition_in, sid) if k else ""
-        vals = {"SID": sid, "W": str(W), "H": str(H), "DURATION": f"{dur:.3f}", "LAYERS": layers_html, "MOTION_JS": motion,
+        vals = {"SID": sid, "W": str(W), "H": str(H), "DURATION": f"{dur:.3f}", "LAYERS": layers_html, "MOTION_JS": js,
                 "TRANSITION_MARKUP": markup, "ENTRANCE_JS": entrance}  # fmt: skip
         (proj / "compositions" / f"{sid}.html").write_text(collage.fill(TEMPLATES / "scene.html", vals), encoding="utf-8")
         hosts.append(f'      <div id="{sid}" data-composition-id="{sid}" data-composition-src="compositions/{sid}.html" data-start="{host_start:.3f}" '
@@ -882,22 +893,27 @@ def build_project(proj: Path, graph: SceneGraph, theme: Theme, wt: WordTimings, 
                      f'style="z-index:{10 + k}"></div>')  # fmt: skip
     words = [w for w in wt.words if w.start < duration]
     sync = None
-    if captions == "kinetic3d":  # captions follow the voice: word starts snapped to the real sound, then measured
+    if captions in ("kinetic3d", "top2"):  # captions follow the voice: word starts snapped to the real sound, then measured
         from pipeline import captionsync
 
         words, snapped = captionsync.snap_words(audio, words)
         try:
-            sync = captionsync.check(audio, words, kinetic_groups(words, duration)) | {"snapped_words": snapped}
+            groups = stage.top_groups(words, duration) if captions == "top2" else kinetic_groups(words, duration)
+            sync = captionsync.check(audio, words, groups) | {"snapped_words": snapped}
             (proj / "caption_sync.json").write_text(json.dumps(sync, indent=1), encoding="utf-8")
         except Exception as e:  # noqa: BLE001 - measuring must never break a build
             sync = {"ok": None, "error": str(e)[:200]}
     common = {"W": str(W), "H": str(H), "DURATION": f"{duration:.3f}", "FPS": str(fps), "TITLE": html.escape(graph.metaphor)}
-    if captions == "kinetic3d":
+    if captions == "top2":
+        cap = collage.fill(TEMPLATES / "captions_top.html", common | {"GROUPS": stage.top_captions_html(stage.top_groups(words, duration), words)})
+    elif captions == "kinetic3d":
         cap = collage.fill(TEMPLATES / "captions.html", common | {"GROUPS": kinetic_captions_html(kinetic_groups(words, duration), words)})
     else:
         cap = collage.fill(collage.TEMPLATES / "captions.html", common | {"GROUPS": collage.captions_html(collage.caption_groups(words, set(), duration), words)})
     (proj / "compositions" / "captions.html").write_text(cap, encoding="utf-8")
     (proj / "index.html").write_text(collage.fill(TEMPLATES / "index.html", common | {"THEME_CSS": theme_css(theme) + fixed_font_css(fonts),
-                                                                                     "SCENE_HOSTS": "\n".join(hosts)}),
+                                                                                     "SCENE_HOSTS": "\n".join(hosts),
+                                                                                     "STAGE_CSS": stage.CSS if staged else "",
+                                                                                     "STAGE": stage.MARKUP if staged else ""}),
                                      encoding="utf-8")  # fmt: skip
     return {"duration": duration, "scenes": [s.scene for s in scenes], "caption_sync": sync}

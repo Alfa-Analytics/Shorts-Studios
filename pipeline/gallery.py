@@ -280,7 +280,7 @@ STUDIO_ADDR = ("127.0.0.1", 8765)
 STUDIO_MAX_BODY = 200_000_000  # an upload (project file, picture, clip) is far smaller; nothing bigger is read
 STUDIO_GET = {"/", "/favicon.ico", "/video", "/api/status", "/api/videos", "/api/scripts", "/api/models", "/api/looks",
               "/api/look-thumb", "/api/analysed", "/api/projects", "/api/brief", "/api/reddit", "/api/reddit/item", "/api/news",
-              "/api/self/list", "/api/news-scripts",
+              "/api/self/list", "/api/self/templates", "/api/news-scripts",
               # OWNER 2026-12-16 ("make sure this is accessed by everyone ... the approved videos, Today ... and everything";
               # chose: Today without the one-click Post buttons, + Timeline, Content, Reddit, Make videos for everyone)
               "/api/today", "/api/review/items", "/api/review/video", "/api/review/ratios", "/api/content", "/api/content/media"}  # fmt: skip

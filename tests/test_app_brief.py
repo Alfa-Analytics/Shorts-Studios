@@ -360,3 +360,47 @@ def test_a_made_video_waits_for_keep_or_discard(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         app.discard_video("Good - s01 (pjabc123456).mp4")  # a kept video is never deleted by Discard
     assert (tmp_path / "Shorts" / "Good - s01 (pjabc123456).mp4").exists()
+
+
+def test_the_2d_and_3d_looks_are_a_format_with_a_config_of_their_own(run, monkeypatch):
+    """OWNER 2026-12-30: "i liked the videos u have to attach them with the shorts studio"."""
+    from pipeline.config import load_config
+    from pipeline.stage3d import OUTRO_LINE
+
+    started = []
+
+    class P:
+        pid, returncode = 1, None
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(app.subprocess, "Popen", lambda cmd, **kw: started.append(cmd) or P())
+    monkeypatch.setattr(app, "other_pipeline_running", lambda *a: False)
+    monkeypatch.setattr(app.threading, "Thread", lambda **kw: type("T", (), {"start": lambda self: None})())
+    assert [f["id"] for f in app.brief(VID)["formats"]] == ["cutout", "objects3d"]
+    (run / "scripts.json").write_text(json.dumps({"source": {}, "scripts": [_script()], "backend": "claude"}))
+    app.record_scripts(VID, ["s01"])
+    code, job = app.Studio().make_short(VID, ["s01"], {"format": "cutout"}, step="video")
+    assert code == 200 and job["eta_s"] == round(sum(app.expected("cutout")[s] for s in ("06", "07", "08", "09")))
+    c = load_config(started[-1][started[-1].index("--config") + 1])
+    assert (c.video.template, c.studio.motion, c.studio.objects3d, c.studio.review_rounds) == ("studio", "stage3d", "flat", 1)
+    assert app.brief(VID)["plan"][0]["format"] == "cutout"
+    s = json.loads((run / "scripts.json").read_text())["scripts"][0]  # the follow line is spoken, and is not "your edit"
+    assert s["cta"] == OUTRO_LINE and json.loads((run / app.SCRIPT_CHECK).read_text())["s01"]["claude"]["cta"] == OUTRO_LINE
+    app.Studio().make_short(VID, ["s01"], {"format": "objects3d"}, step="video")
+    assert load_config(started[-1][started[-1].index("--config") + 1]).studio.objects3d == "3d"
+    app.Studio().make_short(VID, ["s01"], {"format": "explainer"}, step="video")  # the normal look keeps the normal config
+    assert load_config(started[-1][started[-1].index("--config") + 1]).studio.motion != "stage3d"
+    # a LinkedIn project is one 4:5 video: not offered, and refused
+    (run / "project.json").write_text(json.dumps({"name": "P", "kind": "project"}))
+    monkeypatch.setattr("pipeline.project.is_project_dir", lambda d: True)
+    monkeypatch.setattr("pipeline.project.is_lesson", lambda d: False)
+    assert app.stage_formats(VID) == [] and app.Studio().make_short(VID, ["s01"], {"format": "cutout"}, step="video")[0] == 400
+
+
+def test_a_short_remade_in_2d_loses_its_old_explainer_design(tmp_path):
+    (tmp_path / "house" / "s01" / "project").mkdir(parents=True)
+    app.set_old_design_aside(tmp_path, "s01")
+    app.set_old_design_aside(tmp_path, "s02")  # none: nothing to do
+    assert not (tmp_path / "house" / "s01").exists() and (next((tmp_path / "house_before").iterdir()) / "project").is_dir()

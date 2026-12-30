@@ -4,7 +4,8 @@ the drawing on a plain dark or light backdrop), as the self-explanatory videos u
 
     python cutout.py <job.json>     job: {"items": [{"id", "src", "out", "max_side"?: 900}]}
 
-Prints one JSON line per item: {"id", "ok", "mode", "kept"}. Modes are tried in turn and the first sensible one wins:
+Prints one JSON line per item: {"id", "ok", "mode", "kept", "cut_off"}. cut_off (OWNER 2026-12-30, "dont cut any of the
+image corners") = the drawing runs into the picture's own edge, so a part of it is missing. Modes are tried in turn and the first sensible one wins:
   dark  - the backdrop is anything not near-white (board, grey, black); the sticker's white outline stops it
   paper - dark first, then the near-white sheet the drawing sits on
   white - the backdrop is near-white paper
@@ -77,11 +78,13 @@ def cut(src: str, out: str, max_side: int = 900) -> dict:
     if best is None:
         return {"ok": False, "mode": None, "kept": None}
     mode, bg, kept = best
+    edges = [~bg[0], ~bg[-1], ~bg[:, 0], ~bg[:, -1]]
+    cut_off = any(e.mean() > 0.015 for e in edges)
     alpha = Image.fromarray(np.where(bg, 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
     rgba = im.convert("RGBA")
     rgba.putalpha(alpha)
     rgba.crop(rgba.getbbox()).save(out)
-    return {"ok": True, "mode": mode, "kept": round(kept, 3)}
+    return {"ok": True, "mode": mode, "kept": round(kept, 3), "cut_off": bool(cut_off)}
 
 
 def main(argv: list[str]) -> int:

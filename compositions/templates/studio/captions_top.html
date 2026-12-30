@@ -1,0 +1,85 @@
+<template>
+  <!--
+    Top captions (studio.captions: top2, pipeline/stage.py): at most two lines in the top band (y ~290-450, inside the
+    4:5 feed preview). Each word sharpens out of a blur as it is spoken; the current line is bright, the previous one
+    dims above it; ONE key word per line gets a selection box with corner handles just after it is said.
+    Colours and fonts are the theme's CSS variables only.
+  -->
+  <style>
+    #root { position: absolute; inset: 0; }
+    .tcap { position: absolute; left: 0; top: 334px; width: 100%; display: flex; justify-content: center; overflow: visible; }
+    .tcap-in { white-space: nowrap; text-align: center; font-family: var(--font-caption, var(--font-display));
+               font-weight: 700; line-height: 1.12; letter-spacing: -0.005em; color: color-mix(in srgb, var(--text) 80%, var(--ground));
+               transform-origin: 50% 100%;
+               text-shadow: 0 0.05em 0.35em color-mix(in srgb, var(--ground) 80%, transparent); }
+    .tw { display: inline-block; position: relative; margin: 0 0.1em; }
+    .tw.key { color: var(--text); font-weight: 800; margin: 0 0.28em; }
+    .hl { position: absolute; left: -0.2em; right: -0.2em; top: -0.06em; bottom: -0.1em; border: 3px solid var(--accent);
+          border-radius: 4px; opacity: 0; pointer-events: none; }
+    .hd { position: absolute; width: 12px; height: 12px; background: var(--accent); border-radius: 2px; }
+    /* highlight styles (stage3d world.highlight): pill = a filled capsule behind the word, underline = a thick bar */
+    .hl-pill .hl { border: 0; border-radius: 0.6em; background: var(--accent); z-index: -1; left: -0.28em; right: -0.28em; }
+    .hl-pill .hd, .hl-underline .hd { display: none; }
+    .hl-pill .tw.key { color: var(--on-accent, var(--ground)); }
+    .hl-underline .hl { border: 0; top: auto; bottom: -0.12em; height: 0.14em; border-radius: 0.07em; background: var(--accent); }
+    .hl-pill .tw.key, .hl-underline .tw.key { isolation: isolate; }
+    /* legible (the 3D stage, OWNER 2026-12-29 "the fonts are not readable"): full-strength text, heavier, a tight halo of the
+       ground colour around every letter so a word reads over any moving picture; the scrim behind the band is the page's */
+    .legible .tcap-in { color: var(--text); font-weight: 800; letter-spacing: 0;
+                        text-shadow: 0 0 2px color-mix(in srgb, var(--ground) 90%, transparent), 0 0 6px color-mix(in srgb, var(--ground) 75%, transparent),
+                                     0 0.06em 0.5em color-mix(in srgb, var(--ground) 70%, transparent); }
+    .legible .tw.key { font-weight: 900; }
+    .legible.hl-pill .tw.key { text-shadow: none; }
+    .hd.a { left: -7px; top: -7px; } .hd.b { right: -7px; top: -7px; } .hd.c { left: -7px; bottom: -7px; } .hd.d { right: -7px; bottom: -7px; }
+  </style>
+  <div id="root" class="{{CAP_CLASS}}" data-composition-id="captions" data-width="{{W}}" data-height="{{H}}">
+{{GROUPS}}
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      // a filled pill holds its word's colour: it stays behind the word for as long as the line shows (fading it would leave
+      // on-accent text on the bare ground)
+      const keep = document.querySelector("#root.hl-pill") !== null;
+      // the previous line stays readable when it is legible (it was 0.42: too faint over a moving picture)
+      const dimTo = document.querySelector("#root.legible") !== null ? 0.68 : 0.42;
+      document.querySelectorAll("#root .tcap").forEach(function (g) {
+        const s = parseFloat(g.dataset.start), e = s + parseFloat(g.dataset.duration);
+        const nxt = g.dataset.next ? parseFloat(g.dataset.next) : null;
+        const dims = g.dataset.dims === "1", leave = parseFloat(g.dataset.leave);
+        const inner = g.querySelector(".tcap-in");
+        // one line, always: a line wider than the title-safe width is shrunk to fit (never wraps into the label below)
+        const wide = inner.scrollWidth;
+        if (wide > 920) inner.style.fontSize = (parseFloat(inner.style.fontSize) * 920 / wide).toFixed(1) + "px";
+        const until = nxt !== null ? nxt : leave;  // the line is current until the next one starts
+        // the words said so far stay centred: the line is laid out whole (centred), so while it builds it is shifted by
+        // half of the not-yet-said width and glides back as each word lands (never a half line off to one side)
+        const box = inner.getBoundingClientRect(), k = box.width ? inner.offsetWidth / box.width : 1;
+        const ws = Array.prototype.slice.call(g.querySelectorAll(".tw"));
+        const full = inner.offsetWidth;
+        const shift = function (i) { const r = ws[i].getBoundingClientRect(); return (full - (r.right - box.left) * k) / 2; };
+        ws.forEach(function (w, i) {
+          const t0 = Math.max(s, Math.min(parseFloat(w.dataset.t0) - 0.04, until - 0.12));
+          if (i === 0) tl.set(inner, { x: shift(0) }, s);
+          else tl.to(inner, { x: shift(i), duration: 0.24, ease: "power3.out" }, t0);
+        });
+        ws.forEach(function (w) {
+          const t0 = Math.max(s, Math.min(parseFloat(w.dataset.t0) - 0.04, until - 0.12));
+          tl.fromTo(w, { opacity: 0, y: 10, filter: "blur(10px)" },
+                       { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.26, ease: "power2.out" }, t0);
+          const hl = w.querySelector(".hl");
+          if (hl) {
+            tl.fromTo(hl, { opacity: 0, scale: 0.82 }, { opacity: 1, scale: 1, duration: 0.22, ease: "back.out(2)" }, Math.min(t0 + 0.14, until - 0.1));
+            if (!keep) tl.to(hl, { opacity: 0, duration: 0.15, ease: "power1.in" }, Math.max(t0 + 0.4, until - 0.02));
+          }
+        });
+        if (dims && nxt !== null) {  // the next line arrives below: this one moves up and dims
+          tl.to(inner, { y: -84, scale: 0.86, opacity: dimTo, duration: 0.28, ease: "power2.out" }, nxt - 0.02);
+        }
+        // out: quick, and a moment before the line below moves up into this place (lines never overlap)
+        tl.to(inner, { opacity: 0, y: dims ? -124 : -30, filter: "blur(6px)", duration: 0.12, ease: "power2.in" }, Math.max(s + 0.2, Math.min(leave - 0.08, e - 0.21)));
+      });
+      window.__timelines["captions"] = tl;
+    })();
+  </script>
+</template>

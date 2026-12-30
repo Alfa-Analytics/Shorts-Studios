@@ -59,6 +59,13 @@ EXPECTED_EDIT = {"07": 120, "08": 75, "09": 1}
 # ~2.5 min, build; its render is short (estimated from s02-s07, 2026-11-18)
 EXPECTED_HOUSE = {"07": 360, "08": 50}
 STYLE_NAMES = {"house": "motion explainer (plain background, Claude drawings + Qwen pictures)", "studio": "studio (full-screen 3D scenes)"}
+# OWNER 2026-12-30 ("i liked the videos u have to attach them with the shorts studio"): the 2D / 3D stage as a Format of
+# Make a short + Explain a topic. The pick is a config of its own for that job; config.yaml keeps the default look.
+STAGE_FORMATS = {
+    "cutout": {"name": "2D cut-outs", "about": "Paper cut-out objects and a phone or laptop that move with every word, on a plain soft background", "objects3d": "flat"},
+    "objects3d": {"name": "3D objects", "about": "The same story with real 3D objects, light and shadows", "objects3d": "3d"},
+}
+EXPECTED_STAGE = {"06": 95, "07": 620, "08": 630}  # measured on 3 shorts, 2026-12-30 (08 = render + review + fix round)
 _tpl_cache: dict = {}
 
 
@@ -74,16 +81,18 @@ def template() -> str:
         return "studio"
 
 
-def expected() -> dict:
+def expected(fmt: str = "") -> dict:
+    if fmt in STAGE_FORMATS:
+        return {**EXPECTED, **EXPECTED_STAGE}
     return {**EXPECTED, **(EXPECTED_HOUSE if template() == "house" else {})}  # re-render after manual edits: pictures come from the library, new ones are counted
 
 
 def eta_seconds(stages: dict, current: str | None, in_stage_s: float, duration_s: float | None = None,
                 pictures: tuple[int, int] | None = None, stage_ids: list[str] | None = None, edit: bool = False,
-                shorts: int = 1) -> float:  # fmt: skip
+                shorts: int = 1, fmt: str = "") -> float:  # fmt: skip
     """Seconds left: the current stage's expected rest (pictures counted exactly once known) + every later stage.
     edit=True: a re-render with manual edits (pictures mostly from the library)."""
-    exp = {**expected(), "02": transcribe_seconds(duration_s), **(EXPECTED_EDIT if edit else {})}
+    exp = {**expected(fmt), "02": transcribe_seconds(duration_s), **(EXPECTED_EDIT if edit else {})}
     exp = {k: v * (shorts if k in PER_SHORT_STAGES else 1) for k, v in exp.items()}
     left = 0.0
     for sid, _ in STAGES:
@@ -265,8 +274,9 @@ def local_model_problem(step: str) -> str | None:
     return None
 
 
-def app_config() -> Path:
-    """config.yaml with the app's overrides, validated by the normal loader."""
+def app_config(fmt: str = "") -> Path:
+    """config.yaml with the app's overrides, validated by the normal loader. fmt: a STAGE_FORMATS look for one job, in a
+    file of its own (so the other jobs and the calendar never read it)."""
     from pipeline.config import load_config
 
     data = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8")) or {}
@@ -284,7 +294,11 @@ def app_config() -> Path:
         data.setdefault("house", {})["pictures"] = "claude"
         data["llm"]["picture_engine"] = by
     data["llm"].setdefault("local", {})["thinking"] = bool(st.get("local_thinking", False))  # thinking off: 2026-11-16 test
-    out = ROOT / APP_RUNS / "app_config.yaml"
+    if fmt in STAGE_FORMATS:
+        data.setdefault("video", {}).update(template="studio", fps=60)
+        data.setdefault("studio", {}).update(motion="stage3d", captions="top2", background3d="simple", review_rounds=1,
+                                             objects3d=STAGE_FORMATS[fmt]["objects3d"])  # fmt: skip
+    out = ROOT / APP_RUNS / (f"app_config.{fmt}.yaml" if fmt in STAGE_FORMATS else "app_config.yaml")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("# written by pipeline/app.py from config.yaml: one short per URL, runs in runs_app/\n" + yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
                    encoding="utf-8")  # fmt: skip
@@ -433,6 +447,18 @@ def deliver(mp4: Path, name: str, final: Path | None = None, *, ask: bool = Fals
     return dest
 
 
+def _phone_fit(mp4: Path, final: Path, run_dir: Path, sid: str, job=None) -> Path:
+    """OWNER 2026-12-27 ("even the educational shorts i wanted that to be for phone fit"): a short going to Educational
+    Shorts is delivered as its phone-fit 9:16 version (white, pages in the safe box; pipeline/vertical.py), ~1 min more."""
+    from pipeline import vertical
+
+    if final.name not in vertical.PHONE_FIT_FOLDERS:
+        return mp4
+    if job is not None:
+        job.detail = "Making the phone-fit version…"
+    return vertical.phone_version(mp4, run_dir, sid)
+
+
 def auto_calendar_on() -> bool:
     """Calendar tab switch "Add every new LinkedIn project short to the calendar". OWNER 2026-12-04: every short goes in
     only after the supervisor approves it (pipeline/approvals.py, the gallery), so this is OFF unless switched on."""
@@ -526,6 +552,7 @@ class Job:
     short_id: str = "s01"
     stage_ids: list | None = None  # only these stages run (an edit re-render: 07-09)
     dest: str | None = None  # file name in Downloads/Shorts
+    fmt: str = ""  # a STAGE_FORMATS look ("" = the normal one)
     n_shorts: int = 1  # a "new" job makes the shorts the owner ticked
     only: list | None = None  # ... these short ids
     kind: str = "new"  # analyze (01-04, then the owner decides) | new (05-09) | edit | colours
@@ -585,7 +612,7 @@ class Job:
         cur = self.stages.get(self.current or "", {})
         in_stage = now - cur.get("t0", now) if cur.get("state") == "running" else 0.0
         left = 0.0 if self.status != "running" else eta_seconds(self.stages, self.current, in_stage, self.duration_s, tuple(self.pictures),
-                                                               self.stage_ids, edit=self.kind == "edit", shorts=self.n_shorts)  # fmt: skip
+                                                               self.stage_ids, edit=self.kind == "edit", shorts=self.n_shorts, fmt=self.fmt)  # fmt: skip
         elapsed = (self.finished or now) - self.started
         done_s = sum(s.get("seconds", 0) for s in self.stages.values())
         steps = [{"id": sid, "name": name, **{k: v for k, v in self.stages.get(sid, {"state": "waiting"}).items() if k != "t0"},
@@ -749,6 +776,10 @@ class Studio:
             missing = [sid for sid in wanted if sid not in fresh_scripts(vid)]
             if missing:
                 return 400, {"error": f"Write the script{'s' if len(missing) > 1 else ''} first ({', '.join(missing)})."}
+        fmt = str((design or {}).get("format") or "")
+        fmt = fmt if fmt in STAGE_FORMATS else ""
+        if fmt and fmt not in {f["id"] for f in stage_formats(vid)}:
+            return 400, {"error": f"{STAGE_FORMATS[fmt]['name']} are made as 9:16 only; a LinkedIn project video is 4:5. Pick Explainer cards."}
         stage_ids = {"script": ["05"], "video": MAKE_STAGES[1:]}.get(step, MAKE_STAGES)
         if problem := local_model_problem(step):
             return 409, {"error": problem}
@@ -757,10 +788,13 @@ class Studio:
                 return 409, {"error": "Something is already being made. Wait for it, or press Stop."}
             if other_pipeline_running():
                 return 409, {"error": "Another pipeline run is using the GPU right now (started outside the app). Try again when it has finished."}
-            cfg = app_config()
+            cfg = app_config(fmt) if fmt else app_config()
+            if fmt and step == "video":
+                spoken_ending(vid, wanted)
             url = json.loads((ROOT / APP_RUNS / vid / "request.json").read_text(encoding="utf-8")).get("url", vid)
             job = Job(url=url, video_id=vid, kind="script" if step == "script" else "new", stage_ids=stage_ids,
                       detail="Writing the scripts" if step != "video" else "Voicing your scripts")  # fmt: skip
+            job.fmt = fmt
             job.n_shorts, job.only, job.names = len(wanted), wanted, step_names(vid)
             write_design_choice(vid, wanted, design)
             job._read_meta()
@@ -962,12 +996,15 @@ class Studio:
             made = [sid for sid in sids if (not job.only or sid in job.only) and (d / "out" / f"{sid}.mp4").exists()]
             if made:
                 job._read_meta()
+                if job.fmt:
+                    for sid in made:
+                        set_old_design_aside(d, sid)
                 final = final_dir(job.run_root, job.video_id)
                 # OWNER 2026-11-30: one video per short, nothing else (a project's LinkedIn post stays in the app, out/<sid>.linkedin.txt)
                 # OWNER 2026-12-07: nothing reaches the Desktop folder (and so the calendar) until the owner presses Keep
                 ask = job.run_root == APP_RUNS
-                names = [deliver(d / "out" / f"{sid}.mp4", short_file_name(job.run_root, job.video_id, sid), final, ask=ask,
-                                 video=job.video_id, sids=[sid], calendar=final == PROJECTS_DIR).name for sid in made]  # fmt: skip
+                names = [deliver(_phone_fit(d / "out" / f"{sid}.mp4", final, d, sid, job), short_file_name(job.run_root, job.video_id, sid),
+                                 final, ask=ask, video=job.video_id, sids=[sid], calendar=final == PROJECTS_DIR).name for sid in made]  # fmt: skip
                 job.output, job.status = names[0], "done"
                 remember_new(names)
                 job.detail = "Done" if len(names) == 1 else f"Done: {len(names)} shorts in Downloads\\Shorts"
@@ -989,6 +1026,8 @@ class Studio:
             job._read_meta()
             final = final_dir(job.run_root, job.video_id)
             ask = job.run_root == APP_RUNS  # OWNER 2026-12-07: a re-made / re-coloured short waits for Keep too
+            if job.short_id and job.kind != "self":
+                mp4 = _phone_fit(mp4, final, ROOT / job.run_root / job.video_id, job.short_id, job)
             dest = deliver(mp4, job.dest or short_file_name(job.run_root, job.video_id, job.short_id), final, ask=ask,
                            video=job.video_id, sids=[job.short_id])  # fmt: skip
             job.output, job.status, job.detail = dest.name, "done", "Done"
@@ -1150,7 +1189,7 @@ def write_design_choice(vid: str, sids: list[str], design: dict | None) -> None:
     data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     design = design or {}
     key, hint = str(design.get("look") or ""), str(design.get("hint") or "").strip()[:400]
-    fmt = design.get("format") if design.get("format") in ("explainer", "fullscreen") else None
+    fmt = design.get("format") if design.get("format") in ("explainer", "fullscreen", *STAGE_FORMATS) else None
     look = look_of(key) if key else None
     for sid in sids:
         entry = {k: v for k, v in (("look", look), ("look_from", key if look else None), ("hint", hint), ("format", fmt)) if v}
@@ -1162,6 +1201,48 @@ def write_design_choice(vid: str, sids: list[str], design: dict | None) -> None:
         f.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     else:
         f.unlink(missing_ok=True)
+
+
+def stage_formats(vid: str) -> list[dict]:
+    """The 2D / 3D looks this video can have (not a LinkedIn project: its one video is 4:5, these are 9:16)."""
+    from pipeline import project
+
+    d = ROOT / APP_RUNS / vid
+    if project.is_project_dir(d) and not project.is_lesson(d):
+        return []
+    exp = expected("cutout")
+    return [{"id": k, "name": v["name"], "about": v["about"], "per_short_s": sum(exp[s] for s in PER_SHORT_STAGES)} for k, v in STAGE_FORMATS.items()]
+
+
+def spoken_ending(vid: str, sids: list[str]) -> None:
+    """A 2D / 3D short ends on the spoken "Follow Alfa Analytics for more", also when its script was written for another
+    look (or as a lesson). Set in Claude's copy too, so the script check does not call it the owner's edit."""
+    from pipeline.stage3d import OUTRO_LINE
+
+    d = ROOT / APP_RUNS / vid
+    p, f = d / "scripts.json", d / SCRIPT_CHECK
+    data, rec = json.loads(p.read_text(encoding="utf-8")), json.loads(f.read_text(encoding="utf-8"))
+    todo = [s for s in data["scripts"] if s["short_id"] in sids and s.get("cta") != OUTRO_LINE]
+    if not todo:
+        return
+    for s in todo:
+        s["cta"] = OUTRO_LINE
+        if s["short_id"] in rec:
+            rec[s["short_id"]]["claude"]["cta"] = OUTRO_LINE
+    for path, obj in ((p, data), (f, rec)):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+
+
+def set_old_design_aside(run_dir: Path, sid: str) -> None:
+    """A short re-made as 2D / 3D has no explainer design any more: the old one moves to house_before/, else the phone
+    copy, the other sizes and the editor would still be built from it."""
+    old = run_dir / "house" / sid
+    if old.is_dir():
+        to = run_dir / "house_before" / f"{sid}-{int(time.time())}"
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(old), str(to))
 
 
 SCRIPT_CHECK = "script_check.json"  # sid -> {"moment": id the script was written for, "claude": Claude's own script}
@@ -1213,6 +1294,8 @@ def _lint(vid: str, script: dict) -> dict:
 
 def script_view(vid: str) -> dict:
     """The script check: every fresh script with its alternative hooks and its rule check."""
+    from pipeline import hooks as hook_cards
+
     if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid or ""):
         raise ValueError("unknown video")
     rec = json.loads((ROOT / APP_RUNS / vid / SCRIPT_CHECK).read_text(encoding="utf-8")) if (ROOT / APP_RUNS / vid / SCRIPT_CHECK).exists() else {}
@@ -1224,7 +1307,7 @@ def script_view(vid: str) -> dict:
         pending = not mp4.exists() or rec[sid].get("at", 0) > mp4.stat().st_mtime  # written or edited after its last video
         out.append({"short_id": sid, "pending": pending, "title": s["title"], "hook": s["hook"], "hook_options": hooks, "body": s["body"], "payoff": s["payoff"],
                     "caption": s.get("caption", ""), "hashtags": s.get("hashtags", []),
-                    "cta": s.get("cta") or "", "edited": {k: s.get(k) for k in EDITABLE} != {k: claude.get(k) for k in EDITABLE},
+                    "hooks": hook_cards.cards(ROOT / APP_RUNS / vid, sid, claude), "cta": s.get("cta") or "", "edited": {k: s.get(k) for k in EDITABLE} != {k: claude.get(k) for k in EDITABLE},
                     "lint": _lint(vid, s)})  # fmt: skip
     return {"scripts": sorted(out, key=lambda x: x["short_id"])}
 
@@ -1458,6 +1541,7 @@ def brief(vid: str) -> dict:
         "found": len(analysis["moments"]),
         "notes": (d / "owner_notes.txt").read_text(encoding="utf-8") if (d / "owner_notes.txt").exists() else "",
         "style": STYLE_NAMES.get(style, style),
+        "formats": stage_formats(vid),
         "estimate": {"steps": [{"name": n, "seconds": s} for n, s in steps], "total_s": sum(s for _, s in steps),
                      "fixed_s": exp["05"] + exp["09"], "per_short_s": exp["06"] + exp["07"] + exp["08"], "script_s": exp["05"]},
     }  # fmt: skip
@@ -1934,6 +2018,10 @@ def make_handler(studio: Studio):
                 from pipeline import selfvid
 
                 self._json(200, selfvid.listing())
+            elif u.path == "/api/self/templates":  # the page offers only the templates this server knows
+                from pipeline import selfvid
+
+                self._json(200, list(selfvid.TEMPLATES))
             elif u.path == "/api/projects":  # ?kind=lesson: the "Explain a topic" tab's lessons
                 self._json(200, projects_list("lesson" if parse_qs(u.query).get("kind", [""])[0] == "lesson" else "project"))
             elif u.path == "/api/brief":
@@ -2156,7 +2244,7 @@ def make_handler(studio: Studio):
                 key = str(data.get("key", ""))
                 try:
                     if self.path.endswith("attach"):
-                        self._json(200, {"id": newsvideos.attach(key, str(data.get("template", "box")), str(data.get("pictures", "qwen")))})
+                        self._json(200, {"id": newsvideos.attach(key, str(data.get("template", newsvideos.TEMPLATE)), str(data.get("pictures", "qwen")))})
                     elif self.path.endswith("queue"):
                         self._json(200, newsvideos.queue(key))
                     else:

@@ -379,7 +379,12 @@ def render(cfg, run_dir: Path, sid: str, log) -> Path:
 
 
 def deliver(t: dict, mp4: Path) -> Path:
-    """The edited video replaces the file in its Desktop folder (same name: the review and calendar records stay)."""
+    """The edited video replaces the file in its Desktop folder (same name: the review and calendar records stay).
+    OWNER 2026-12-27: an educational short is saved as its phone-fit 9:16 version (pipeline/vertical.py)."""
+    from pipeline import vertical
+
+    if vertical.is_phone_fit(t["file"]):
+        mp4 = vertical.phone_version(mp4, t["run"], t["sid"])
     backup(t)
     tmp = t["file"].with_name(t["file"].name + ".editing")  # not *.mp4: the gallery never lists a half-copied file
     shutil.copy2(mp4, tmp)

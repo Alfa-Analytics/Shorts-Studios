@@ -97,7 +97,7 @@ def plan(cfg: Config, run_dir: Path, script: Script, sh: SelectedShort, episode_
 
             graph = fix_timing(SceneGraph.model_validate_json(graph_f.read_text(encoding="utf-8")), wt.duration_s)
 
-            errs = graph_problems(graph, ad, wt, script)
+            errs = graph_problems(graph, ad, wt, script, stage=cfg.studio.motion == "stage")
             out["reused"].append("S2")
         else:
             graph, errs = storyboard(cfg, ad, wt, script, log)
@@ -133,8 +133,10 @@ def build(cfg: Config, run_dir: Path, sid: str, ad: ArtDirection, graph: SceneGr
     t0 = time.monotonic()
     clips: dict = {}
     if cfg.studio.images == "hybrid":
-        graph = route_marked(graph, log, every_cutout=cfg.studio.photo_model == "qwen")
+        graph = route_marked(graph, log, every_cutout=cfg.studio.photo_model == "qwen")  # keyed Qwen cut-outs fail (tested again on the stage, 2026-12-28)
     needed = [n for n in needed_assets(graph.scenes) if not editor.is_upload(n)]  # uploaded images are never generated
+    if cfg.studio.motion == "stage":  # the hero changes state from beat to beat: each state is its own drawing
+        stage_states(needed)
     t = ad.theme
     brief = f"{t.name}: {', '.join(t.mood)}; {t.ground} ground; the visual world: {graph.metaphor}"
     if cfg.studio.images == "claude":
@@ -150,12 +152,12 @@ def build(cfg: Config, run_dir: Path, sid: str, ad: ArtDirection, graph: SceneGr
 
         drawn_n = [n for n in needed if n["kind"] == "illustration"]
         photo_n = [n for n in needed if n["kind"] != "illustration"]
-        if cfg.studio.photo_model == "qwen":  # S2b: Claude writes each scene picture's prompt from the script
-            prm = picture_prompts(cfg, run_dir, sid, graph, photo_n, log)
-            for n in photo_n:
-                n["claude_prompt"] = prm.get(f"{n['key']}/{library.vkey(n['variant'], n['query'])}")
         with ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(contextvars.copy_context().run, draw_assets, cfg, drawn_n, log, brief)
+            fut = ex.submit(contextvars.copy_context().run, draw_assets, cfg, drawn_n, log, brief)  # drawing starts first
+            if cfg.studio.photo_model == "qwen":  # S2b (while Claude draws): Claude writes each scene picture's prompt
+                prm = picture_prompts(cfg, run_dir, sid, graph, photo_n, log)
+                for n in photo_n:
+                    n["claude_prompt"] = prm.get(f"{n['key']}/{library.vkey(n['variant'], n['query'])}")
             flux_failed = False
             try:
                 photos = make_assets(photo_n, studio_dir(run_dir, sid) / "work", log, gpu=cfg.studio.image_gpu, timeout_s=cfg.studio.image_timeout_s,
@@ -188,7 +190,8 @@ def build(cfg: Config, run_dir: Path, sid: str, ad: ArtDirection, graph: SceneGr
         clips = {**clips, **up_clips}
     info = build_project(proj, graph, ad.theme, wt, audio, files, quote_text=quote_text, fps=cfg.video.fps,
                          depth3d=cfg.studio.depth == "3d", captions=cfg.studio.captions, clips=clips,
-                         fonts={"caption": cfg.studio.caption_font, "number": cfg.studio.number_font}, transitions=cfg.studio.transitions)
+                         fonts={"caption": cfg.studio.caption_font, "number": cfg.studio.number_font}, transitions=cfg.studio.transitions,
+                         motion=cfg.studio.motion)
     if edits:
         editor.apply_caption_style(proj, edits)
         editor.apply_transitions(proj, graph, edits)
@@ -282,6 +285,20 @@ MARKED = re.compile(r"\b(roulette|clocks?|watch face|dice|playing cards?|cards?|
                     r"chips?|tokens?|banknotes?|coins?|hands?)\b", re.I)
 
 
+def stage_states(needed: list[dict]) -> None:
+    """Stage style: an object whose states share one description (the hero: same `asset_query`, a new `variant` per
+    beat) gets each state into its drawing brief (`draw`), so every state is drawn; drawings are briefed and cached by
+    description, so before 2026-12-28 every state came out as the same picture."""
+    from collections import defaultdict
+
+    states = defaultdict(set)
+    for n in needed:
+        states[(n["key"], n["query"])].add(n["variant"] or "base")
+    for n in needed:
+        if len(states[(n["key"], n["query"])]) > 1 and (n["variant"] or "base") != "base":
+            n["draw"] = f"{n['query']}. Its state in this picture: {n['variant']}"
+
+
 def route_marked(graph: SceneGraph, log, every_cutout: bool = False) -> SceneGraph:
     """Hybrid images: things that naturally carry numbers or markings, and hands, are drawn (Claude) instead of
     rendered (FLUX), which garbles the markings and deforms hands (S5 on s02: '134' on every roulette wheel).
@@ -335,7 +352,7 @@ def focus_scenes(rv: ArtReview, min_score: int, focus: int = 0) -> set[int]:
 
 
 def apply_review(graph: SceneGraph, rv: ArtReview, min_score: int, ad: ArtDirection, wt: WordTimings, script: Script, log,
-                 only: set[int] | None = None) -> tuple[SceneGraph, dict]:  # fmt: skip
+                 only: set[int] | None = None, stage: bool = False) -> tuple[SceneGraph, dict]:  # fmt: skip
     """Reject broken pictures and swap in the fixed scenes. A fix that breaks the storyboard rules more than the
     current graph does is dropped. `only`: redo just these scenes (the review loop's focus). Returns (new graph, what was done)."""
     from pipeline.studio import graph_problems
@@ -370,7 +387,7 @@ def apply_review(graph: SceneGraph, rv: ArtReview, min_score: int, ad: ArtDirect
             continue
         fx = fx.model_copy(update={"start": old.start, "end": old.end, "voice": old.voice})
         trial = new.model_copy(update={"scenes": [fx if s.scene == fx.scene else s for s in new.scenes]})
-        before, after = graph_problems(new, ad, wt, script), graph_problems(trial, ad, wt, script)
+        before, after = graph_problems(new, ad, wt, script, stage=stage), graph_problems(trial, ad, wt, script, stage=stage)
         if len(after) > len(before):
             done["dropped"].append(f"scene {fx.scene}: the fix breaks rules ({'; '.join(e for e in after if e not in before)[:200]})")
             continue
@@ -439,7 +456,7 @@ def review_loop(cfg: Config, run_dir: Path, sid: str, mp4: Path, rebuild_and_ren
         only = focus_scenes(rv, cfg.studio.min_score, cfg.studio.review_focus) if r > 0 else None
         if only is not None:
             log.info("S5 %s: round %d redoes only the %d lowest scene(s) %s", sid, r + 1, len(only), sorted(only))
-        graph, done = apply_review(graph, rv, cfg.studio.min_score, ad, wt, script, log, only=only)
+        graph, done = apply_review(graph, rv, cfg.studio.min_score, ad, wt, script, log, only=only, stage=cfg.studio.motion == "stage")
         entry["applied"] = done
         if not done["replaced"] and not done["rejected"]:
             break  # nothing actionable: re-rendering would give the same frames

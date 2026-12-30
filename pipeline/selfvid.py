@@ -79,13 +79,24 @@ SPEAKER_SCALE = 0.84
 # template"): the owner picks the layout before a video is made. "box" = the speaker cut out in the gradient box at the
 # bottom (above). "split" = the reference split screen: the visuals on a light grid panel on top, the speaker's own full
 # recording (background kept, no cut-out) filling the bottom, and short captions in a dark box on the line between them.
-TEMPLATES = ("box", "split")
+# OWNER 2026-12-30 ("the head is actually out of the background ... not inside of it"): "out" = the speaker box, but the
+# violet panel is lower than the speaker: the head rises above its top edge, the shoulders stay inside.
+TEMPLATES = ("box", "out", "split")
+OUT_H = 600  # out: how tall the speaker's space is (bottom line = the box's; it ends below the captions)
+OUT_CAPTION_Y = 1066  # out: the captions sit a little higher, so the space above the head stays free
+# OWNER 2026-12-30 ("the borders should be around the whole video not just face and why have u reduced the rectangle"): one
+# accent border around the WHOLE video, never around the speaker; the violet panel keeps the speaker box's full width
+OUT_LINE, OUT_INSET = 8, 22
+OUT_RISE = 0.34  # out: this share of the speaker stands above the violet panel
+OUT_TALL, OUT_H_TALL = 1160, 690  # out, an upright recording: cropped 960 x 1160, so the whole head AND shoulders are in it,
+# shown a little taller; its shoulders end in a clean round line, the hair is never masked
 SPLIT_Y = 860  # split: the line between the visuals (above) and the speaker (below)
 SPLIT_FIT = "translateY(-60px) scale(.84)"  # split: the scenes' 960x900 stage, scaled into the top panel (ends at y ~822)
 OUTRO_SEC = 3.0  # "Follow Alfa Analytics for more" with the logo, after HOLD_END (OWNER 2026-12-15)
 OUTRO_TEXT = "Follow Alfa Analytics for more"
 QWEN_MIN_RAM_GB = 24.0  # Qwen-Image's load peaks ~16 GB of RAM above idle: start it only with this much free
 INK, ACCENT, TINT, BG = "#17181f", "#5b3df5", "#e4ddf7", "#f4efe6"
+CAPTION_HI = "#c24a08"  # OWNER 2026-12-30: the spoken caption words in orange (they were violet, like the panel and the border)
 STICKER_STYLE = ("A clean hand-drawn marker doodle in crisp flat vector style, as a die-cut sticker: thick smooth dark navy outlines of one "
                  "even weight with rounded ends, simple friendly shapes, insides plain white or very light lavender, flat and clean, a thick "
                  "white sticker border all around the drawing, on a plain solid dark grey background.")  # fmt: skip
@@ -491,17 +502,75 @@ def step_gaze(cfg, d: Path, log) -> None:
     log.info("gaze: eyes centred on the camera (backup at %s)", backup.name)
 
 
+def _size(f: Path) -> tuple[int, int]:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(f)],
+                       capture_output=True, text=True)  # fmt: skip
+    try:
+        w, h = r.stdout.strip().split(",")[:2]
+        return int(w), int(h)
+    except ValueError:
+        return BW, BH
+
+
+def _upright(f: Path) -> bool:
+    w, h = _size(f)
+    return h > w
+
+
+def _hair_cut(d: Path) -> bool:
+    f = d / "work" / "hair_cut.json"
+    return f.exists() and json.loads(f.read_text(encoding="utf-8")) is True
+
+
+def _speaker_html(proj: Path, speech: float, out: bool, hair_cut: bool = False) -> tuple[str, str]:
+    """-> (css, html) of the cut-out speaker at the bottom: inside the violet box, or ("out") with the head above it."""
+    video = (f'<video id="presenter" class="clip" src="assets/presenter.webm" data-start="0" data-duration="{speech:.2f}" data-track-index="0" '
+             'muted playsinline data-layout-allow-occlusion data-layout-allow-overflow></video>')  # fmt: skip
+    fade = "linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%)"
+    mask = f"-webkit-mask-image: {fade}; mask-image: {fade};"
+    if not out:
+        css = f"""#pwrap {{ position: absolute; left: {BX}px; top: {BY + round(BH * (1 - SPEAKER_SCALE))}px; width: {BW}px; height: {round(BH * SPEAKER_SCALE)}px; border-radius: 36px; overflow: hidden; z-index: 2;
+                background: {SPEAKER_BG}; box-shadow: 0 18px 40px rgba(23,24,31,.18); }}
+      #pwrap video {{ position: absolute; left: {round(BW * (1 - SPEAKER_SCALE) / 2)}px; top: 0; width: {round(BW * SPEAKER_SCALE)}px;
+                     height: 100%; object-fit: cover; {mask} }}"""
+        return css, f'<div id="pwrap">{video}</div>'
+    vw, vh = _size(proj / "assets" / "presenter.webm")
+    tall = vh > vw
+    high = OUT_H_TALL if tall else OUT_H
+    show_w, up = round(high * vw / vh), 0 if hair_cut else round(high * OUT_RISE)
+    if tall:  # the recording's own sides cut the shoulders: a round, clean shoulder line instead of a straight cut
+        fade = "linear-gradient(to bottom, #000 67%, transparent 68%), radial-gradient(ellipse 50% 42% at 50% 100%, #000 98%, transparent 100%)"
+    else:
+        fade = "linear-gradient(to bottom, #000 52%, transparent 66%), linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%)"
+    mask = f"-webkit-mask-image: {fade}; mask-image: {fade};"
+    # #pwrap is as tall as the speaker and clips only its lower corners; the panel fills the part under the head
+    css = f"""#pwrap {{ position: absolute; left: {BX}px; top: {BY + BH - high}px; width: {BW}px; height: {high}px; z-index: 2; }}
+      #panel {{ position: absolute; left: 0; right: 0; top: {up}px; bottom: 0; border-radius: 36px; background: {SPEAKER_BG}; box-shadow: 0 18px 40px rgba(23,24,31,.18); }}
+      #pclip {{ position: absolute; inset: 0; border-radius: 0 0 36px 36px; overflow: hidden; }}
+      #pwrap video {{ position: absolute; left: {round((BW - show_w) / 2)}px; top: 0; width: {show_w}px; height: 100%; object-fit: cover; {mask} }}
+      #frame {{ position: absolute; inset: {OUT_INSET}px; border: {OUT_LINE}px solid {ACCENT}; border-radius: 44px; z-index: 4; pointer-events: none; }}"""
+    return css, f'<div id="pwrap"><div id="panel"></div><div id="pclip">{video}</div></div>\n      <div id="frame"></div>'
+
+
 def step_cutout(cfg, d: Path, log) -> None:
     from pipeline.gpu import run_worker
 
     work = d / "work"
     raw = work / "presenter_raw.webm"
-    run_worker("camera", "matte.py", [str(work / "cut.mp4"), str(raw)], gpu=cfg.gpus.transcribe, stage="self cutout", log=log, timeout_s=3600)
+    out = is_self(d) and meta(d).get("template") == "out"  # the head stands free on the light page: a cleaner edge
+    run_worker("camera", "matte.py", [str(work / "cut.mp4"), str(raw), *(["--firm"] if out else [])], gpu=cfg.gpus.transcribe, stage="self cutout", log=log, timeout_s=3600)
     py = ROOT / "workers" / "camera" / ".venv" / "Scripts" / "python.exe"
-    r = subprocess.run([str(py), "-I", str(ROOT / "workers" / "camera" / "track_crop.py"), str(raw), str(d / "project" / "assets" / "presenter.webm"), str(BW), str(BH)],
+    size = [str(BW), str(OUT_TALL if out and _upright(work / "cut.mp4") else BH)] + (["out"] if out else [])
+    r = subprocess.run([str(py), "-I", str(ROOT / "workers" / "camera" / "track_crop.py"), str(raw), str(d / "project" / "assets" / "presenter.webm"), *size],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")  # fmt: skip
     if r.returncode != 0:
         raise RuntimeError(f"centring the speaker failed: {(r.stdout + r.stderr).strip()[-300:]}")
+    if out:
+        cut = '"hair_cut": true' in r.stdout
+        work.mkdir(parents=True, exist_ok=True)
+        (work / "hair_cut.json").write_text(json.dumps(cut), encoding="utf-8")
+        if cut:
+            log.warning("the camera cut off the top of the hair in this recording: the head stays inside the box (leave space above it next time)")
     log.info("speaker centred: %s", r.stdout.strip().splitlines()[-1][:200] if r.stdout.strip() else "")
 
 
@@ -609,7 +678,10 @@ def _qwen_pictures(cfg, d: Path, pics, log) -> dict[str, str]:
             except ValueError:
                 continue
             if rec.get("ok"):
-                ok.add(rec["id"])
+                if rec.get("cut_off") and rnd == 0:  # drawn off the picture's edge: once more; this one only if that fails
+                    log.info("picture %s runs off its edge: drawn again", rec["id"])
+                else:
+                    ok.add(rec["id"])
                 out[rec["id"]] = f'<img class="png" src="assets/pictures/{rec["id"]}.png">'
         todo = [p for p in todo if p.id not in ok]
         if todo:
@@ -802,7 +874,8 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     for w in (400, 500, 700):
         shutil.copy2(ROOT / "assets" / "fonts" / "inter" / f"inter-latin-{w}-normal.woff2", fonts / f"inter-{w}.woff2")
     shutil.copy2(ROOT / "assets" / "brand" / "alfaanalytics-mark.svg", proj / "assets" / "brand-mark.svg")
-    split = (meta(d) if is_self(d) else {}).get("template", "box") == "split"
+    template = (meta(d) if is_self(d) else {}).get("template", "box")
+    split = template == "split"
     if split:  # the speaker's own (trimmed, gaze-fixed) recording, background kept; the voice plays from voice.m4a
         shutil.copy2(d / "work" / "cut.mp4", proj / "assets" / "speaker.mp4")
     sents = sentences(words)
@@ -842,12 +915,13 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
 """, encoding="utf-8")
         hosts.append((f"s{k}", a, b))
     _outro(proj, OUTRO_SEC)
-    _captions(proj, words, outro_at, split=split)  # captions stop before the brand outro starts
+    _captions(proj, words, outro_at, split=split, top=OUT_CAPTION_Y if template == "out" else 1100)  # captions stop before the brand outro starts
     if split:
         _index_split(proj, d, host_html_of(hosts), speech, dur, outro_at)
         log.info("built %d scenes (%.1f s, split screen)", len(hosts), dur)
         return proj
     host_html = host_html_of(hosts)
+    spk_css, spk_html = _speaker_html(proj, speech, template == "out", _hair_cut(d))
     faces = "".join(f'@font-face {{ font-family: "Inter"; src: url("assets/fonts/inter-{w}.woff2") format("woff2"); font-weight: {w}; }}\n      '
                     for w in (400, 500, 700))  # fmt: skip
     (proj / "index.html").write_text(f"""<!doctype html>
@@ -859,18 +933,13 @@ def build(d: Path, plan, pics: dict[str, str], words: list[dict], speech: float,
     <style>
       {faces}body {{ margin: 0; background: {BG}; font-family: Inter, sans-serif; }}
       #bg {{ position: absolute; inset: 0; background: {BG}; background-image: radial-gradient(#d9d1c3 2px, transparent 2px); background-size: 44px 44px; }}
-      #pwrap {{ position: absolute; left: {BX}px; top: {BY + round(BH * (1 - SPEAKER_SCALE))}px; width: {BW}px; height: {round(BH * SPEAKER_SCALE)}px; border-radius: 36px; overflow: hidden; z-index: 2;
-                background: {SPEAKER_BG}; box-shadow: 0 18px 40px rgba(23,24,31,.18); }}
-      #pwrap video {{ position: absolute; left: {round(BW * (1 - SPEAKER_SCALE) / 2)}px; top: 0; width: {round(BW * SPEAKER_SCALE)}px;
-                     height: 100%; object-fit: cover;
-                     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%);
-                     mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%); }}
+      {spk_css}
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{dur}" data-width="{W}" data-height="{H}">
       <div id="bg"></div>
-      <div id="pwrap"><video id="presenter" class="clip" src="assets/presenter.webm" data-start="0" data-duration="{speech:.2f}" data-track-index="0" muted playsinline data-layout-allow-occlusion data-layout-allow-overflow></video></div>
+      {spk_html}
       <audio id="voice" class="clip" src="assets/voice.m4a" data-start="0" data-duration="{speech:.2f}" data-track-index="2" data-volume="1"></audio>
 {host_html}      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html"
         data-start="{outro_at}" data-duration="{OUTRO_SEC}" data-track-index="1" data-track-kind="graphics"
@@ -985,7 +1054,7 @@ def _outro(proj: Path, dur: float) -> None:
 """, encoding="utf-8")
 
 
-def _captions(proj: Path, words: list[dict], dur: float, split: bool = False) -> None:
+def _captions(proj: Path, words: list[dict], dur: float, split: bool = False, top: int = 1100) -> None:
     """Captions: groups of up to 4 words / 24 characters, broken at punctuation; each word lights up as it is said.
     split: up to 3 words / 18 characters, white in a dark box on the line between the visuals and the speaker."""
     n_max, c_max = (3, 18) if split else (4, 24)
@@ -1008,14 +1077,14 @@ def _captions(proj: Path, words: list[dict], dur: float, split: bool = False) ->
         spans = " ".join(f'<span id="cw{gi}_{k}">{_e(w["text"])}</span>' for k, w in enumerate(g))
         cap_html += f'    <div class="grp" id="cg{gi}">{f'<span class="bx">{spans}</span>' if split else spans}</div>\n'
         cap_js += f'      tl.fromTo("#cg{gi}", {{opacity: 0, y: 16}}, {{opacity: 1, y: 0, duration: .12}}, {g0:.2f});\n'
-        hi = "#ffd84a" if split else ACCENT  # split: the spoken word in yellow on the dark box
+        hi = "#ffd84a" if split else CAPTION_HI  # split: the spoken word in yellow on the dark box
         cap_js += "".join(f'      tl.to("#cw{gi}_{k}", {{color: "{hi}", duration: .06}}, {w["start"]:.2f});\n' for k, w in enumerate(g))
         cap_js += f'      tl.to("#cg{gi}", {{opacity: 0, duration: .1}}, {g1 - 0.1:.2f}); tl.set("#cg{gi}", {{visibility: "hidden"}}, {g1:.2f});\n'
     grp_css = (f".grp {{ position: absolute; left: 0; right: 0; top: {SPLIT_Y - 44}px; text-align: center; font-family: Inter, sans-serif; "
                f"font-weight: 700; font-size: 56px; line-height: 1.1; color: #fff; opacity: 0; padding: 0 70px; }} "
                ".grp .bx { display: inline-block; background: rgba(16,16,20,.86); padding: 10px 26px 14px; border-radius: 14px; }"
                if split else
-               f".grp {{ position: absolute; left: 0; right: 0; top: 1100px; text-align: center; font-family: Inter, sans-serif; font-weight: 700; "
+               f".grp {{ position: absolute; left: 0; right: 0; top: {top}px; text-align: center; font-family: Inter, sans-serif; font-weight: 700; "
                f"font-size: 64px; line-height: 1.1; color: {INK}; opacity: 0; padding: 0 70px; }}")
     (proj / "compositions" / "captions.html").write_text(f"""<template>
   <style>#root {{ position: absolute; inset: 0; }}
@@ -1075,7 +1144,7 @@ def run(cfg, vid: str, log: logging.Logger) -> Path:
     words, total = _stage(log, "02", "words", lambda: step_words(cfg, d, turn, log))
     words, speech = _stage(log, "03", "trim", lambda: step_trim(d, words, total, log))
     _stage(log, "04", "gaze", lambda: step_gaze(cfg, d, log))
-    if m.get("template", "box") == "box":  # split shows the speaker's own frame: no cut-out
+    if m.get("template", "box") != "split":  # split shows the speaker's own frame: no cut-out
         _stage(log, "05", "cutout", lambda: step_cutout(cfg, d, log))
     plan = _stage(log, "06", "plan", lambda: step_plan(cfg, d, words, speech, log))
     pics = _stage(log, "07", "pictures", lambda: step_pictures(cfg, d, plan, log))

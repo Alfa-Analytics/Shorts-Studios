@@ -216,3 +216,56 @@ def test_the_split_screen_template_puts_the_visuals_on_top_and_the_speakers_own_
     assert f"top: {selfvid.SPLIT_Y - 44}px" in cap and 'class="bx"' in cap
     # the default stays the speaker box
     assert selfvid.meta(tmp_path / "runs_app" / selfvid.create(root=tmp_path))["template"] == "box"
+
+def test_the_head_out_of_the_box_template_lets_the_head_rise_above_the_violet_panel(tmp_path, monkeypatch):
+    """OWNER 2026-12-30: "the head is actually out of the background ... not inside of it"."""
+    vid = selfvid.create("Out", "claude", "none", root=tmp_path, template="out")
+    d = tmp_path / "runs_app" / vid
+    (d / "project" / "assets").mkdir(parents=True)
+    selfvid.build(d, plan(), {"bulb": "<b>pic</b>"}, WORDS, 4.8, __import__("logging").getLogger("t"))
+    idx = (d / "project" / "index.html").read_text(encoding="utf-8")
+    assert idx.index('id="panel"') < idx.index('id="pclip"') < idx.index('id="presenter"')  # the speaker is in front of the panel
+    assert f"top: {round(selfvid.OUT_H * selfvid.OUT_RISE)}px; bottom: 0" in idx  # the panel starts below the top of the head
+    assert selfvid.BY + selfvid.BH - max(selfvid.OUT_H, selfvid.OUT_H_TALL) > selfvid.OUT_CAPTION_Y + 90  # and the head stays under the captions
+    # the speaker is cut out, with the head kept whole; an upright recording gets a taller crop
+    calls = []
+    monkeypatch.setattr("pipeline.gpu.run_worker", lambda *a, **k: None)
+    monkeypatch.setattr(selfvid, "_size", lambda f: (1080, 1920))
+    monkeypatch.setattr(selfvid.subprocess, "run", lambda c, **k: calls.append(c) or __import__("types").SimpleNamespace(returncode=0, stdout="", stderr=""))
+    cfg = __import__("types").SimpleNamespace(gpus=__import__("types").SimpleNamespace(transcribe=1))
+    selfvid.step_cutout(cfg, d, __import__("logging").getLogger("t"))
+    assert calls[0][-3:] == ["960", str(selfvid.OUT_TALL), "out"]
+    monkeypatch.setattr(selfvid, "_size", lambda f: (960, selfvid.OUT_TALL))
+    css, _ = selfvid._speaker_html(d / "project", 4.8, True)
+    assert f"width: {round(selfvid.OUT_H_TALL * 960 / selfvid.OUT_TALL)}px" in css and f"width: {selfvid.BW}px" in css  # the violet panel keeps its full width
+    # one border around the whole video, none around the speaker
+    assert 'id="frame"' in idx and f"#frame {{ position: absolute; inset: {selfvid.OUT_INSET}px;" in css and "edge" not in css
+    # hair the camera cut off is never shown standing free: the panel then covers the whole head
+    (d / "work").mkdir(exist_ok=True)
+    (d / "work" / "hair_cut.json").write_text("true")
+    assert selfvid._hair_cut(d) and "top: 0px; bottom: 0" in selfvid._speaker_html(d / "project", 4.8, True, True)[0]
+    box = tmp_path / "runs_app" / selfvid.create(root=tmp_path)
+    selfvid.step_cutout(cfg, box, __import__("logging").getLogger("t"))
+    assert calls[1][-2:] == ["960", "640"]  # the speaker box is as before
+
+
+def test_a_drawing_that_runs_off_its_picture_is_noticed(tmp_path):
+    """OWNER 2026-12-30: "make sure you dont cut any of the image corners"."""
+    import subprocess
+
+    py = selfvid.ROOT / "workers" / "qwen" / ".venv" / "Scripts" / "python.exe"  # numpy + PIL live in the worker, not here
+    if not py.exists():
+        pytest.skip("the picture worker is not installed")
+    code = f"""
+import sys; sys.path.insert(0, r"{selfvid.ROOT / 'workers' / 'qwen'}")
+import cutout
+from PIL import Image, ImageDraw
+for name, box in (("whole", (60, 60, 240, 240)), ("cut", (150, 60, 330, 240))):
+    im = Image.new("RGB", (300, 300), (40, 40, 40))
+    ImageDraw.Draw(im).rounded_rectangle(box, 20, fill="white")
+    im.save(name + ".png")
+    r = cutout.cut(name + ".png", name + "-o.png")
+    print(name, r["ok"], r["cut_off"])
+"""
+    r = subprocess.run([str(py), "-c", code], capture_output=True, text=True, cwd=tmp_path)
+    assert r.stdout.split() == ["whole", "True", "False", "cut", "True", "True"], r.stderr

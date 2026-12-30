@@ -38,7 +38,9 @@ def run(ctx: StageContext) -> Render:
             results[c.short_id] = render_one(ctx, c, hf, ffmpeg, ffprobe, path=c.path_4x5, size=(1080, 1350))
         else:
             results[c.short_id] = render_one(ctx, c, hf, ffmpeg, ffprobe)
-        if ctx.config.video.template == "studio" and "studio" in c.templates and ctx.config.studio.review_rounds > 0:
+        if "stage3d" in c.templates and ctx.config.studio.review_rounds > 0:
+            results[c.short_id] = stage3d_review(ctx, c, results[c.short_id], hf, ffmpeg, ffprobe)
+        elif ctx.config.video.template == "studio" and "studio" in c.templates and ctx.config.studio.review_rounds > 0:
             results[c.short_id] = studio_review(ctx, c, results[c.short_id], hf, ffmpeg, ffprobe)
     previous = {}
     if ctx.only and ctx.output_path.exists():
@@ -169,3 +171,32 @@ def contact_sheet(ffmpeg: str, mp4, sheet, duration: float, ctx: StageContext) -
     out = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         ctx.log.warning("contact sheet failed for %s: %s", mp4.name, out.stderr.strip()[-300:])
+
+
+def stage3d_review(ctx: StageContext, c: Composition, first: RenderedShort, hf: str, ffmpeg: str, ffprobe: str) -> RenderedShort:
+    """A 3D-stage short: Claude scores its frames; a weak render is re-planned with the notes and rendered again."""
+    from pipeline import stage3d
+    from pipeline.schemas import Scripts, WordTimings
+    from pipeline.schemas.assets import Assets
+
+    script = next(s for s in read_model(ctx.run_dir / "scripts.json", Scripts, stage=ctx.stage.label).scripts if s.short_id == c.short_id)
+    sa = next(s for s in read_model(ctx.run_dir / "assets.json", Assets, stage=ctx.stage.label).shorts if s.short_id == c.short_id)
+    wt = read_model(ctx.run_dir / sa.words, WordTimings, stage=ctx.stage.label)
+    box = {"r": first}
+
+    def again():
+        box["before"] = box["r"]
+        box["r"] = render_one(ctx, c, hf, ffmpeg, ffprobe)
+
+    def undo():
+        box["r"] = box["before"]
+
+    try:
+        n = stage3d.improve(ctx.config, ctx.run_dir, script, wt, ctx.run_dir / sa.audio, ctx.run_dir / c.path,
+                            ctx.run_dir / "out" / f"{c.short_id}.mp4", ctx.log, again, undo)
+        ctx.log.info("%s: 3d review: %d fix round(s)", c.short_id, n)
+    except PipelineError:
+        raise
+    except Exception as e:  # noqa: BLE001 - the first render is still a finished short
+        ctx.log.warning("%s: 3d review skipped (%s)", c.short_id, str(e)[:200])
+    return box["r"]

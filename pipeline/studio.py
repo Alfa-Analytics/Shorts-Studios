@@ -96,8 +96,8 @@ def art_problems(ad: ArtDirection, topic: str, family: dict[str, Theme], recent:
 
 def images_prompt(cfg: Config) -> str:
     """The images part of the mode text: hybrid with Qwen-Image = full-screen scene photos + drawings."""
-    if cfg.studio.images == "hybrid" and cfg.studio.photo_model == "qwen":
-        return "studio_images_scenes.md"
+    if cfg.studio.images == "hybrid" and cfg.studio.photo_model == "qwen" and cfg.studio.motion != "stage":
+        return "studio_images_scenes.md"  # the stage style has no scene photos: cut-outs + drawings (studio_images_hybrid.md)
     return f"studio_images_{cfg.studio.images}.md"
 
 
@@ -121,6 +121,10 @@ def mode_text(cfg: Config, section: str, **fill: str) -> str:
         img = _re.sub(r"<!--.*?-->", "", (PROMPTS_DIR / images_prompt(cfg)).read_text(encoding="utf-8"), flags=_re.S)
         mi = _re.search(rf"^## {section}\n(.*?)(?=^## |\Z)", img, flags=_re.S | _re.M)
         out += "\n" + (mi.group(1).rstrip() if mi else "")
+    if section in ("art", "storyboard", "review") and cfg.studio.motion == "stage":
+        st = _re.sub(r"<!--.*?-->", "", (PROMPTS_DIR / "studio_stage.md").read_text(encoding="utf-8"), flags=_re.S)
+        ms = _re.search(rf"^## {section}\n(.*?)(?=^## |\Z)", st, flags=_re.S | _re.M)
+        out += "\n" + (ms.group(1).rstrip() if ms else "")
     for k, v in {**STYLE_TEXT[cfg.studio.picture_style], **fill}.items():
         out = out.replace("{{" + k + "}}", v)
     return out
@@ -226,11 +230,22 @@ PHOTO_BAND = (60, 445, 1020, 970)  # where a scene picture's subject sits (high 
 HEADLINE_BOX = (60, 285, 1020, 445)  # the scene's headline bar (index.html .ly-label)  # where a full-screen render's subject sits: line art stays out of it
 
 
-def graph_problems(g: SceneGraph, ad: ArtDirection, wt: WordTimings, script: Script, literal: bool = False) -> list[str]:
+def graph_problems(g: SceneGraph, ad: ArtDirection, wt: WordTimings, script: Script, literal: bool = False,
+                   stage: bool = False) -> list[str]:
+    """`stage`: the stage style (studio.motion: stage): text is an optional 1-3 word label, no scene photos, one hero
+    object recurs (pipeline/stage.py)."""
     errs: list[str] = []
     sc = g.scenes
     if not sc:
         return ["no scenes"]
+    if stage:
+        from pipeline import stage as st
+
+        hk = st.hero_key(sc)
+        have = sum(any(ly.consistency_key == hk for ly in s.layers) for s in sc) if hk else 0
+        if have < 0.7 * len(sc):
+            errs.append("stage style: one hero `cutout` must recur with the same consistency_key in at least 70% of the scenes "
+                        f"(now {have} of {len(sc)})")
     if abs(sc[0].start) > 0.05:
         errs.append(f"scene 1 must start at 0.0 (starts at {sc[0].start})")
     if abs(sc[-1].end - wt.duration_s) > 0.4:
@@ -261,10 +276,19 @@ def graph_problems(g: SceneGraph, ad: ArtDirection, wt: WordTimings, script: Scr
         texts = [ly for ly in s.layers if ly.type == "text"]
         if len(texts) > 1:
             errs.append(f"scene {n}: more than one text layer")
+        if stage:
+            for ly in texts:
+                if not ly.text or len(ly.text.split()) > 4:
+                    errs.append(f"scene {n}: stage style: text {ly.id!r} must be a short 1-3 word label (or the number)")
+            if any(ly.type in ("photo", "motif") for ly in s.layers):
+                errs.append(f"scene {n}: stage style: no photo or motif layers (the stage ground is drawn for you)")
+            if sum(ly.type in ("cutout", "illustration", "clip") for ly in s.layers) > 3:
+                errs.append(f"scene {n}: stage style: at most 3 object layers (the hero + 1-2 panels)")
+            texts = []  # the headline rules below don't apply on the stage
         for ly in texts:
             if not ly.text or len(ly.text.split()) > 6:
                 errs.append(f"scene {n}: text layer {ly.id!r} must be a 2-6 word headline")
-        if not texts and s.template != "quote":
+        if not texts and s.template != "quote" and not stage:
             errs.append(f"scene {n}: no headline: add one `text` layer of 2-6 words that states the point of this beat "
                         "(big-number: the number with its unit), so a first-time viewer understands it")
         if sum(ly.stroke == "accent" for ly in s.layers) > 1:
@@ -290,7 +314,7 @@ def graph_problems(g: SceneGraph, ad: ArtDirection, wt: WordTimings, script: Scr
                 if _DOME.search(ly.asset_query) and _OFFICIAL.search(ly.asset_query):
                     errs.append(f"scene {n}: {ly.id!r} a domed official building reads as a famous real landmark: describe an anonymous "
                                 "building without a dome (e.g. a plain modern concrete block, a walled compound)")
-                if literal and (prop := _PROP.search(ly.asset_query)):
+                if literal and not (stage and ly.type == "illustration") and (prop := _PROP.search(ly.asset_query)):  # a stage panel IS a card or screen
                     errs.append(f"scene {n}: {ly.id!r} is paperwork or a picture of the thing ({prop.group(0)!r}): show the real thing "
                                 "the sentence names, itself, at its real scale")
                 if _HAND.search(ly.asset_query) and not _HOLDS.search(ly.asset_query):
@@ -370,7 +394,7 @@ def storyboard(cfg: Config, ad: ArtDirection, wt: WordTimings, script: Script, l
     for attempt in range(cfg.studio.storyboard_attempts):
         g = llm.complete("storyboard.md", user_input, SceneGraph, engine=llm.engine_for(cfg, "design"), config=cfg, variables=variables)
         g = fix_timing(g.model_copy(update={"short_id": script.short_id, "metaphor": c.name}), wt.duration_s)
-        errs = graph_problems(g, ad, wt, script, literal=cfg.studio.visuals == "literal")
+        errs = graph_problems(g, ad, wt, script, literal=cfg.studio.visuals == "literal", stage=cfg.studio.motion == "stage")
         log.info("S2 %s attempt %d: %d scenes, %d problems", script.short_id, attempt + 1, len(g.scenes), len(errs))
         if best is None or len(errs) < len(best_errs):
             best, best_errs = g, errs

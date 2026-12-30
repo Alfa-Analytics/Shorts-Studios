@@ -75,8 +75,19 @@ class Script(Strict):
     voice_seed: SkipJsonSchema[int] = 0
 
 
+class HookIdea(Strict):
+    text: str = Field(description="The hook, spoken: 1-2 sentences, 9-24 words")
+    formula: str = Field(description="The id of the formula it uses, e.g. 'contrarian-flip'")
+
+
+class ScriptDraft(Script):
+    """What the LLM writes: a Script + its five hooks (kept beside scripts.json, see pipeline/hooks.py)."""
+
+    hooks: list[HookIdea] = Field(default=[], max_length=6, description="Five hooks, best first, each with a different formula; the first is `hook`")
+
+
 class ScriptsLLMOutput(Strict):
-    scripts: list[Script]
+    scripts: list[ScriptDraft]
 
 
 class ScriptLint(Strict):

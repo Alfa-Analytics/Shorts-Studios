@@ -45,7 +45,7 @@ switch ($Target) {
         if (-not $Video) { throw 'usage: .\make.ps1 review -Video <video_id>' }
         Invoke-Checked { uv run python -m pipeline review --video $Video }
     }
-    'test' { Invoke-Checked { uv run pytest } }
+    'test' { Invoke-Checked { uv run python -m pytest } }  # not `uv run pytest`: SAC blocks the pytest.exe launcher (2026-12-28)
     'update-ytdlp' {
         $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         # pyproject pins yt-dlp exactly, so move the pin to the newest release first (yt-dlp is exempt from the cooldown)

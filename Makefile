@@ -24,7 +24,7 @@ review:
 	uv run python -m pipeline review --video $(VIDEO)
 
 test:
-	uv run pytest
+	uv run python -m pytest
 
 update-ytdlp:
 	uv lock --upgrade-package yt-dlp --exclude-newer-package "yt-dlp=$$(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -244,3 +244,25 @@ def test_title_links_only_when_one_file_links_to_the_short(tmp_path, monkeypatch
     monkeypatch.setattr(vertical, "_LINKS", {"at": 0.0, "map": {}})
     m = vertical._title_links(tmp_path)
     assert m == {a.lower(): "vidA|s01"}  # two versions of one short: neither is rebuilt from the run's one design
+
+
+def test_educational_shorts_are_the_phone_fit_version_themselves(tmp_path, monkeypatch):
+    from pipeline import vertical
+
+    f = tmp_path / "Educational Shorts" / "How RAG works - s01 (pjabc123def).mp4"
+    f.parent.mkdir()
+    f.write_bytes(b"video")
+    monkeypatch.setattr(vertical, "make", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no copy of a phone-fit file")))
+    assert vertical.is_phone_fit(f)
+    assert vertical.ready(f, tmp_path) == f and vertical.phone(f, tmp_path) == f and vertical.for_instagram(f, cache=tmp_path) == f
+    assert vertical.state(f, tmp_path, tmp_path) == "same" and vertical.later(f, tmp_path, tmp_path)
+
+
+def test_phone_version_falls_back_to_the_render(tmp_path, monkeypatch):
+    from pipeline import vertical
+
+    mp4 = tmp_path / "s01.mp4"
+    monkeypatch.setattr(vertical, "make", lambda *a, **k: None)
+    assert vertical.phone_version(mp4, tmp_path, "s01") == mp4
+    monkeypatch.setattr(vertical, "make", lambda *a, **k: tmp_path / "copy.mp4")
+    assert vertical.phone_version(mp4, tmp_path, "s01") == tmp_path / "copy.mp4"

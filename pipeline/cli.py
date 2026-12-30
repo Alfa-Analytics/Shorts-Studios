@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -214,7 +215,8 @@ def studio_render_cmd(
         times["photo treatment"] = time.monotonic() - t
     t = time.monotonic()
     info = build_project(proj, graph, theme, wt, run_dir / "audio" / f"{short}.wav", files, upto=scenes,
-                         quote_text=script.verbatim_quote.text if script.verbatim_quote else None, fps=cfg.video.fps)
+                         quote_text=script.verbatim_quote.text if script.verbatim_quote else None, fps=cfg.video.fps,
+                         captions=cfg.studio.captions, motion=cfg.studio.motion)
     env = {**os.environ, "CI": "1"}
     chk = subprocess.run([hyperframes_bin(), "check", str(proj), "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     (proj / "check.json").write_text(chk.stdout, encoding="utf-8")
@@ -244,6 +246,35 @@ def studio_render_cmd(
     console.print(f"mp4: {mp4}")
     console.print(f"contact sheet: {sheet}")
     console.print(f"scenes: {info['scenes']}, {info['duration']}s")
+
+
+@app.command("stage3d")
+def stage3d_cmd(
+    video: str = typer.Option(..., help="Existing run's video id (stage 06 done)"),
+    short: str = typer.Option("s01", help="Short id"),
+    fps: int = typer.Option(60, help="Render frame rate"),
+    no_render: bool = typer.Option(False, "--no-render", help="Plan + build only"),
+    config: Optional[Path] = typer.Option(None),
+) -> None:
+    """3D stage short (opt-in test): Claude's per-word motion plan -> one three.js scene + top captions -> out/<short>.3d.mp4."""
+    from pipeline import stage3d
+    from pipeline.runner import check_video_id, get_logger, read_model
+    from pipeline.schemas import Scripts, WordTimings
+
+    cfg = _setup(config)
+    check_video_id(video)
+    run_dir = cfg.runs_path / video
+    log = get_logger(run_dir)
+    script = next(s for s in read_model(run_dir / "scripts.json", Scripts).scripts if s.short_id == short)
+    wt = read_model(run_dir / "audio" / f"{short}.words.json", WordTimings)
+    wav = run_dir / "audio" / f"{short}.wav"
+    info = stage3d.make_short(cfg, run_dir, script, wt, wav, run_dir / "studio3d" / short / "project", log, fps=fps, do_render=not no_render)
+    w = info["world"]
+    console.print(f"world: {w.name} | set {w.set} | hero {w.hero} | camera {w.camera} | {w.material} | accent {w.palette.accent} | font {w.caption_font} | sound {w.sound}")
+    console.print(f"backdrops: {info['backdrops']} (texture: {info['texture']}) | plan problems: {len(info['problems'])} | dropped: {len(info['dropped'])}")
+    console.print(f"captions: {json.dumps(info['caption_sync'])[:200]}")
+    if info.get("mp4"):
+        console.print(f"mp4: {info['mp4']} (review rounds used: {info.get('review_round', 0)})")
 
 
 @app.command("studio-library")

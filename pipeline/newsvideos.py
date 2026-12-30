@@ -103,7 +103,11 @@ def _script(key: str, root: Path) -> dict:
     raise ValueError("that script is not in runs_app/news_scripts any more")
 
 
-def attach(key: str, template: str = "box", pictures: str = "qwen", root: Path = ROOT) -> str:
+# OWNER 2026-12-30: a news script's recording gets the head-out-of-the-box style (the wide violet panel, one border around the video)
+TEMPLATE = "out"
+
+
+def attach(key: str, template: str = TEMPLATE, pictures: str = "qwen", root: Path = ROOT) -> str:
     """Start a recording for this script: a new Self-explanatory run named after it (the upload follows)."""
     s = _script(key, root)
     if s["status"] in ("queued", "making"):

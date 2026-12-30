@@ -1,0 +1,28 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    #card { position: absolute; inset: 0; background: var(--ground); display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: 64px; padding-bottom: 160px; }
+    #logo { width: 720px; display: block; }
+    #line { font-family: var(--font-caption); font-weight: 800; font-size: 74px; line-height: 1.16; letter-spacing: -0.5px;
+            color: var(--text); text-align: center; max-width: 940px; text-wrap: balance; }
+    #bar { width: 200px; height: 10px; border-radius: 5px; background: var(--accent); }
+  </style>
+  <div id="root" data-composition-id="outro" data-width="1080" data-height="1920">
+    <div id="card">
+      <img id="logo" src="assets/brand-logo.svg" alt="Alfa Analytics" />
+      <div id="line">{{LINE}}</div>
+      <div id="bar"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#card", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.inOut" }, 0);
+      tl.fromTo("#logo", { opacity: 0, scale: 0.86 }, { opacity: 1, scale: 1, duration: 0.55, ease: "power3.out" }, 0.18);
+      tl.fromTo("#line", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.36);
+      tl.fromTo("#bar", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.out" }, 0.7);
+      window.__timelines["outro"] = tl;
+    })();
+  </script>
+</template>

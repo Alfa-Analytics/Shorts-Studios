@@ -223,7 +223,17 @@ class StudioCfg(_Section):
     image_gpu: int | None = None  # pin picture work (Qwen + CLIP search) to this GPU; None = the card with the most free memory
     visuals: Literal["literal", "metaphor"] = "literal"  # literal: every scene shows what its words are about
     depth: Literal["3d", "flat"] = "3d"  # 3d: layers stand at depths in a perspective stage the camera moves through
-    captions: Literal["kinetic3d", "quiet"] = "kinetic3d"  # kinetic3d: words flip in, the spoken word pops, key words big
+    # kinetic3d: words flip in, the spoken word pops, key words big | top2: two lines at the top, words sharpen out of a
+    # blur, the previous line dims, one key word per line gets a selection box (pipeline/stage.py, owner 2026-12-28)
+    captions: Literal["kinetic3d", "quiet", "top2"] = "kinetic3d"
+    # camera: every scene its own set, 3D camera moves / cuts between them | stage: ONE stage that never cuts, a hero
+    # object stays put, panels flip in place, things pop on their cue word (pipeline/stage.py, owner 2026-12-28:
+    # "align the graphics and motions" with the reference shorts). Opt-in: existing shorts keep `camera`.
+    motion: Literal["camera", "stage", "stage3d"] = "camera"  # stage3d: pipeline/stage3d.py (OWNER 2026-12-28)
+    # stage3d: simple = one plain, calm colour (soft paper or near-black) behind the story (OWNER 2026-12-29: "we have to keep it simple so
+    # that it doesn't strain the eyes"); set = the built 3D sets + Qwen backdrops
+    background3d: Literal["simple", "set"] = "simple"
+    objects3d: Literal["3d", "flat"] = "3d"  # flat = 2D paper cut-outs (OWNER 2026-12-30)
     review_rounds: int = Field(2, ge=0, le=3)  # S5: Claude scores every scene's frame; weak scenes are redone, re-rendered
     min_score: int = Field(3, ge=1, le=5)  # scenes scoring below this (1-5) are redone
     review_min_gain: float = 0.1  # stop the fix rounds when a round raises the best mean by less than this (or lowers it)
