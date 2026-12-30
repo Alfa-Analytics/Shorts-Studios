@@ -11,6 +11,7 @@ import colorsys
 import hashlib
 import html
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -835,7 +836,46 @@ def build(proj: Path, resolved: dict, words, wav: Path, duration: float, title: 
                                                                   "CAP_CLASS": f"legible hl-{world.highlight}" if world else "legible"})
     (proj / "compositions" / "captions.html").write_text(cap, encoding="utf-8")
     (proj / "plan3d.resolved.json").write_text(json.dumps(resolved, indent=1), encoding="utf-8")
+    if world and world.objects == "flat":
+        phone_fit(proj)
     return captionsync.check(wav, cw, groups)
+
+
+# OWNER 2026-12-31 ("make the 2d videos phone fit as well"): the box of the other phone-fit videos (pipeline/vertical.py):
+# a tall phone cuts ~9% off each side, and the apps lay their buttons over the right of the lower half.
+PHONE_CENTRE_Y = 720.0  # the stage shrinks towards here (above the middle: the bottom belongs to the apps)
+PHONE_TEXT = 0.84  # captions + end card: their widest line (TOP_WIDTH 920 px) stays inside the middle 80%
+_RENDER_CALL = "composer.render();"
+_PHONE_HOOK = """if (window.__plan3d.safe) { const q = window.__plan3d.safe, z = 1 / q.scale; // phone-fit: the finished frame seen from further back
+    camera.setViewOffset(1080, 1920, q.x * (1 - z), q.y * (1 - z), 1080 * z, 1920 * z); }
+  composer.render(); if (window.__plan3d.safe) camera.clearViewOffset(); // the layout above always measures the full frame"""
+
+
+def phone_fit(proj: Path) -> bool:
+    """A 2D cut-out project drawn inside the phone-safe box, on the same full-size ground (no edge to see). Changes only how
+    the frame is shown, never the layout or the timing. Works on a project built before this existed; False = done already."""
+    from pipeline.vertical import SAFE_ORIGIN, SAFE_SCALE
+
+    idx, eng = proj / "index.html", proj / "assets" / "engine3d.js"
+    page, js = idx.read_text(encoding="utf-8"), eng.read_text(encoding="utf-8")
+    if "window.__plan3d.safe = " in page:
+        return False
+    if "window.__plan3d.safe" not in js:
+        if js.count(_RENDER_CALL) != 1:
+            raise ValueError("this project's engine cannot be made phone-fit")
+        eng.write_text(js.replace(_RENDER_CALL, _PHONE_HOOK), encoding="utf-8")
+    x = float(SAFE_ORIGIN.split("%")[0]) / 100 * 1080
+    shift = (x - 540) * (1 - SAFE_SCALE)  # the captions sit over the middle of the shrunk stage
+    m = re.search(r"window\.__plan3d = .*;\n", page)
+    page = page[: m.end()] + f"      window.__plan3d.safe = {{scale: {SAFE_SCALE}, x: {x:g}, y: {PHONE_CENTRE_Y:g}}};\n" + page[m.end():]
+    css = f"transform: translateX({shift:.1f}px) scale({PHONE_TEXT}); transform-origin: 50% 380px"
+    page = re.sub(r'(<div id="captions"[^>]*style="[^"]*)"', rf'\1; {css}"', page, count=1)
+    idx.write_text(page, encoding="utf-8")
+    card = proj / "compositions" / "outro.html"
+    if card.exists():  # its ground stays full size, only the logo and the line shrink
+        card.write_text(card.read_text(encoding="utf-8").replace("#logo { width: 720px;", f"#logo {{ width: {720 * PHONE_TEXT:.0f}px;")
+                        .replace("font-size: 74px;", f"font-size: {74 * PHONE_TEXT:.0f}px;").replace("max-width: 940px;", f"max-width: {940 * PHONE_TEXT:.0f}px;"), encoding="utf-8")  # fmt: skip
+    return True
 
 
 def _outro_host(at: float | None, duration: float) -> str:

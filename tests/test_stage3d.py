@@ -612,3 +612,23 @@ def test_a_terminal_line_never_gets_a_second_prompt():
     out = subprocess.run(["node", "-e", fn + calls], capture_output=True, text=True, timeout=30, check=True).stdout
     assert json.loads(out) == [["$", "npm test"], ["$", "ollama run"], [">>>", "Hi"], ["", "Hello"]]
     assert '"$ " + ln' not in js
+
+
+def test_a_2d_project_is_shown_in_the_phone_safe_box_once(tmp_path):
+    """OWNER 2026-12-31: "make the 2d videos phone fit as well"."""
+    from pipeline.vertical import SAFE_SCALE
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "compositions").mkdir()
+    page = (stage3d.TEMPLATE / "index.html").read_text(encoding="utf-8").replace("{{PLAN_JSON}}", '{"a": 1}')
+    (tmp_path / "index.html").write_text(page, encoding="utf-8")
+    (tmp_path / "compositions" / "outro.html").write_text((stage3d.TEMPLATE / "outro.html").read_text(encoding="utf-8"), encoding="utf-8")
+    eng = tmp_path / "assets" / "engine3d.js"
+    eng.write_text((stage3d.TEMPLATE / "engine3d.js").read_text(encoding="utf-8"), encoding="utf-8")
+    assert stage3d.phone_fit(tmp_path) and not stage3d.phone_fit(tmp_path)  # the second time there is nothing left to do
+    out, js = (tmp_path / "index.html").read_text(encoding="utf-8"), eng.read_text(encoding="utf-8")
+    assert out.count(f"window.__plan3d.safe = {{scale: {SAFE_SCALE}") == 1 and out.count("scale(0.84)") == 1
+    assert js.count("camera.setViewOffset(") == 1 and js.index("camera.setViewOffset(") < js.index("composer.render();") < js.index("camera.clearViewOffset()")
+    assert "width: 605px" in (tmp_path / "compositions" / "outro.html").read_text(encoding="utf-8")
+    widest = stage3d.PHONE_TEXT * 920 / 2 + abs((0.36 * 1080 - 540) * (1 - SAFE_SCALE))
+    assert widest < 540 - 0.09 * 1080  # the widest caption line stays clear of what a tall phone cuts off
